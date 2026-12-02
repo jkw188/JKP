@@ -1,0 +1,22 @@
+import { Module } from '@nestjs/common';
+import { LoggerModule } from 'nestjs-pino';
+import { AccountModule } from './account/account.module';
+import { AuthModule } from './auth/auth.module';
+import { PrismaModule } from './database/prisma.module';
+import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
+
+@Module({
+  imports: [
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.NODE_ENV === 'test' ? 'silent' : 'info',
+        redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+      },
+    }),
+    PrismaModule,
+    AuthModule,
+    AccountModule,
+    QuarterlyPlanningModule,
+  ],
+})
+export class AppModule {}

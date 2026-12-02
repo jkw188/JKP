@@ -1,0 +1,41 @@
+import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { getQuarterProducts, getQuarterProject, requireQuarterProjectAccess } from '@/lib/quarterly-planning';
+import { PeriodDates } from '../_components/period-dates';
+import { ProductsPanel } from '../_components/products-panel';
+
+export default async function QuarterProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { canWrite } = await requireQuarterProjectAccess();
+  const { projectId } = await params;
+  const [project, { items: products }] = await Promise.all([getQuarterProject(projectId), getQuarterProducts(projectId)]);
+
+  return (
+    <>
+      <section aria-labelledby="quarter-project-heading">
+        <Link href="/quarter-projects" className="text-sm font-semibold text-teal-900 underline-offset-4 hover:underline">
+          Về danh sách dự án quý
+        </Link>
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="break-words text-sm font-medium text-slate-700">{project.code}</p>
+            <h1 id="quarter-project-heading" className="break-words text-3xl font-bold tracking-tight">{project.name}</h1>
+          </div>
+          {canWrite && <ButtonLink href={`/quarter-projects/${project.id}/edit`} variant="outline">Sửa dự án</ButtonLink>}
+        </div>
+        <dl className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+          <div>
+            <dt className="font-semibold">Kỳ quý</dt>
+            <dd className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              <span>{project.quarterLabel}</span><PeriodDates {...project} />
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Mục tiêu quý</dt>
+            <dd className="mt-1 whitespace-pre-wrap break-words">{project.objective}</dd>
+          </div>
+        </dl>
+      </section>
+      <ProductsPanel key={project.id} projectId={project.id} products={products} canWrite={canWrite} />
+    </>
+  );
+}

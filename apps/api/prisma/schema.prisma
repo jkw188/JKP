@@ -1,0 +1,156 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  email        String      @unique
+  displayName  String      @db.VarChar(80)
+  passwordHash String
+  permissions  String[]    @default([])
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  sessions     Session[]
+  planPeriods  PlanPeriod[]
+  quarterProjects QuarterProject[]
+  actionFields ActionField[]
+}
+
+enum PeriodType {
+  DAY
+  WEEK
+  MONTH
+  QUARTER
+  YEAR
+  TRIENNIALLY
+}
+
+model PlanPeriod {
+  id              String           @id @default(uuid()) @db.Uuid
+  accountId       String           @db.Uuid
+  account         User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  periodType      PeriodType
+  label           String
+  startDate       DateTime         @db.Date
+  endDate         DateTime         @db.Date
+  quarterProjects QuarterProject[]
+  actionStatuses  ActionPeriodStatus[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, periodType, startDate])
+}
+
+model QuarterProject {
+  id              String           @id @default(uuid()) @db.Uuid
+  accountId       String           @db.Uuid
+  account         User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  code            String           @db.VarChar(80)
+  codeNormalized  String
+  name            String
+  objective       String
+  quarterPeriodId String           @db.Uuid
+  quarterPeriod   PlanPeriod       @relation(fields: [accountId, quarterPeriodId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
+  products        QuarterProduct[]
+
+  @@unique([accountId, codeNormalized])
+  @@index([accountId, quarterPeriodId])
+}
+
+model QuarterProduct {
+  id               String         @id @default(uuid()) @db.Uuid
+  quarterProjectId String         @db.Uuid
+  quarterProject   QuarterProject @relation(fields: [quarterProjectId], references: [id], onDelete: Cascade)
+  field            String
+  name             String
+  progress         String?
+
+  @@index([quarterProjectId])
+}
+
+enum ActionItemKind {
+  ACTION
+  FIELD_REVIEW
+}
+
+enum ActionStatus {
+  NEW
+  PARTIAL
+  FINISHED
+  REST
+}
+
+model ActionField {
+  id        String       @id @default(uuid()) @db.Uuid
+  accountId String       @db.Uuid
+  account   User         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name      String
+  goals     ActionGoal[]
+  items     Action[]
+
+  @@unique([accountId, id])
+}
+
+model ActionGoal {
+  id        String      @id @default(uuid()) @db.Uuid
+  accountId String      @db.Uuid
+  fieldId   String      @db.Uuid
+  field     ActionField @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
+  name      String
+  actions   Action[]
+
+  @@unique([accountId, fieldId, id])
+}
+
+model Action {
+  id          String               @id @default(uuid()) @db.Uuid
+  accountId   String               @db.Uuid
+  fieldId     String               @db.Uuid
+  field       ActionField          @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
+  goalId      String?              @db.Uuid
+  goal        ActionGoal?          @relation(fields: [accountId, fieldId, goalId], references: [accountId, fieldId, id], onDelete: NoAction, onUpdate: NoAction)
+  kind        ActionItemKind       @default(ACTION)
+  name        String
+  note        String?
+  blockLabel  String?
+  targets     ActionTarget[]
+  statuses    ActionPeriodStatus[]
+
+  @@unique([accountId, id])
+  @@index([accountId, fieldId, goalId])
+}
+
+model ActionTarget {
+  actionId   String     @db.Uuid
+  action     Action     @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  periodType PeriodType
+  targetText String
+
+  @@id([actionId, periodType])
+}
+
+model ActionPeriodStatus {
+  accountId String       @db.Uuid
+  actionId  String       @db.Uuid
+  action    Action       @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
+  periodId  String       @db.Uuid
+  period    PlanPeriod   @relation(fields: [accountId, periodId], references: [accountId, id], onDelete: Cascade)
+  status    ActionStatus
+
+  @@id([actionId, periodId])
+  @@index([accountId, periodId])
+}
+
+model Session {
+  tokenHash String   @id @db.Char(64)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}

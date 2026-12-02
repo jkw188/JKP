@@ -1,0 +1,19 @@
+import type { NextConfig } from 'next';
+
+const config: NextConfig = {
+  transpilePackages: ['@jkp/contracts'],
+  poweredByHeader: false,
+  async rewrites() {
+    const api = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+    return [
+      { source: '/api/auth/:action(login|me|logout)', destination: `${api}/auth/:action` },
+      { source: '/api/account', destination: `${api}/account` },
+      { source: '/api/plan-periods', destination: `${api}/plan-periods` },
+      { source: '/api/action-plan/:path*', destination: `${api}/action-plan/:path*` },
+      { source: '/api/plan-tracking/:path*', destination: `${api}/plan-tracking/:path*` },
+      { source: '/api/quarter-projects/:path*', destination: `${api}/quarter-projects/:path*` },
+    ];
+  },
+};
+
+export default config;

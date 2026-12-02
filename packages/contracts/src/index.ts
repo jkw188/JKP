@@ -1,0 +1,40 @@
+import { z } from 'zod';
+export * from './quarterly-planning';
+export * from './action-management';
+
+export const Permission = {
+  AccountRead: 'account:read',
+  AccountWrite: 'account:write',
+  QuarterProjectRead: 'quarter-project:read',
+  QuarterProjectWrite: 'quarter-project:write',
+  ActionPlanRead: 'action-plan:read',
+  ActionPlanWrite: 'action-plan:write',
+} as const;
+
+export const permissionSchema = z.enum(Permission);
+export type PermissionCode = z.infer<typeof permissionSchema>;
+
+export const emailSchema = z.string().trim().toLowerCase().max(254, 'Email quá dài.')
+  .pipe(z.email('Email không hợp lệ.'));
+
+export const loginSchema = z.strictObject({
+  email: emailSchema,
+  password: z.string().min(1, 'Nhập mật khẩu.').max(256, 'Mật khẩu quá dài.'),
+});
+
+export const accountUpdateSchema = z.strictObject({
+  displayName: z.string().trim().min(1, 'Nhập tên hiển thị.').max(80, 'Tên tối đa 80 ký tự.'),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+export type AccountUpdate = z.infer<typeof accountUpdateSchema>;
+
+export interface Account {
+  userId: string;
+  email: string;
+  displayName: string;
+}
+
+export interface SessionUser extends Account {
+  permissions: string[];
+}

@@ -1,0 +1,64 @@
+import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { accountUpdateSchema, emailSchema, permissionSchema, Permission } from '@jkp/contracts';
+import { hashPassword } from '../src/auth/password';
+
+const schema = z.object({
+  email: emailSchema,
+  password: z.string().min(12).max(256),
+  displayName: accountUpdateSchema.shape.displayName,
+  permissions: z.array(permissionSchema),
+});
+
+async function main() {
+  const args = process.argv.slice(2);
+  const [email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none'] = args;
+  const accessSchema = z.enum(['read', 'write', 'none']);
+  const parsedAccess = accessSchema.safeParse(access);
+  const parsedQuarterAccess = accessSchema.safeParse(quarterAccess);
+  const parsedActionAccess = accessSchema.safeParse(actionAccess);
+  if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success || args.length > 5) {
+    throw new Error('Quyền tài khoản, dự án quý và Action Plan phải là read, write hoặc none.');
+  }
+  const accountGrants = {
+    none: [],
+    read: [Permission.AccountRead],
+    write: [Permission.AccountRead, Permission.AccountWrite],
+  };
+  const quarterGrants = {
+    none: [],
+    read: [Permission.QuarterProjectRead],
+    write: [Permission.QuarterProjectRead, Permission.QuarterProjectWrite],
+  };
+  const actionGrants = {
+    none: [],
+    read: [Permission.ActionPlanRead],
+    write: [Permission.ActionPlanRead, Permission.ActionPlanWrite],
+  };
+  const input = schema.safeParse({
+    email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
+    permissions: [
+      ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
+    ],
+  });
+  if (!input.success) {
+    throw new Error('Cần email hợp lệ, tên hiển thị và biến JKP_NEW_ACCOUNT_PASSWORD dài từ 12 đến 256 ký tự.');
+  }
+
+  const prisma = new PrismaClient();
+  try {
+    const { password, ...account } = input.data;
+    const passwordHash = await hashPassword(password);
+    const user = await prisma.user.create({ data: { ...account, passwordHash }, select: { email: true } });
+    const granted = `tài khoản ${access}, dự án quý ${quarterAccess}, Action Plan ${actionAccess}`;
+    console.log(`Đã tạo ${user.email} (${granted}).`);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+void main().catch(error => {
+  const message = error instanceof Error ? error.message.split('\n')[0] : 'Lỗi tạo tài khoản.';
+  console.error(message || 'Tạo tài khoản thất bại. Kiểm tra kết nối DB và email đã tồn tại.');
+  process.exitCode = 1;
+});

@@ -1,0 +1,85 @@
+# JiKang Productivity
+
+Monorepo JKP cho Sprint 01. Web dùng Next.js App Router, React, Tailwind CSS và React Hook Form. API dùng NestJS, Prisma và PostgreSQL. Hai ứng dụng chia sẻ schema Zod trong `packages/contracts`.
+
+## Chạy local
+
+Yêu cầu Node.js 22.12 trở lên, pnpm 11.25.0 và Docker Compose. Từ thư mục JKP, cài package và tạo cấu hình API.
+
+```bash
+npm install -g pnpm@11.25.0
+pnpm install --frozen-lockfile
+cp apps/api/.env.example apps/api/.env
+docker compose up -d --wait
+pnpm db:generate
+pnpm db:migrate
+```
+
+Trên PowerShell, dùng `Copy-Item apps/api/.env.example apps/api/.env` thay cho lệnh sao chép ở trên.
+
+Tạo tài khoản trước khi đăng nhập. Chọn `read` để chỉ xem Tài khoản, `write` để xem và sửa tên hiển thị hoặc `none` để chỉ vào Tổng quan. Mật khẩu nhập khi tạo tài khoản phải có ít nhất 12 ký tự.
+
+```bash
+read -rsp 'Mật khẩu JKP: ' JKP_NEW_ACCOUNT_PASSWORD
+export JKP_NEW_ACCOUNT_PASSWORD
+pnpm account:create cuong@example.com "Cường" write
+unset JKP_NEW_ACCOUNT_PASSWORD
+pnpm dev
+```
+
+PowerShell có thể đọc mật khẩu ẩn trên máy hỗ trợ `Read-Host -MaskInput`.
+
+```powershell
+$env:JKP_NEW_ACCOUNT_PASSWORD = Read-Host -Prompt "Mật khẩu JKP" -MaskInput
+pnpm account:create cuong@example.com "Cường" write
+Remove-Item Env:JKP_NEW_ACCOUNT_PASSWORD
+pnpm dev
+```
+
+Mở [JKP](http://localhost:3000). Swagger local ở [API docs](http://127.0.0.1:4000/docs). Dùng URL web đã đặt trong `WEB_ORIGIN` để gửi các thao tác từ trình duyệt.
+
+## US-13
+
+- `POST /auth/login` nhận email và mật khẩu, tạo phiên và trả thông tin tài khoản cùng quyền.
+- `GET /auth/me` kiểm tra phiên và trả tài khoản cùng quyền hiện tại.
+- `POST /auth/logout` thu hồi phiên và trả `204`.
+- `GET /account` và `PATCH /account` là màn hình và API tự phục vụ để kiểm tra quyền đọc và ghi. Quyền ghi yêu cầu cả quyền đọc. API chỉ dùng ID của tài khoản trong phiên.
+- Trình duyệt gọi các API qua đường dẫn cùng origin tại `/api`. Phiên dùng cookie HttpOnly, còn PostgreSQL lưu hash của mã phiên. Phiên lỗi trả `401`, thiếu quyền trả `403` và dữ liệu nhập sai trả `400`.
+
+## US-01
+
+Để cấp quyền dự án quý khi tạo tài khoản, thêm đối số thứ tư `read` hoặc `write` sau quyền tài khoản. Ví dụ `pnpm account:create cuong@example.com "Cường" write write`. Với tài khoản đã có, thêm `quarter-project:read` vào `User.permissions` để xem và thêm `quarter-project:write` để tạo hoặc sửa.
+
+Chạy `pnpm db:migrate` và `pnpm --filter @jkp/contracts build`. Lưu các mốc lịch đã đối chiếu vào file JSON rồi chạy `pnpm --filter @jkp/api plan-period:import cuong@example.com "<đường dẫn tuyệt đối đến calendar.json>"`. Ví dụ về dữ liệu Quý 1 trong FRS.
+
+```json
+[
+  { "periodType": "QUARTER", "label": "Quý 1", "startDate": "2026-11-09", "endDate": "2027-02-08" }
+]
+```
+
+Lệnh nhập cập nhật kỳ có cùng loại và ngày bắt đầu trong tài khoản, giữ nguyên ID. Lệnh từ chối các khoảng chồng ngày của cùng loại kỳ. Đăng nhập và mở **Dự án quý** để tạo JKQP001, xác nhận khoảng ngày và thêm sản phẩm. API đọc lịch qua `GET /api/plan-periods?type=QUARTER`. API dự án và sản phẩm nằm dưới `/api/quarter-projects`.
+
+## US-02
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Khi tạo tài khoản, đối số thứ năm `read` hoặc `write` cấp quyền Action Plan. Ví dụ, `pnpm account:create cuong@example.com "Cường" write write write` cấp quyền ghi cho cả ba chức năng. Với tài khoản đã có, thêm `action-plan:read` vào `User.permissions` để xem và thêm `action-plan:write` để chỉnh danh mục hoặc trạng thái.
+
+Nạp JSON lịch qua `plan-period:import` như US-01. `periodType` nhận `DAY`, `WEEK`, `MONTH`, `QUARTER`, `YEAR` hoặc `TRIENNIALLY`. Mốc đầu và cuối tính theo ngày lịch, bao gồm cả hai ngày. Tuần chạy từ thứ Hai đến Chủ nhật. Tháng đầu có thể bắt đầu giữa tháng, ví dụ 09–30/11/2026. Cần đối chiếu workbook JKDL để nạp lịch và lịch sử thực tế. Ghi riêng mã `Q` và các dòng `#REF!` để xác minh trước khi ánh xạ dữ liệu cũ.
+
+Trong **Action Plan**, tạo lĩnh vực, mục tiêu tùy chọn và Action **Đọc sách**. Nhập lần lượt `15–30 phút`, `1/4 cuốn`, `1 cuốn`, `3 cuốn`, `12 cuốn` và `36 cuốn`. Trong **Plan Tracking**, chọn các kỳ đã nạp và kiểm tra chỉ tiêu. Ghi **Một phần** ở tuần, **Hoàn thành** ở quý rồi đưa ô tuần về **Trống**. Mở lại quý để kiểm tra trạng thái đã lưu. Kiểm tra dòng **Báo cáo tổng hợp** ở tháng, quý, năm và 3 năm.
+
+API dùng `/api/action-plan`, `/api/plan-periods` và `/api/plan-tracking`. OpenAPI có tại `/docs` trên API local. `ActionManagementModule` xuất `PlanTrackingService.getQuarterlyActions(accountId, actionIds, quarterPeriodId)` để US-14 lấy dữ liệu Action theo quý.
+
+## Kiểm tra
+
+Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.
+
+```bash
+pnpm build
+pnpm typecheck
+TEST_DATABASE_URL="postgresql://jkp:jkp_local@127.0.0.1:5432/jkp?schema=public" pnpm test:api
+```
+
+Trên PowerShell, đặt `$env:TEST_DATABASE_URL` trước khi gọi `pnpm test:api`.
+
+Ở môi trường triển khai, đặt `NODE_ENV=production` cho API, `WEB_ORIGIN` là URL HTTPS của web và `API_INTERNAL_URL` trỏ tới API từ web cho cả lúc build và lúc chạy.

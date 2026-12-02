@@ -1,0 +1,28 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Logger } from 'nestjs-pino';
+import { AppModule } from './app.module';
+import { SESSION_COOKIE } from './auth/auth-cookie';
+import { configureApp } from './http/configure-app';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(Logger));
+  app.enableShutdownHooks();
+  configureApp(app);
+
+  if (process.env.NODE_ENV !== 'production') {
+    const swagger = new DocumentBuilder()
+      .setTitle('JKP API')
+      .setDescription('Sprint 01 · US-13, US-01, US-02')
+      .setVersion('0.1.0')
+      .addCookieAuth(SESSION_COOKIE, { type: 'apiKey' }, 'session')
+      .build();
+    SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swagger));
+  }
+
+  await app.listen(Number(process.env.PORT ?? 4000), process.env.API_HOST ?? '127.0.0.1');
+}
+
+void bootstrap();

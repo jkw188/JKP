@@ -1,0 +1,50 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { getQuarterProjects, requireQuarterProjectAccess } from '@/lib/quarterly-planning';
+import { PeriodDates } from './_components/period-dates';
+
+export const metadata: Metadata = { title: 'Dự án quý' };
+
+export default async function QuarterProjectsPage() {
+  const { canWrite } = await requireQuarterProjectAccess();
+  const { items: projects } = await getQuarterProjects();
+
+  return (
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold tracking-tight">Dự án quý</h1>
+        {canWrite && <ButtonLink href="/quarter-projects/new">Tạo dự án</ButtonLink>}
+      </div>
+      <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        {projects.length === 0 ? (
+          <p className="p-6 text-sm text-slate-700">Chưa có dự án quý.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <tr>
+                <th scope="col" className="px-4 py-3">Mã</th>
+                <th scope="col" className="px-4 py-3">Tên dự án</th>
+                <th scope="col" className="px-4 py-3">Kỳ</th>
+                <th scope="col" className="px-4 py-3">Khoảng ngày</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {projects.map(project => (
+                <tr key={project.id}>
+                  <td className="px-4 py-3">{project.code}</td>
+                  <td className="px-4 py-3">
+                    <Link className="font-semibold text-teal-900 underline-offset-4 hover:underline"
+                      href={`/quarter-projects/${project.id}`}>{project.name}</Link>
+                  </td>
+                  <td className="px-4 py-3">{project.quarterLabel}</td>
+                  <td className="px-4 py-3"><PeriodDates {...project} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+}

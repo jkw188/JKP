@@ -1,0 +1,40 @@
+import { Permission } from '@jkp/contracts';
+import { CalendarRange, ClipboardList, LayoutDashboard, ListChecks, UserRound } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Brand } from '@/components/brand';
+import { requireSession } from '@/lib/session';
+import { LogoutButton } from './logout-button';
+import { MenuLink } from './menu-link';
+
+export default async function ProtectedLayout({ children }: { children: ReactNode }) {
+  const user = await requireSession();
+  return (
+    <div className="min-h-screen md:grid md:grid-cols-[226px_1fr]">
+      <aside className="border-b border-slate-200 bg-white p-5 md:border-b-0 md:border-r">
+        <Brand />
+        <nav aria-label="Điều hướng chính" className="mt-6 flex flex-wrap gap-1 md:mt-10 md:flex-col">
+          <MenuLink href="/dashboard"><LayoutDashboard size={17} aria-hidden="true" /> Tổng quan</MenuLink>
+          {user.permissions.includes(Permission.ActionPlanRead) && (
+            <>
+              <MenuLink href="/action-plan"><ClipboardList size={17} aria-hidden="true" /> Action Plan</MenuLink>
+              <MenuLink href="/plan-tracking"><ListChecks size={17} aria-hidden="true" /> Plan Tracking</MenuLink>
+            </>
+          )}
+          {user.permissions.includes(Permission.QuarterProjectRead) && (
+            <MenuLink href="/quarter-projects"><CalendarRange size={17} aria-hidden="true" /> Dự án quý</MenuLink>
+          )}
+          {user.permissions.includes(Permission.AccountRead) && (
+            <MenuLink href="/account"><UserRound size={17} aria-hidden="true" /> Tài khoản</MenuLink>
+          )}
+        </nav>
+      </aside>
+      <div className="min-w-0">
+        <header className="flex min-h-17 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 sm:px-9">
+          <span className="text-sm font-semibold">{user.displayName}</span>
+          <LogoutButton />
+        </header>
+        <main className="mx-auto max-w-220 px-5 py-10 sm:px-9">{children}</main>
+      </div>
+    </div>
+  );
+}
