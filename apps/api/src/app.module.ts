@@ -4,6 +4,7 @@ import { AccountModule } from './account/account.module';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './database/prisma.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
+import { BlockingModule } from './time-management/blocking/blocking.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning
     AuthModule,
     AccountModule,
     QuarterlyPlanningModule,
+    BlockingModule,
   ],
 })
 export class AppModule {}

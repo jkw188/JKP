@@ -15,7 +15,7 @@ async function bootstrap() {
   if (process.env.NODE_ENV !== 'production') {
     const swagger = new DocumentBuilder()
       .setTitle('JKP API')
-      .setDescription('Sprint 01 · US-13, US-01, US-02, US-03, US-14')
+      .setDescription('US-13, US-01, US-02, US-03, US-14, US-04')
       .setVersion('0.1.0')
       .addCookieAuth(SESSION_COOKIE, { type: 'apiKey' }, 'session')
       .build();

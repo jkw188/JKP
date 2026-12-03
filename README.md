@@ -78,6 +78,14 @@ Mở **Task Assignment** để thêm, sửa, chuyển nhóm hoặc hoàn thành 
 
 API nằm dưới `/api/task-assignments`. Dùng `GET /summary` để đọc bộ đếm, `PATCH /:id` với `{ "dueDate": null }` để xóa hạn và `PUT /:id/completion` để hoàn thành task.
 
+## US-04
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ bảy của `account:create` cấp quyền Blocking. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none write`. Với tài khoản hiện có, cấp `blocking:read` để xem và thêm `blocking:write` để lưu.
+
+Mở **Thiết lập Blocking**, chọn một trong bảy thứ và lưu cả danh sách. Nhập giờ theo dạng `HH:mm`. Với khối qua nửa đêm, lưu đến `24:00` ở ngày đầu và bắt đầu từ `00:00` ở ngày kế tiếp. Để xóa toàn bộ cấu hình của một thứ, xóa các dòng rồi bấm **Lưu**. **Tổng quan** đọc lại mẫu Blocking hôm nay theo `Asia/Ho_Chi_Minh`.
+
+`GET /api/blocking/week` trả đủ bảy thứ theo ISO. `PUT /api/blocking/week/:weekday` nhận `{ revision, slots }` và trả revision mới của thứ vừa lưu. Khối chồng giờ trả `422` kèm vị trí các dòng. Khi gặp `409`, tải cấu hình mới để đối chiếu với bản đang sửa. `BlockingModule` xuất `BlockingService.readDay(accountId, weekday)` và `readWeek(accountId)` cho Dashboard và lịch tuần.
+
 ## US-14
 
 Chạy `pnpm db:generate` và `pnpm db:migrate` để thêm bảng liên kết. Trong **Dự án quý**, mở tên sản phẩm để chọn và gắn nhiều Action, gỡ từng liên kết hoặc lưu tiến độ. Ô chỉ tiêu và trạng thái lấy từ Action Plan theo kỳ quý hiện tại của dự án. Để xóa tiến độ, xóa nội dung ô rồi bấm **Lưu tiến độ**.
