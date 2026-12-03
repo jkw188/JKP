@@ -3,6 +3,7 @@ import {
   fieldReviewPeriodTypes, type ActionStatus, type ActionStatusDto, type PeriodType,
   type PlanTrackingDto, type QuarterlyActionDto,
 } from '@jkp/contracts';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { PlanPeriodsService } from './plan-periods.service';
 
@@ -59,12 +60,16 @@ export class PlanTrackingService {
     return { itemId, periodId, status };
   }
 
-  async getQuarterlyActions(accountId: string, actionIds: readonly string[], quarterPeriodId: string): Promise<QuarterlyActionDto[]> {
-    await this.periods.requireQuarter(accountId, quarterPeriodId);
+  async getQuarterlyActions(
+    accountId: string, actionIds: readonly string[], quarterPeriodId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<QuarterlyActionDto[]> {
+    await this.periods.requireQuarter(accountId, quarterPeriodId, db);
     if (actionIds.length === 0) return [];
 
-    const actions = await this.prisma.action.findMany({
+    const actions = await db.action.findMany({
       where: { accountId, kind: 'ACTION', id: { in: [...actionIds] } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, ...valueForPeriod(quarterPeriodId, 'QUARTER') },
     });
     return actions.map(action => ({

@@ -10,7 +10,7 @@ export async function requireQuarterProjectAccess(needsWrite = false) {
   if (!permissions.includes(Permission.QuarterProjectRead) || (needsWrite && !canWrite)) {
     redirect('/access-denied');
   }
-  return { canWrite };
+  return { canWrite, canReadActions: permissions.includes(Permission.ActionPlanRead) };
 }
 
 async function getQuarterlyData<T>(path: string): Promise<T> {
@@ -31,5 +31,7 @@ export const getQuarterProject = (id: string) =>
   getQuarterlyData<QuarterProjectDto>(`/quarter-projects/${encodeURIComponent(id)}`);
 export const getQuarterProducts = (id: string) =>
   getQuarterlyData<{ items: ProductDto[] }>(`/quarter-projects/${encodeURIComponent(id)}/products`);
+export const getQuarterProduct = (projectId: string, productId: string) =>
+  getQuarterlyData<ProductDto>(`/quarter-projects/${encodeURIComponent(projectId)}/products/${encodeURIComponent(productId)}`);
 export const getQuarterPeriods = () =>
   getQuarterlyData<{ items: PlanPeriodDto[] }>('/plan-periods?type=QUARTER');

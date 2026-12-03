@@ -70,6 +70,20 @@ Trong **Action Plan**, tạo lĩnh vực, mục tiêu tùy chọn và Action **�
 
 API dùng `/api/action-plan`, `/api/plan-periods` và `/api/plan-tracking`. OpenAPI có tại `/docs` trên API local. `ActionManagementModule` xuất `PlanTrackingService.getQuarterlyActions(accountId, actionIds, quarterPeriodId)` để US-14 lấy dữ liệu Action theo quý.
 
+## US-03
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ sáu của `account:create` cấp quyền Task Assignment. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none write`. Với tài khoản đã có, thêm `task-assignment:read` vào `User.permissions` để xem và thêm `task-assignment:write` để ghi.
+
+Mở **Task Assignment** để thêm, sửa, chuyển nhóm hoặc hoàn thành task cá nhân. Mỗi nhóm tải 14 task mỗi trang và có thể tải thêm. Tổng task và Quá hạn tính trên toàn bộ task đang mở. Hạn là ngày lịch tùy chọn. Task mở có hạn trước ngày hiện tại theo múi giờ `Asia/Ho_Chi_Minh` được tính quá hạn.
+
+API nằm dưới `/api/task-assignments`. Dùng `GET /summary` để đọc bộ đếm, `PATCH /:id` với `{ "dueDate": null }` để xóa hạn và `PUT /:id/completion` để hoàn thành task.
+
+## US-14
+
+Chạy `pnpm db:generate` và `pnpm db:migrate` để thêm bảng liên kết. Trong **Dự án quý**, mở tên sản phẩm để chọn và gắn nhiều Action, gỡ từng liên kết hoặc lưu tiến độ. Ô chỉ tiêu và trạng thái lấy từ Action Plan theo kỳ quý hiện tại của dự án. Để xóa tiến độ, xóa nội dung ô rồi bấm **Lưu tiến độ**.
+
+Trang chi tiết đọc sản phẩm qua `GET /api/quarter-projects/:projectId/products/:productId`. Các route `GET /actions`, `POST /actions` và `DELETE /actions/:actionId` dưới đường dẫn sản phẩm yêu cầu `quarter-project:read` và `action-plan:read`. Gắn/gỡ Action yêu cầu thêm `quarter-project:write`. Route `PATCH /progress` cần cả hai quyền dự án quý và nhận `{ "progress": null }` để xóa tiến độ.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.

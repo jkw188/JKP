@@ -1,6 +1,7 @@
 'use client';
 
 import type { ProductDto } from '@jkp/contracts';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
@@ -73,7 +74,12 @@ export function ProductsPanel({ projectId, products, canWrite }: {
               {visibleProducts.map(product => (
                 <tr key={product.id}>
                   <td className="px-4 py-3 align-top">{product.field}</td>
-                  <td className="px-4 py-3 align-top">{product.name}</td>
+                  <td className="px-4 py-3 align-top">
+                    <Link href={`/quarter-projects/${projectId}/products/${product.id}`}
+                      className="font-medium text-teal-900 underline underline-offset-4 hover:text-teal-700">
+                      {product.name}
+                    </Link>
+                  </td>
                   <td className="whitespace-pre-wrap px-4 py-3 align-top">{product.progress}</td>
                   {canWrite && (
                     <td className="px-4 py-3 align-top">

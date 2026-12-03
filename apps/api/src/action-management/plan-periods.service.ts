@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { calendarDateSchema, type PeriodType, type PlanPeriodDto } from '@jkp/contracts';
-import type { PlanPeriod } from '@prisma/client';
+import type { PlanPeriod, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 export function quarterPeriodNotFound() {
@@ -35,16 +35,19 @@ export class PlanPeriodsService {
     return periods.map(toPlanPeriodDto);
   }
 
-  async requirePeriod(accountId: string, id: string, notFound = new NotFoundException('Không tìm thấy kỳ kế hoạch.')): Promise<PlanPeriodDto> {
-    const period = await this.prisma.planPeriod.findUnique({
+  async requirePeriod(
+    accountId: string, id: string, notFound = new NotFoundException('Không tìm thấy kỳ kế hoạch.'),
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<PlanPeriodDto> {
+    const period = await db.planPeriod.findUnique({
       where: { accountId_id: { accountId, id } },
     });
     if (!period) throw notFound;
     return toPlanPeriodDto(period);
   }
 
-  async requireQuarter(accountId: string, id: string): Promise<PlanPeriodDto> {
-    const quarter = await this.requirePeriod(accountId, id, quarterPeriodNotFound());
+  async requireQuarter(accountId: string, id: string, db?: Prisma.TransactionClient): Promise<PlanPeriodDto> {
+    const quarter = await this.requirePeriod(accountId, id, quarterPeriodNotFound(), db);
     if (quarter.periodType !== 'QUARTER') {
       throw invalidQuarter('Kỳ kế hoạch đã chọn phải là kỳ quý.');
     }

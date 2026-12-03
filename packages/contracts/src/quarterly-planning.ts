@@ -72,6 +72,12 @@ export const productDtoSchema = quarterProductCreateSchema.extend({
   progress: z.string().nullable(),
 });
 
+export const quarterProductProgressSchema = z.strictObject({
+  progress: z.string().trim().min(1, 'Nhập tiến độ hoặc để trống.').nullable(),
+});
+
+export const quarterProductProgressDtoSchema = quarterProductProgressSchema.extend({ productId: z.guid() });
+
 export type PeriodType = z.infer<typeof periodTypeSchema>;
 export type PlanPeriodInput = z.infer<typeof planPeriodInputSchema>;
 export type QuarterProjectCreate = z.infer<typeof quarterProjectCreateSchema>;
@@ -82,3 +88,5 @@ export type QuarterProductUpdate = z.infer<typeof quarterProductUpdateSchema>;
 export type PlanPeriodDto = z.infer<typeof planPeriodDtoSchema>;
 export type QuarterProjectDto = z.infer<typeof quarterProjectDtoSchema>;
 export type ProductDto = z.infer<typeof productDtoSchema>;
+export type QuarterProductProgress = z.infer<typeof quarterProductProgressSchema>;
+export type QuarterProductProgressDto = z.infer<typeof quarterProductProgressDtoSchema>;
