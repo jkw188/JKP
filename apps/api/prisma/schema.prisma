@@ -32,6 +32,63 @@ model User {
   preferences      UserPreferences?
   pomodoroTimer     PomodoroTimer?
   pomodoroSessions  PomodoroSession[]
+  financeCategories FinanceCategory[]
+  financeTransactions FinanceTransaction[]
+  financeTracking   FinanceTracking?
+}
+
+enum FinanceCategoryGroup {
+  INCOME
+  EXPENSE
+  FUND
+}
+
+enum FinanceTransactionType {
+  INCOME
+  EXPENSE
+  FUND_DEPOSIT
+  FUND_WITHDRAWAL
+}
+
+model FinanceCategory {
+  id           String               @id @default(uuid()) @db.Uuid
+  accountId    String               @db.Uuid
+  account      User                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  code         String               @db.VarChar(40)
+  label        String               @db.VarChar(80)
+  group        FinanceCategoryGroup
+  position     Int
+  transactions FinanceTransaction[]
+
+  @@unique([accountId, code])
+  @@unique([accountId, id, group])
+}
+
+model FinanceTracking {
+  accountId String   @id @db.Uuid
+  account   User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  startDate DateTime @db.Date
+}
+
+model FinanceTransaction {
+  id              String                 @id @default(uuid()) @db.Uuid
+  accountId       String                 @db.Uuid
+  account         User                   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  transactionDate DateTime               @db.Date
+  type            FinanceTransactionType
+  categoryId      String                 @db.Uuid
+  categoryGroup   FinanceCategoryGroup
+  category        FinanceCategory        @relation(fields: [accountId, categoryId, categoryGroup], references: [accountId, id, group], onDelete: NoAction, onUpdate: NoAction, map: "FinanceTransaction_category_fkey")
+  amountVnd       BigInt
+  description     String?                @db.VarChar(240)
+  note            String?                @db.VarChar(2000)
+  clientRequestId String                 @db.VarChar(128)
+  requestHash     String                 @db.Char(64)
+  deletedAt       DateTime?
+
+  @@unique([accountId, clientRequestId])
+  @@index([accountId, deletedAt, transactionDate(sort: Desc), id(sort: Desc)])
+  @@index([accountId, categoryId, categoryGroup])
 }
 
 model TechnologyMapping {

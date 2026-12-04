@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, Timer, UserRound } from 'lucide-react';
+import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, Timer, UserRound, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -35,6 +35,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           {user.permissions.includes(Permission.KnowledgeRead) && (
             <MenuLink href="/knowledge"><LibraryBig size={17} aria-hidden="true" /> Knowledge Backlog</MenuLink>
           )}
+          {user.permissions.includes(Permission.FinanceRead) && (
+            <MenuLink href="/finance/transactions"><Wallet size={17} aria-hidden="true" /> Nhật ký thu chi</MenuLink>
+          )}
           {user.permissions.includes(Permission.TaskAssignmentRead) && (
             <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
           )}
@@ -58,7 +61,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           <span className="text-sm font-semibold">{user.displayName}</span>
           <LogoutButton />
         </header>
-        <main className="mx-auto max-w-220 px-5 py-10 has-[.knowledge-list-page]:max-w-320 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
+        <main className="mx-auto max-w-220 px-5 py-10 has-[.finance-transactions-page]:max-w-320 has-[.knowledge-list-page]:max-w-320 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
       </div>
     </div>
   );

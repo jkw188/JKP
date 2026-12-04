@@ -168,6 +168,16 @@ Mở **Knowledge Backlog** → **Danh mục công nghệ**. Thêm Database / Pri
 
 Swagger local mô tả `/api/knowledge/technologies` và `/api/knowledge/items`. Khi PATCH, bỏ qua `references` để giữ nguồn, gửi `[]` để xóa toàn bộ nguồn hoặc gửi danh sách mới để thay thế. Dùng `null` để xóa ngày, Priority, Active Days và các trường văn bản tùy chọn. Quá hạn tính theo múi giờ tài khoản. Ca TC01–TC07 nằm trong `apps/api/test/knowledge-management.e2e-spec.ts`.
 
+## US-10
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười bốn của `account:create` cấp quyền Tài chính. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none none none none none none write`. Với tài khoản hiện có, cấp `finance:read` để xem nhật ký và thêm `finance:write` để tạo, sửa và xóa.
+
+Mở **Nhật ký thu chi**. Ghi các dòng Thu, Chi, Góp quỹ và Rút quỹ. Khi mua bằng tiền đã rút, ghi giao dịch Chi theo khoản mua. Lọc theo tháng, loại và khoản mục. Sửa ngày để chuyển một giao dịch sang tháng khác, sau đó xác nhận xóa và kiểm tra lại danh sách.
+
+Swagger local mô tả `/api/finance/categories` và `/api/finance/transactions`. `amountVnd` là chuỗi số nguyên dương. Dùng `null` trong PATCH để xóa nội dung hoặc ghi chú. Gửi lại cùng `clientRequestId` và nội dung ban đầu trả 200 với cùng ID. Nếu bản ghi đã xóa, phản hồi gửi lại có `deletedAt`.
+
+`FinanceLedgerService.getTotals` cung cấp số thực tế theo khoảng ngày hoặc lũy kế đến ngày chốt cho US-20. Tổng lấy từ giao dịch còn hiệu lực và áp dụng mốc theo dõi khi có. Các ca TC nằm trong `apps/api/test/finance-transactions.e2e-spec.ts`. Ca TC07 dùng dữ liệu mô phỏng theo tổng nêu trong FRS.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.

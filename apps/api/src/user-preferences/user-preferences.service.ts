@@ -20,8 +20,8 @@ export class UserPreferencesService {
     return effective(await db.userPreferences.findUnique({ where: { accountId } }));
   }
 
-  async getToday(accountId: string, now = new Date()) {
-    const { timeZone } = await this.getEffective(accountId);
+  async getToday(accountId: string, now = new Date(), db: Pick<Prisma.TransactionClient, 'userPreferences'> = this.prisma) {
+    const { timeZone } = await this.getEffective(accountId, db);
     return calendarDateFormatter(timeZone)(now);
   }
 

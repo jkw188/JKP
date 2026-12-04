@@ -15,7 +15,7 @@ async function main() {
   const [
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
     blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none', projectAccess = 'none',
-    learningAccess = 'none', knowledgeAccess = 'none',
+    learningAccess = 'none', knowledgeAccess = 'none', financeAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -29,11 +29,12 @@ async function main() {
   const parsedProjectAccess = accessSchema.safeParse(projectAccess);
   const parsedLearningAccess = accessSchema.safeParse(learningAccess);
   const parsedKnowledgeAccess = accessSchema.safeParse(knowledgeAccess);
+  const parsedFinanceAccess = accessSchema.safeParse(financeAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
       !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success ||
       !parsedPomodoroAccess.success || !parsedTimetableAccess.success || !parsedProjectAccess.success ||
-      !parsedLearningAccess.success || !parsedKnowledgeAccess.success || args.length > 13) {
-    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu, Dự án, Học tập và Knowledge Backlog phải là read, write hoặc none.');
+      !parsedLearningAccess.success || !parsedKnowledgeAccess.success || !parsedFinanceAccess.success || args.length > 14) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu, Dự án, Học tập, Knowledge Backlog và Tài chính phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -90,6 +91,11 @@ async function main() {
     read: [Permission.KnowledgeRead],
     write: [Permission.KnowledgeRead, Permission.KnowledgeWrite],
   };
+  const financeGrants = {
+    none: [],
+    read: [Permission.FinanceRead],
+    write: [Permission.FinanceRead, Permission.FinanceWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [...new Set([
@@ -97,7 +103,7 @@ async function main() {
       ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data], ...logGrants[parsedLogAccess.data],
       ...pomodoroGrants[parsedPomodoroAccess.data], ...timetableGrants[parsedTimetableAccess.data],
       ...projectGrants[parsedProjectAccess.data], ...learningGrants[parsedLearningAccess.data],
-      ...knowledgeGrants[parsedKnowledgeAccess.data],
+      ...knowledgeGrants[parsedKnowledgeAccess.data], ...financeGrants[parsedFinanceAccess.data],
     ])],
   });
   if (!input.success) {
@@ -113,6 +119,7 @@ async function main() {
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,
       `Thời khóa biểu ${timetableAccess}`, `Dự án ${projectAccess}`, `Học tập ${learningAccess}`, `Knowledge Backlog ${knowledgeAccess}`,
+      `Tài chính ${financeAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {
