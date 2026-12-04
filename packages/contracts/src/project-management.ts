@@ -81,3 +81,58 @@ export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 export type ProjectPage = z.infer<typeof projectPageSchema>;
 export type ProjectDetailDto = z.infer<typeof projectDetailSchema>;
 export type MilestoneList = z.infer<typeof milestoneListSchema>;
+
+export const projectTaskStatusSchema = z.enum([
+  'TODO', 'IN_PROGRESS', 'DONE',
+], 'Chọn trạng thái công việc hợp lệ.');
+export const deliverableStatusSchema = z.enum([
+  'PLANNED', 'IN_PROGRESS', 'DELIVERED',
+], 'Chọn trạng thái đầu ra hợp lệ.');
+
+const milestoneIdSchema = z.uuid('Chọn mốc hợp lệ.');
+const projectItemFields = z.strictObject({
+  title: nameSchema,
+  description: descriptionSchema.nullish(),
+  dueDate: calendarDateSchema.nullish(),
+  milestoneId: milestoneIdSchema.nullish(),
+});
+export const projectTaskCreateSchema = projectItemFields.extend({ status: projectTaskStatusSchema.optional() });
+export const deliverableCreateSchema = projectItemFields.extend({ status: deliverableStatusSchema.optional() });
+export const projectTaskUpdateSchema = projectTaskCreateSchema.partial().refine(hasUpdates, updateMessage);
+export const deliverableUpdateSchema = deliverableCreateSchema.partial().refine(hasUpdates, updateMessage);
+
+const projectItemDtoFields = projectItemFields.extend({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  description: descriptionSchema.nullable(),
+  dueDate: calendarDateSchema.nullable(),
+  milestoneId: milestoneIdSchema.nullable(),
+});
+export const projectTaskDtoSchema = projectItemDtoFields.extend({ status: projectTaskStatusSchema });
+export const deliverableDtoSchema = projectItemDtoFields.extend({ status: deliverableStatusSchema });
+
+const projectItemCursorSchema = z.templateLiteral([z.union([z.iso.date(), z.literal('none')]), '~', z.uuid()],
+  'Mốc phân trang không hợp lệ.').refine(cursor => {
+  const [dueDate] = cursor.split('~');
+  return dueDate === 'none' || calendarDateSchema.safeParse(dueDate).success;
+}, 'Mốc phân trang không hợp lệ.');
+const projectItemListQueryFields = z.strictObject({
+  milestoneId: milestoneIdSchema.optional(),
+  cursor: projectItemCursorSchema.optional(),
+});
+export const projectTaskListQuerySchema = projectItemListQueryFields.extend({ status: projectTaskStatusSchema.optional() });
+export const deliverableListQuerySchema = projectItemListQueryFields.extend({ status: deliverableStatusSchema.optional() });
+const projectItemPageFields = z.strictObject({ nextCursor: projectItemCursorSchema.nullable() });
+export const projectTaskPageSchema = projectItemPageFields.extend({ items: z.array(projectTaskDtoSchema) });
+export const deliverablePageSchema = projectItemPageFields.extend({ items: z.array(deliverableDtoSchema) });
+
+export type ProjectTaskCreate = z.infer<typeof projectTaskCreateSchema>;
+export type DeliverableCreate = z.infer<typeof deliverableCreateSchema>;
+export type ProjectTaskUpdate = z.infer<typeof projectTaskUpdateSchema>;
+export type DeliverableUpdate = z.infer<typeof deliverableUpdateSchema>;
+export type ProjectTaskDto = z.infer<typeof projectTaskDtoSchema>;
+export type DeliverableDto = z.infer<typeof deliverableDtoSchema>;
+export type ProjectTaskListQuery = z.infer<typeof projectTaskListQuerySchema>;
+export type DeliverableListQuery = z.infer<typeof deliverableListQuerySchema>;
+export type ProjectTaskPage = z.infer<typeof projectTaskPageSchema>;
+export type DeliverablePage = z.infer<typeof deliverablePageSchema>;

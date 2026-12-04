@@ -55,6 +55,8 @@ model Project {
   targetDate  DateTime?     @db.Date
   createdAt   DateTime      @default(now())
   milestones  Milestone[]
+  tasks       ProjectTask[]
+  deliverables Deliverable[]
 
   @@index([accountId, createdAt, id])
 }
@@ -67,8 +69,53 @@ model Milestone {
   description String?
   status      MilestoneStatus @default(PLANNED)
   dueDate     DateTime?       @db.Date
+  tasks       ProjectTask[]
+  deliverables Deliverable[]
+
+  @@unique([projectId, id])
+  @@index([projectId, dueDate, id])
+}
+
+enum ProjectTaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum DeliverableStatus {
+  PLANNED
+  IN_PROGRESS
+  DELIVERED
+}
+
+model ProjectTask {
+  id          String            @id @default(uuid()) @db.Uuid
+  projectId   String            @db.Uuid
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneId String?           @db.Uuid
+  milestone   Milestone?        @relation(fields: [projectId, milestoneId], references: [projectId, id], onDelete: NoAction, onUpdate: NoAction)
+  title       String
+  description String?
+  dueDate     DateTime?         @db.Date
+  status      ProjectTaskStatus @default(TODO)
 
   @@index([projectId, dueDate, id])
+  @@index([projectId, milestoneId, dueDate, id])
+}
+
+model Deliverable {
+  id          String            @id @default(uuid()) @db.Uuid
+  projectId   String            @db.Uuid
+  project     Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestoneId String?           @db.Uuid
+  milestone   Milestone?        @relation(fields: [projectId, milestoneId], references: [projectId, id], onDelete: NoAction, onUpdate: NoAction)
+  title       String
+  description String?
+  dueDate     DateTime?         @db.Date
+  status      DeliverableStatus @default(PLANNED)
+
+  @@index([projectId, dueDate, id])
+  @@index([projectId, milestoneId, dueDate, id])
 }
 
 model UserPreferences {

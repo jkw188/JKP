@@ -136,7 +136,13 @@ Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười một
 
 Mở **Dự án**, tạo một dự án, đổi tên rồi tìm theo tên mới. Từ chi tiết dự án, thêm mốc và kiểm tra thứ tự theo hạn, với mốc chưa có hạn ở cuối. Trạng thái được cập nhật thủ công. Để xóa mô tả hoặc ngày qua PATCH, gửi `null` cho trường tương ứng.
 
-Swagger local mô tả `/api/projects` và `/api/projects/:projectId/milestones`. US-18 dùng `GET /api/projects/:projectId/milestones` để lấy các mốc có thể chọn. `ProjectManagementModule` xuất `MilestonesService.get(accountId, projectId, milestoneId)` để kiểm tra mốc theo cặp ID và tài khoản. Ca nghiệm thu TC01–TC06 nằm trong `apps/api/test/project-management.e2e-spec.ts`.
+Swagger local mô tả `/api/projects` và `/api/projects/:projectId/milestones`. US-18 lấy các mốc có thể chọn từ chi tiết dự án. `ProjectManagementModule` xuất `MilestonesService.get(accountId, projectId, milestoneId)` để kiểm tra mốc theo cặp ID và tài khoản. Ca nghiệm thu TC01–TC06 nằm trong `apps/api/test/project-management.e2e-spec.ts`.
+
+## US-18
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Trong chi tiết **Dự án**, mở **Công việc** hoặc **Đầu ra** để tạo, lọc theo trạng thái và mốc, rồi mở từng bản ghi để xem hoặc sửa. Quyền xem và ghi dùng chung với US-17. Danh sách sắp theo hạn tăng dần, mục chưa đặt hạn ở cuối.
+
+Swagger mô tả các route `/api/projects/:projectId/tasks` và `/api/projects/:projectId/deliverables`. Phần **Minh chứng** trên chi tiết đầu ra nhận ID của Deliverable. US-19 có thể gọi `ProjectItemsService.getDeliverableForEvidence(accountId, id)` để kiểm tra phạm vi tài khoản sau khi kiểm tra quyền đọc hoặc ghi dự án. Xem các ca kiểm thử API trong `apps/api/test/project-items.e2e-spec.ts`. TC05 cần US-19 để nghiệm thu việc mở tệp và liên kết thật.
 
 ## Kiểm tra
 
