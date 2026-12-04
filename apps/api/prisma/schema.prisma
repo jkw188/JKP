@@ -24,6 +24,7 @@ model User {
   technologyMappings TechnologyMapping[]
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
+  notifications   Notification[]
   blockingDays    BlockingDay[]
   timetableItems  TimetableItem[]
   timetableRequests TimetableRequest[]
@@ -507,6 +508,26 @@ model TaskAssignment {
 
   @@index([accountId, priorityGroup, completedAt, createdAt, id], map: "TaskAssignment_board_idx")
   @@index([accountId, completedAt, dueDate], map: "TaskAssignment_summary_idx")
+}
+
+enum NotificationEventType {
+  TASK_OVERDUE
+}
+
+model Notification {
+  id        String                @id @default(uuid()) @db.Uuid
+  accountId String                @db.Uuid
+  account   User                  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventType NotificationEventType
+  taskId    String                @db.Uuid
+  taskTitle String
+  dueDate   DateTime              @db.Date
+  createdAt DateTime              @default(now()) @db.Timestamptz(3)
+  readAt    DateTime?             @db.Timestamptz(3)
+
+  @@unique([accountId, eventType, taskId, dueDate], map: "Notification_event_key")
+  @@index([accountId, createdAt, id], map: "Notification_inbox_idx")
+  @@index([accountId, readAt, createdAt, id], map: "Notification_unread_idx")
 }
 
 enum PeriodType {

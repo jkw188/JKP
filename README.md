@@ -194,6 +194,14 @@ Mở **Nhật ký cá nhân**. Trang mở vào hôm nay theo múi giờ trong **
 
 `GET /api/reflections?month=YYYY-MM` chỉ trả danh sách ngày có bản ghi. `GET /api/reflections/:entryDate` trả `{ entryDate, entry }` và `entry` là `null` khi chưa có bản ghi. `PUT` cùng đường dẫn nhận revision `0` để tạo, revision hiện tại để sửa và `null` cho trường bỏ trống. `PUT` trả `201` khi tạo, `200` khi cập nhật hoặc gửi lại cùng nội dung, và `409` khi revision cũ có nội dung khác. Các ca US-11-TC01 đến TC07 được đối chiếu trong `apps/api/test/personal-reflection.e2e-spec.ts`.
 
+## US-21
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. API quét task quá hạn khi khởi động và mỗi giờ sau đó. Ngày quét tính theo múi giờ trong **Cài đặt cá nhân** của chủ task, mặc định `Asia/Ho_Chi_Minh`.
+
+Đăng nhập bằng tài khoản có `task-assignment:read`. Sau khi tạo task mở có hạn trước hôm nay và chạy lượt quét, mở chuông, bật **Chỉ chưa đọc** rồi chọn thông báo. Số chưa đọc giảm và bảng **Task Assignment** làm nổi bật task nguồn. Khi task đã hoàn thành, thông báo vẫn có thể mở bảng hiện hành. Quyền đọc Task Assignment đủ để đánh dấu thông báo của chính mình đã đọc.
+
+Swagger local mô tả `GET /api/notifications`, `PUT /api/notifications/:id/read` và `GET /api/task-assignments/:id`. Các ca US-21-TC01 đến TC07 nằm trong `apps/api/test/notifications.e2e-spec.ts` và dùng đồng hồ giả lập cho lượt quét.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.
