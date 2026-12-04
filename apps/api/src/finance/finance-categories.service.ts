@@ -17,23 +17,38 @@ const standardCategories = [
   { code: 'bike', label: 'Bike', group: 'FUND' },
   { code: 'car', label: 'Car', group: 'FUND' },
 ] as const;
+const standardCodes = standardCategories.map(({ code }) => code);
+const categorySelection = { id: true, code: true, label: true, group: true } as const;
+const categoryOrder: Prisma.FinanceCategoryOrderByWithRelationInput[] = [{ position: 'asc' }, { id: 'asc' }];
 
 @Injectable()
 export class FinanceCategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(accountId: string, type?: FinanceTransactionType): Promise<FinanceCategory[]> {
-    const where = { accountId, code: { in: standardCategories.map(({ code }) => code) } };
+  async ensureStandard(accountId: string) {
+    const where = { accountId, code: { in: standardCodes } };
     if (await this.prisma.financeCategory.count({ where }) < standardCategories.length) {
       await this.prisma.financeCategory.createMany({
         data: standardCategories.map((category, position) => ({ ...category, accountId, position })),
         skipDuplicates: true,
       });
     }
+  }
+
+  async list(accountId: string, type?: FinanceTransactionType): Promise<FinanceCategory[]> {
+    await this.ensureStandard(accountId);
     return this.prisma.financeCategory.findMany({
       where: { accountId, group: type && financeCategoryGroupByType[type] },
-      select: { id: true, code: true, label: true, group: true },
-      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: categorySelection,
+      orderBy: categoryOrder,
+    });
+  }
+
+  listStandard(accountId: string, db: Prisma.TransactionClient = this.prisma): Promise<FinanceCategory[]> {
+    return db.financeCategory.findMany({
+      where: { accountId, code: { in: standardCodes } },
+      select: categorySelection,
+      orderBy: categoryOrder,
     });
   }
 

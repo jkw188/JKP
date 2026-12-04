@@ -14,6 +14,7 @@ export * from './learning-management';
 export * from './knowledge-management';
 export * from './evidence-storage';
 export * from './finance';
+export * from './finance-planning';
 
 export const Permission = {
   AccountRead: 'account:read',

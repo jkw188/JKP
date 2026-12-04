@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 import { FinanceCategoriesService } from './finance-categories.service';
 import { financeInputError } from './finance-input';
+import { lockFinanceAccount } from './finance-write-lock';
 
 const pageSize = 30;
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
@@ -68,16 +69,21 @@ export class FinanceTransactionsService {
     const replay = await this.replay(accountId, clientRequestId, requestHash);
     if (replay) return replay;
 
-    await this.validateDate(accountId, transactionDate, this.prisma);
-    const categoryGroup = await this.categoryGroup(accountId, categoryId, type);
     try {
-      const row = await this.prisma.financeTransaction.create({
-        data: {
-          accountId, transactionDate: new Date(transactionDate), type, categoryId, categoryGroup,
-          amountVnd: BigInt(amountVnd), description, note, clientRequestId, requestHash,
-        },
+      return await this.prisma.$transaction(async db => {
+        await lockFinanceAccount(db, accountId);
+        const existing = await this.replay(accountId, clientRequestId, requestHash, db);
+        if (existing) return existing;
+        await this.validateDate(accountId, transactionDate, db);
+        const categoryGroup = await this.categoryGroup(accountId, categoryId, type, db);
+        const row = await db.financeTransaction.create({
+          data: {
+            accountId, transactionDate: new Date(transactionDate), type, categoryId, categoryGroup,
+            amountVnd: BigInt(amountVnd), description, note, clientRequestId, requestHash,
+          },
+        });
+        return { transaction: toDto(row), created: true };
       });
-      return { transaction: toDto(row), created: true };
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError)) throw error;
       if (error.code === 'P2003') throw new NotFoundException('Khoản mục không khả dụng. Hãy tải lại danh mục.');
@@ -90,6 +96,7 @@ export class FinanceTransactionsService {
 
   async update(accountId: string, id: string, input: FinanceTransactionUpdate) {
     return this.prisma.$transaction(async db => {
+      await lockFinanceAccount(db, accountId);
       // Merge against the latest row so concurrent partial edits cannot save a mismatched pair.
       const [current] = await db.$queryRaw<Pick<FinanceTransaction, 'type' | 'categoryId' | 'transactionDate'>[]>`
         SELECT "type", "categoryId", "transactionDate" FROM "FinanceTransaction"
@@ -141,8 +148,8 @@ export class FinanceTransactionsService {
     return group;
   }
 
-  private async replay(accountId: string, clientRequestId: string, requestHash: string) {
-    const row = await this.prisma.financeTransaction.findUnique({
+  private async replay(accountId: string, clientRequestId: string, requestHash: string, db: Prisma.TransactionClient = this.prisma) {
+    const row = await db.financeTransaction.findUnique({
       where: { accountId_clientRequestId: { accountId, clientRequestId } },
     });
     if (!row) return null;

@@ -35,6 +35,8 @@ model User {
   financeCategories FinanceCategory[]
   financeTransactions FinanceTransaction[]
   financeTracking   FinanceTracking?
+  financeBudgets    FinanceMonthlyBudget[]
+  financeSnapshots  FinanceBalanceSnapshot[]
 }
 
 enum FinanceCategoryGroup {
@@ -59,6 +61,8 @@ model FinanceCategory {
   group        FinanceCategoryGroup
   position     Int
   transactions FinanceTransaction[]
+  fund         FinanceFund?
+  allocations  FinanceBudgetAllocation[]
 
   @@unique([accountId, code])
   @@unique([accountId, id, group])
@@ -68,6 +72,52 @@ model FinanceTracking {
   accountId String   @id @db.Uuid
   account   User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
   startDate DateTime @db.Date
+  outsideOpeningVnd BigInt @default(0)
+}
+
+model FinanceFund {
+  accountId     String               @db.Uuid
+  categoryId    String               @db.Uuid
+  categoryGroup FinanceCategoryGroup @default(FUND)
+  category      FinanceCategory      @relation(fields: [accountId, categoryId, categoryGroup], references: [accountId, id, group], onDelete: Cascade, onUpdate: NoAction, map: "FinanceFund_category_fkey")
+  openingVnd    BigInt               @default(0)
+  targetVnd     BigInt?
+
+  @@id([accountId, categoryId])
+  @@unique([accountId, categoryId, categoryGroup])
+}
+
+model FinanceMonthlyBudget {
+  accountId        String                    @db.Uuid
+  account          User                      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  month            String                    @db.VarChar(7)
+  plannedIncomeVnd BigInt
+  allocations      FinanceBudgetAllocation[]
+
+  @@id([accountId, month])
+}
+
+model FinanceBudgetAllocation {
+  accountId     String               @db.Uuid
+  month         String               @db.VarChar(7)
+  budget        FinanceMonthlyBudget @relation(fields: [accountId, month], references: [accountId, month], onDelete: Cascade, map: "FinanceBudgetAllocation_budget_fkey")
+  categoryId    String               @db.Uuid
+  categoryGroup FinanceCategoryGroup
+  category      FinanceCategory      @relation(fields: [accountId, categoryId, categoryGroup], references: [accountId, id, group], onDelete: NoAction, onUpdate: NoAction, map: "FinanceBudgetAllocation_category_fkey")
+  plannedVnd    BigInt
+
+  @@id([accountId, month, categoryId])
+  @@index([accountId, categoryId, categoryGroup])
+}
+
+model FinanceBalanceSnapshot {
+  accountId        String   @db.Uuid
+  account          User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  month            String   @db.VarChar(7)
+  asOfDate         DateTime @db.Date
+  actualOutsideVnd BigInt
+
+  @@id([accountId, month])
 }
 
 model FinanceTransaction {
