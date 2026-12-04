@@ -20,7 +20,9 @@ export default async function ActionPlanPage() {
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight">Action Plan</h1>
-      <ActionPlan initialPlan={plan} canWrite={user.permissions.includes(Permission.ActionPlanWrite)} />
+      <ActionPlan initialPlan={plan} canWrite={user.permissions.includes(Permission.ActionPlanWrite)}
+        canReadLogs={user.permissions.includes(Permission.ActionLogRead)}
+        canWriteLogs={user.permissions.includes(Permission.ActionLogWrite)} />
     </>
   );
 }

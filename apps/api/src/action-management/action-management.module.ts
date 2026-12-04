@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ActionLogsController } from './action-logs.controller';
+import { ActionLogsService } from './action-logs.service';
 import { ActionPlanController } from './action-plan.controller';
 import { ActionPlanService } from './action-plan.service';
 import { PlanPeriodsController } from './plan-periods.controller';
@@ -9,8 +11,10 @@ import { TaskAssignmentsController } from './task-assignments.controller';
 import { TaskAssignmentsService } from './task-assignments.service';
 
 @Module({
-  controllers: [ActionPlanController, PlanPeriodsController, PlanTrackingController, TaskAssignmentsController],
-  providers: [ActionPlanService, PlanPeriodsService, PlanTrackingService, TaskAssignmentsService],
+  controllers: [
+    ActionPlanController, ActionLogsController, PlanPeriodsController, PlanTrackingController, TaskAssignmentsController,
+  ],
+  providers: [ActionPlanService, ActionLogsService, PlanPeriodsService, PlanTrackingService, TaskAssignmentsService],
   exports: [PlanPeriodsService, PlanTrackingService],
 })
 export class ActionManagementModule {}
