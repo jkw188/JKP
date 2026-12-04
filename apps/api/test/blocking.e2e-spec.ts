@@ -7,11 +7,14 @@ import { blockingWeekdays, Permission, type BlockingDay, type BlockingSlot, type
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
+import { DashboardService } from '../src/dashboard/dashboard.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { configureApp } from '../src/http/configure-app';
 import { BlockingService } from '../src/time-management/blocking/blocking.service';
 
 const path = '/blocking/week';
+const dashboardPath = '/dashboard/blocking';
+const timeZone = 'Asia/Ho_Chi_Minh';
 const password = 'valid-blocking-test-password';
 const write = [Permission.BlockingRead, Permission.BlockingWrite];
 const makeAccount = (permissions: string[]) => ({
@@ -28,7 +31,7 @@ const techWork = { startMinute: 420, endMinute: 600, label: 'TECH_WORK' };
 const languages = { startMinute: 630, endMinute: 750, label: 'ENG + HSK + KOR', note: 'Ôn từ vựng' };
 const emptyDay = (weekday: number) => ({ weekday, revision: 0, slots: [] });
 
-describe('US-04', () => {
+describe('Blocking (US-04, US-05)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let ownerCookie: string;
@@ -197,5 +200,79 @@ describe('US-04', () => {
     expect(update?.parameters).toContainEqual(expect.objectContaining({
       in: 'path', name: 'weekday', required: true, schema: expect.objectContaining({ enum: blockingWeekdays }),
     }));
+  });
+
+  describe('Dashboard (US-05)', () => {
+    function dashboard(date?: string, cookie = ownerCookie) {
+      const api = client().get(dashboardPath).set('Cookie', cookie);
+      return date === undefined ? api : api.query({ date });
+    }
+
+    it('TC01/TC02 use the correct Sunday and Monday templates, sorted with notes intact', async () => {
+      await put(7, 0, [languages, techWork]).expect(200);
+      await put(1, 0, [english]).expect(200);
+      const sunday = { date: '2026-11-29', weekday: 7, timeZone, slots: [techWork, languages] };
+      await dashboard(sunday.date).expect('Cache-Control', 'no-store').expect(200, sunday);
+      await dashboard('2026-11-30').expect(200, { date: '2026-11-30', weekday: 1, timeZone, slots: [english] });
+      await dashboard(sunday.date).expect(200, sunday);
+    });
+
+    it('TC03 switches templates at local midnight while UTC is still Sunday', async () => {
+      await put(7, 0, [techWork]).expect(200);
+      await put(1, 0, [english]).expect(200);
+      const service = app.get(DashboardService);
+      const readBlocking = service.readBlocking.bind(service);
+      const clock = jest.spyOn(service, 'readBlocking')
+        .mockImplementationOnce((accountId, date) => readBlocking(accountId, date, new Date('2026-11-29T16:59:59Z')))
+        .mockImplementationOnce((accountId, date) => readBlocking(accountId, date, new Date('2026-11-29T17:00:00Z')));
+      try {
+        await dashboard().expect(200, { date: '2026-11-29', weekday: 7, timeZone, slots: [techWork] });
+        await dashboard().expect(200, { date: '2026-11-30', weekday: 1, timeZone, slots: [english] });
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('TC04 accepts an empty Tuesday and leap day, and rejects malformed and impossible dates', async () => {
+      await dashboard('2026-12-01').expect(200, { date: '2026-12-01', weekday: 2, timeZone, slots: [] });
+      await dashboard('2028-02-29').expect(200, { date: '2028-02-29', weekday: 2, timeZone, slots: [] });
+      for (const date of ['', '2026-11-31', '2026-02-29', '2026-1-01', '0000-01-01', '2026-12-01T00:00:00Z']) {
+        await dashboard(date).expect(400).expect(({ body }) => expect(body.field).toBe('date'));
+      }
+      await client().get(`${dashboardPath}?date=2026-11-29&date=2026-11-30`).set('Cookie', ownerCookie).expect(400);
+    });
+
+    it('TC05 reads the latest saved Monday template and only the current account\'s slots', async () => {
+      const date = '2026-11-30';
+      const edited = { ...english, label: 'RESERVE', note: 'Giữ giờ' };
+      await put(1, 0, [english]).expect(200);
+      await put(1, 0, [techWork], otherCookie).expect(200);
+      await dashboard(date).expect(200, { date, weekday: 1, timeZone, slots: [english] });
+      await put(1, 1, [edited]).expect(200);
+      await dashboard(date).expect(200, { date, weekday: 1, timeZone, slots: [edited] });
+      await dashboard(date, otherCookie).expect(200, { date, weekday: 1, timeZone, slots: [techWork] });
+    });
+
+    it('enforces the session and Blocking read permission and surfaces upstream errors', async () => {
+      const date = '2026-11-30';
+      await client().get(dashboardPath).expect(401);
+      await dashboard(date, restrictedCookie).expect(403);
+      await dashboard(date, viewerCookie).expect(200, { date, weekday: 1, timeZone, slots: [] });
+      const readDay = jest.spyOn(app.get(BlockingService), 'readDay').mockRejectedValueOnce(new Error('Database unavailable'));
+      try {
+        await dashboard(date).expect(500);
+      } finally {
+        readDay.mockRestore();
+      }
+    });
+
+    it('documents the optional date, response and errors in OpenAPI', () => {
+      const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+      const operation = document.paths[dashboardPath]?.get;
+      expect(operation?.parameters).toContainEqual(expect.objectContaining({
+        in: 'query', name: 'date', required: false, schema: { type: 'string', format: 'date' },
+      }));
+      expect(Object.keys(operation?.responses ?? {})).toEqual(expect.arrayContaining(['200', '400', '401', '403', '500']));
+    });
   });
 });

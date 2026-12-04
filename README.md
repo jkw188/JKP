@@ -82,9 +82,15 @@ API nằm dưới `/api/task-assignments`. Dùng `GET /summary` để đọc b�
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ bảy của `account:create` cấp quyền Blocking. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none write`. Với tài khoản hiện có, cấp `blocking:read` để xem và thêm `blocking:write` để lưu.
 
-Mở **Thiết lập Blocking**, chọn một trong bảy thứ và lưu cả danh sách. Nhập giờ theo dạng `HH:mm`. Với khối qua nửa đêm, lưu đến `24:00` ở ngày đầu và bắt đầu từ `00:00` ở ngày kế tiếp. Để xóa toàn bộ cấu hình của một thứ, xóa các dòng rồi bấm **Lưu**. **Tổng quan** đọc lại mẫu Blocking hôm nay theo `Asia/Ho_Chi_Minh`.
+Mở **Thiết lập Blocking**, chọn một trong bảy thứ và lưu cả danh sách. Nhập giờ theo dạng `HH:mm`. Với khối qua nửa đêm, lưu đến `24:00` ở ngày đầu và bắt đầu từ `00:00` ở ngày kế tiếp. Để xóa toàn bộ cấu hình của một thứ, xóa các dòng rồi bấm **Lưu**.
 
 `GET /api/blocking/week` trả đủ bảy thứ theo ISO. `PUT /api/blocking/week/:weekday` nhận `{ revision, slots }` và trả revision mới của thứ vừa lưu. Khối chồng giờ trả `422` kèm vị trí các dòng. Khi gặp `409`, tải cấu hình mới để đối chiếu với bản đang sửa. `BlockingModule` xuất `BlockingService.readDay(accountId, weekday)` và `readWeek(accountId)` cho Dashboard và lịch tuần.
+
+## US-05
+
+Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau** hoặc **Hôm nay** để xem khối giờ. Ngày đã chọn được giữ trong tab khi sang **Thiết lập Blocking**. Khi quay lại, Dashboard đọc lại mẫu vừa lưu. Chế độ **Hôm nay** tự cập nhật ngày theo múi giờ ứng dụng.
+
+`GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API dùng ngày hiện tại theo `Asia/Ho_Chi_Minh` cho đến khi tích hợp múi giờ cá nhân của US-16.
 
 ## US-14
 

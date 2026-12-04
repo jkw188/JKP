@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { AccountModule } from './account/account.module';
 import { AuthModule } from './auth/auth.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
@@ -19,6 +20,7 @@ import { BlockingModule } from './time-management/blocking/blocking.module';
     AccountModule,
     QuarterlyPlanningModule,
     BlockingModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}
