@@ -8,6 +8,7 @@ import { EvidenceStorageModule } from './evidence-storage/evidence-storage.modul
 import { FinanceModule } from './finance/finance.module';
 import { KnowledgeManagementModule } from './knowledge-management/knowledge-management.module';
 import { LearningManagementModule } from './learning-management/learning-management.module';
+import { PersonalReflectionModule } from './personal-reflection/personal-reflection.module';
 import { ProjectManagementModule } from './project-management/project-management.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
@@ -31,6 +32,7 @@ import { TimetableModule } from './time-management/timetable/timetable.module';
     LearningManagementModule,
     KnowledgeManagementModule,
     FinanceModule,
+    PersonalReflectionModule,
     BlockingModule,
     PomodoroModule,
     TimetableModule,

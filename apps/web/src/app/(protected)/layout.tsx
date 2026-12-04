@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, Timer, UserRound, Wallet } from 'lucide-react';
+import { BookHeart, BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, Timer, UserRound, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -40,6 +40,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
               <MenuLink href="/finance/overview"><Wallet size={17} aria-hidden="true" /> Tổng quan tài chính</MenuLink>
               <MenuLink href="/finance/transactions"><NotebookPen size={17} aria-hidden="true" /> Nhật ký thu chi</MenuLink>
             </>
+          )}
+          {user.permissions.includes(Permission.ReflectionRead) && (
+            <MenuLink href="/reflections"><BookHeart size={17} aria-hidden="true" /> Nhật ký cá nhân</MenuLink>
           )}
           {user.permissions.includes(Permission.TaskAssignmentRead) && (
             <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
