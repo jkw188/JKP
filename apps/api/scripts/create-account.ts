@@ -14,7 +14,7 @@ async function main() {
   const args = process.argv.slice(2);
   const [
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
-    blockingAccess = 'none',
+    blockingAccess = 'none', logAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -22,9 +22,10 @@ async function main() {
   const parsedActionAccess = accessSchema.safeParse(actionAccess);
   const parsedTaskAccess = accessSchema.safeParse(taskAccess);
   const parsedBlockingAccess = accessSchema.safeParse(blockingAccess);
+  const parsedLogAccess = accessSchema.safeParse(logAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
-      !parsedTaskAccess.success || !parsedBlockingAccess.success || args.length > 7) {
-    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment và Blocking phải là read, write hoặc none.');
+      !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success || args.length > 8) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking và Action Log phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -51,12 +52,17 @@ async function main() {
     read: [Permission.BlockingRead],
     write: [Permission.BlockingRead, Permission.BlockingWrite],
   };
+  const logGrants = {
+    none: [],
+    read: [Permission.ActionPlanRead, Permission.ActionLogRead],
+    write: [Permission.ActionPlanRead, Permission.ActionLogRead, Permission.ActionLogWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
-    permissions: [
+    permissions: [...new Set([
       ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
-      ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data],
-    ],
+      ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data], ...logGrants[parsedLogAccess.data],
+    ])],
   });
   if (!input.success) {
     throw new Error('Cần email hợp lệ, tên hiển thị và biến JKP_NEW_ACCOUNT_PASSWORD dài từ 12 đến 256 ký tự.');
@@ -69,7 +75,7 @@ async function main() {
     const user = await prisma.user.create({ data: { ...account, passwordHash }, select: { email: true } });
     const granted = [
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
-      `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`,
+      `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {

@@ -4,7 +4,7 @@ import {
   periodTypeSchema, type ActionDto, type ActionFieldDto, type ActionGoalDto, type ActionPlanDto,
 } from '@jkp/contracts';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { periodLabels } from '@/lib/action-management';
 import { ActionForm, FieldForm, GoalForm } from './plan-forms';
 
@@ -38,7 +38,9 @@ function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
   return <Button type="button" variant="outline" aria-label={`Sửa ${name}`} onClick={onClick}>Sửa</Button>;
 }
 
-export function ActionPlan({ initialPlan, canWrite }: { initialPlan: ActionPlanDto; canWrite: boolean }) {
+export function ActionPlan({ initialPlan, canWrite, canReadLogs, canWriteLogs }: {
+  initialPlan: ActionPlanDto; canWrite: boolean; canReadLogs: boolean; canWriteLogs: boolean;
+}) {
   const [plan, setPlan] = useState(initialPlan);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [saved, setSaved] = useState('');
@@ -113,6 +115,16 @@ export function ActionPlan({ initialPlan, canWrite }: { initialPlan: ActionPlanD
               </div>
               {editable && <EditButton name={item.name} onClick={() => begin({ kind: 'action', item })} />}
             </div>
+            {canReadLogs && (
+              <div className="flex flex-wrap gap-2">
+                {canWriteLogs && (
+                  <ButtonLink href={`/action-logs/new?actionId=${item.id}`} variant="outline"
+                    aria-label={`Ghi Action Log cho ${item.name}`}>Ghi Action Log</ButtonLink>
+                )}
+                <ButtonLink href={`/action-logs?actionId=${item.id}`} variant="outline"
+                  aria-label={`Xem log của ${item.name}`}>Xem log</ButtonLink>
+              </div>
+            )}
             {item.blockLabel && <p><span className="font-medium">Block</span> · {item.blockLabel}</p>}
             {item.note && <p className="whitespace-pre-wrap text-slate-700">{item.note}</p>}
             <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-3 lg:grid-cols-6">

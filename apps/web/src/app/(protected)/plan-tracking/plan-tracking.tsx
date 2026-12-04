@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  actionStatusSchema, periodTypeSchema, type ActionStatus, type ActionStatusDto, type PeriodType,
+  actionStatusSchema, applicationDate, periodTypeSchema, type ActionStatus, type ActionStatusDto, type PeriodType,
   type PlanPeriodDto, type PlanTrackingDto, type TrackingRowDto,
 } from '@jkp/contracts';
 import { useEffect, useState } from 'react';
@@ -11,10 +11,6 @@ import { api, apiMessage } from '@/lib/api';
 import { PeriodDates } from '../quarter-projects/_components/period-dates';
 
 type LoadState<T> = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; data: T };
-
-const calendarDate = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 
 function usePlanData<T>(path: string) {
   const [result, setResult] = useState<LoadState<T>>({ status: 'loading' });
@@ -46,8 +42,8 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   );
 }
 
-export function PlanTracking({ canWrite }: { canWrite: boolean }) {
-  const [periodType, setPeriodType] = useState<PeriodType>('WEEK');
+export function PlanTracking({ canWrite, requestedDate }: { canWrite: boolean; requestedDate?: string }) {
+  const [periodType, setPeriodType] = useState<PeriodType>(requestedDate ? 'DAY' : 'WEEK');
   return (
     <div className="mt-6">
       <div className="max-w-xs">
@@ -57,12 +53,15 @@ export function PlanTracking({ canWrite }: { canWrite: boolean }) {
           {periodTypeSchema.options.map(type => <option key={type} value={type}>{periodLabels[type]}</option>)}
         </select>
       </div>
-      <PeriodSelection key={periodType} type={periodType} canWrite={canWrite} />
+      <PeriodSelection key={periodType} type={periodType} canWrite={canWrite}
+        requestedDate={periodType === 'DAY' ? requestedDate : undefined} />
     </div>
   );
 }
 
-function PeriodSelection({ type, canWrite }: { type: PeriodType; canWrite: boolean }) {
+function PeriodSelection({ type, canWrite, requestedDate }: {
+  type: PeriodType; canWrite: boolean; requestedDate?: string;
+}) {
   const { result, retry } = usePlanData<{ items: PlanPeriodDto[] }>(`/plan-periods?type=${type}`);
   const [periodId, setPeriodId] = useState('');
   if (result.status === 'loading') return <p role="status" className="mt-5 text-sm text-slate-600">Đang tải lịch…</p>;
@@ -70,25 +69,29 @@ function PeriodSelection({ type, canWrite }: { type: PeriodType; canWrite: boole
   const { items } = result.data;
   if (!items.length) return <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ thuộc loại này.</p>;
 
-  const today = calendarDate.format(new Date());
+  const date = requestedDate ?? applicationDate();
   const activePeriod = items.find(item => item.id === periodId)
-    ?? items.find(item => item.startDate <= today && item.endDate >= today) ?? items[0];
+    ?? items.find(item => item.startDate <= date && item.endDate >= date)
+    ?? (requestedDate ? undefined : items[0]);
   return (
     <>
       <div className="mt-4 max-w-xs">
         <label htmlFor="tracking-period" className="mb-2 block text-sm font-semibold">Kỳ kế hoạch</label>
-        <select id="tracking-period" className="form-input" value={activePeriod.id}
+        <select id="tracking-period" className="form-input" value={activePeriod?.id ?? ''}
           onChange={event => setPeriodId(event.target.value)}>
+          {!activePeriod && <option value="" disabled>Chọn kỳ ngày</option>}
           {items.map(item => <option key={item.id} value={item.id}>{item.label} ({item.startDate})</option>)}
         </select>
       </div>
-      <section aria-labelledby="tracking-period-title" className="mt-6 space-y-3">
-        <div>
-          <h2 id="tracking-period-title" className="text-xl font-semibold">{activePeriod.label}</h2>
-          <p className="mt-1 text-sm text-slate-600"><PeriodDates {...activePeriod} /></p>
-        </div>
-        <TrackingGrid key={activePeriod.id} periodId={activePeriod.id} canWrite={canWrite} />
-      </section>
+      {activePeriod ? (
+        <section aria-labelledby="tracking-period-title" className="mt-6 space-y-3">
+          <div>
+            <h2 id="tracking-period-title" className="text-xl font-semibold">{activePeriod.label}</h2>
+            <p className="mt-1 text-sm text-slate-600"><PeriodDates {...activePeriod} /></p>
+          </div>
+          <TrackingGrid key={activePeriod.id} periodId={activePeriod.id} canWrite={canWrite} />
+        </section>
+      ) : <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ ngày cho {date}.</p>}
     </>
   );
 }

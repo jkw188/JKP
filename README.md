@@ -92,6 +92,14 @@ Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau
 
 `GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API dùng ngày hiện tại theo `Asia/Ho_Chi_Minh` cho đến khi tích hợp múi giờ cá nhân của US-16.
 
+## US-07
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ tám của `account:create` cấp quyền Action Log. Ví dụ `pnpm account:create cuong@example.com "Cường" write none read none none write`. Với tài khoản hiện có, cấp `action-plan:read` và `action-log:read` để xem, thêm `action-log:write` để tạo, sửa và xóa.
+
+Trong **Action Plan**, chọn **Ghi Action Log** hoặc **Xem log** cạnh Action. Trang **Action Log** lọc theo Action, nhóm và khoảng ngày. Từ chi tiết, **Mở theo dõi ngày** mở kỳ ngày tương ứng nếu kỳ đó đã được nạp. Trạng thái kỳ được lưu tại **Plan Tracking**. Ngày thực hiện dùng múi giờ `Asia/Ho_Chi_Minh` cho đến khi tích hợp US-16.
+
+Swagger mô tả CRUD tại `/api/action-logs`. POST mới trả `201`. Gửi lại cùng khóa và cùng nội dung trả `200` với log hiện tại. Cùng khóa với nội dung khác trả `409`. Nếu log đã bị xóa, lần gửi lại trả `404`. Mỗi lần ghi độc lập dùng một `clientRequestId` mới.
+
 ## US-14
 
 Chạy `pnpm db:generate` và `pnpm db:migrate` để thêm bảng liên kết. Trong **Dự án quý**, mở tên sản phẩm để chọn và gắn nhiều Action, gỡ từng liên kết hoặc lưu tiến độ. Ô chỉ tiêu và trạng thái lấy từ Action Plan theo kỳ quý hiện tại của dự án. Để xóa tiến độ, xóa nội dung ô rồi bấm **Lưu tiến độ**.

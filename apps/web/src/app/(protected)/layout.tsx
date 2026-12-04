@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, UserRound } from 'lucide-react';
+import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -17,6 +17,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           {user.permissions.includes(Permission.ActionPlanRead) && (
             <>
               <MenuLink href="/action-plan"><ClipboardList size={17} aria-hidden="true" /> Action Plan</MenuLink>
+              {user.permissions.includes(Permission.ActionLogRead) && (
+                <MenuLink href="/action-logs"><NotebookPen size={17} aria-hidden="true" /> Action Log</MenuLink>
+              )}
               <MenuLink href="/plan-tracking"><ListChecks size={17} aria-hidden="true" /> Plan Tracking</MenuLink>
             </>
           )}
