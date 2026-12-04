@@ -1,4 +1,12 @@
 import type { BlockingWeekday } from '@jkp/contracts';
+import { z } from 'zod';
+
+export const clockTimeInputSchema = z.string()
+  .regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/, 'Nhập giờ theo dạng HH:mm.')
+  .transform(value => {
+    const [hours, minutes] = value.split(':').map(Number);
+    return hours * 60 + minutes;
+  });
 
 export const blockingWeekdayLabels: Record<BlockingWeekday, string> = {
   1: 'Thứ Hai',

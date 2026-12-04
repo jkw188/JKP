@@ -7,25 +7,20 @@ import {
 } from '@jkp/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { BlockingSlotList } from '@/components/blocking-slot-list';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
-import { blockingWeekdayLabels, formatBlockingTime } from '@/lib/blocking';
+import { blockingWeekdayLabels, clockTimeInputSchema, formatBlockingTime } from '@/lib/blocking';
 
 const blockingPath = '/blocking/week';
 const inputClass = 'mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700 aria-invalid:border-red-600';
-const timeInput = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Nhập giờ theo dạng HH:mm.')
-  .transform(value => {
-    const [hours, minutes] = value.split(':').map(Number);
-    return hours * 60 + minutes;
-  });
 const formSchema = z.object({
   slots: z.array(z.object({
-    startMinute: timeInput,
-    endMinute: timeInput,
+    startMinute: clockTimeInputSchema,
+    endMinute: clockTimeInputSchema,
     label: z.string(),
     note: z.string().transform(note => note === '' ? undefined : note).optional(),
   }).pipe(blockingSlotSchema)),
@@ -51,18 +46,21 @@ function ErrorNotice({ error }: { error: string | ApiError }) {
   );
 }
 
-export function BlockingSettings({ canWrite }: { canWrite: boolean }) {
+export function BlockingSettings({
+  canWrite, initialWeekday = 1, initialSlot,
+}: { canWrite: boolean; initialWeekday?: BlockingWeekday; initialSlot?: number }) {
   const router = useRouter();
   const [week, setWeek] = useState<BlockingWeek>();
-  const [weekday, setWeekday] = useState<BlockingWeekday>(1);
+  const [weekday, setWeekday] = useState(initialWeekday);
   const [pendingDay, setPendingDay] = useState<BlockingWeekday>();
   const [loading, setLoading] = useState(true);
   const [error, setErrorNotice] = useState<string | ApiError>();
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState<'stale' | 'loaded'>();
+  const focusedSlot = useRef(false);
 
   const {
-    control, register, handleSubmit, reset, setError,
+    control, register, handleSubmit, reset, setError, setFocus,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -77,13 +75,13 @@ export function BlockingSettings({ canWrite }: { canWrite: boolean }) {
       const current = await api<BlockingWeek>(blockingPath, { signal });
       if (signal?.aborted) return;
       setWeek(current);
-      reset(formValues(current.days[0]));
+      reset(formValues(current.days[initialWeekday - 1]));
     } catch (failure) {
       if (!signal?.aborted) setErrorNotice(failure instanceof ApiError ? failure : apiMessage(failure));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [reset]);
+  }, [initialWeekday, reset]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -120,6 +118,13 @@ export function BlockingSettings({ canWrite }: { canWrite: boolean }) {
   }
 
   const day = week?.days[weekday - 1];
+
+  useEffect(() => {
+    if (!canWrite || loading || !day || weekday !== initialWeekday || initialSlot === undefined || focusedSlot.current) return;
+    focusedSlot.current = true;
+    const index = day.slots.findIndex(slot => slot.startMinute === initialSlot);
+    if (index !== -1) setFocus(`slots.${index}.startMinute`);
+  }, [canWrite, day, initialSlot, initialWeekday, loading, setFocus, weekday]);
 
   async function save(input: z.output<typeof formSchema>, next?: BlockingWeekday) {
     if (!week || !day || !canWrite || conflict === 'stale') return;

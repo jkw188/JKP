@@ -21,6 +21,8 @@ model User {
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
   blockingDays    BlockingDay[]
+  timetableItems  TimetableItem[]
+  timetableRequests TimetableRequest[]
   actionLogRequests ActionLogRequest[]
   actionLogs        ActionLog[]
   preferences      UserPreferences?
@@ -102,6 +104,32 @@ model BlockingSlot {
   day         BlockingDay @relation(fields: [accountId, weekday], references: [accountId, weekday], onDelete: Cascade, map: "BlockingSlot_day_fkey")
 
   @@id([accountId, weekday, startMinute])
+}
+
+model TimetableItem {
+  id          String            @id @default(uuid()) @db.Uuid
+  accountId   String            @db.Uuid
+  account     User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date        DateTime          @db.Date
+  title       String
+  startMinute Int
+  endMinute   Int
+  location    String?
+  note        String?
+  request     TimetableRequest?
+
+  @@index([accountId, date, startMinute, id], map: "TimetableItem_week_idx")
+}
+
+model TimetableRequest {
+  accountId       String         @db.Uuid
+  clientRequestId String         @db.VarChar(128)
+  payloadHash     String         @db.Char(64)
+  itemId          String?        @unique @db.Uuid
+  account         User           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  item            TimetableItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@id([accountId, clientRequestId])
 }
 
 enum TaskPriorityGroup {
