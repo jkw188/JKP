@@ -4,6 +4,7 @@ import { AccountModule } from './account/account.module';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
+import { ProjectManagementModule } from './project-management/project-management.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
 import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
@@ -21,6 +22,7 @@ import { TimetableModule } from './time-management/timetable/timetable.module';
     AuthModule,
     AccountModule,
     QuarterlyPlanningModule,
+    ProjectManagementModule,
     BlockingModule,
     PomodoroModule,
     TimetableModule,

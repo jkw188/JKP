@@ -130,6 +130,14 @@ Chạy `pnpm db:generate` và `pnpm db:migrate` để thêm bảng liên kết. 
 
 Trang chi tiết đọc sản phẩm qua `GET /api/quarter-projects/:projectId/products/:productId`. Các route `GET /actions`, `POST /actions` và `DELETE /actions/:actionId` dưới đường dẫn sản phẩm yêu cầu `quarter-project:read` và `action-plan:read`. Gắn/gỡ Action yêu cầu thêm `quarter-project:write`. Route `PATCH /progress` cần cả hai quyền dự án quý và nhận `{ "progress": null }` để xóa tiến độ.
 
+## US-17
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười một của `account:create` cấp quyền Dự án. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none none none write`. Với tài khoản hiện có, cấp `project:read` để xem và thêm `project:write` để tạo hoặc sửa dự án và mốc.
+
+Mở **Dự án**, tạo một dự án, đổi tên rồi tìm theo tên mới. Từ chi tiết dự án, thêm mốc và kiểm tra thứ tự theo hạn, với mốc chưa có hạn ở cuối. Trạng thái được cập nhật thủ công. Để xóa mô tả hoặc ngày qua PATCH, gửi `null` cho trường tương ứng.
+
+Swagger local mô tả `/api/projects` và `/api/projects/:projectId/milestones`. US-18 dùng `GET /api/projects/:projectId/milestones` để lấy các mốc có thể chọn. `ProjectManagementModule` xuất `MilestonesService.get(accountId, projectId, milestoneId)` để kiểm tra mốc theo cặp ID và tài khoản. Ca nghiệm thu TC01–TC06 nằm trong `apps/api/test/project-management.e2e-spec.ts`.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.
