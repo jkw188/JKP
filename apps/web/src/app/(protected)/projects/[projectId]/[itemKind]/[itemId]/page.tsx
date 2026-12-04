@@ -43,7 +43,7 @@ export default async function ProjectItemDetailPage({ params }: PageProps<'/proj
           )}
         </dl>
       </section>
-      {kind === 'deliverables' && <DeliverableEvidence deliverableId={item.id} />}
+      {kind === 'deliverables' && <DeliverableEvidence key={item.id} deliverableId={item.id} canWrite={canWrite} />}
     </>
   );
 }
