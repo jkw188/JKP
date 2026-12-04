@@ -144,6 +144,14 @@ Chạy `pnpm db:generate` và `pnpm db:migrate`. Trong chi tiết **Dự án**, 
 
 Swagger mô tả các route `/api/projects/:projectId/tasks` và `/api/projects/:projectId/deliverables`. Phần **Minh chứng** trên chi tiết đầu ra nhận ID của Deliverable. US-19 có thể gọi `ProjectItemsService.getDeliverableForEvidence(accountId, id)` để kiểm tra phạm vi tài khoản sau khi kiểm tra quyền đọc hoặc ghi dự án. Xem các ca kiểm thử API trong `apps/api/test/project-items.e2e-spec.ts`. TC05 cần US-19 để nghiệm thu việc mở tệp và liên kết thật.
 
+## US-08
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười hai của `account:create` cấp quyền học tập. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none none none none write`. Với tài khoản hiện có, cấp `learning:read` để xem và thêm `learning:write` để tạo hoặc sửa.
+
+Mở **Lộ trình học tập**, tạo **Backend**, thêm một bài vào môn **Prisma** và ba bài vào môn **NestJS**. Đánh dấu một bài mỗi môn là **Hoàn tất**, lưu ghi chú rồi mở lại. Hai môn lần lượt hiện 1/1 (100%) và 1/3 (33%), còn lộ trình hiện 2/4 (50%). Tạo thêm một bài để đối chiếu 2/5 (40%). Môn hoặc lộ trình rỗng hiện **Chưa có bài**, 0/0 và 0%.
+
+Các route `/api/learning/roadmaps`, `/api/learning/subjects` và `/api/learning/lessons` được mô tả trong Swagger local. Bỏ qua `position` khi tạo môn hoặc bài để thêm cuối. Dùng `null` trong PATCH để xóa mô tả hoặc ghi chú. Ca TC01–TC07 nằm trong `apps/api/test/learning-management.e2e-spec.ts`.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.

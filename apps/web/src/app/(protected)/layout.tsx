@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, ListChecks, NotebookPen, Settings, Timer, UserRound } from 'lucide-react';
+import { BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, ListChecks, NotebookPen, Settings, Timer, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -28,6 +28,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           )}
           {user.permissions.includes(Permission.ProjectRead) && (
             <MenuLink href="/projects"><FolderKanban size={17} aria-hidden="true" /> Dự án</MenuLink>
+          )}
+          {user.permissions.includes(Permission.LearningRead) && (
+            <MenuLink href="/learning/roadmaps"><BookOpen size={17} aria-hidden="true" /> Lộ trình học tập</MenuLink>
           )}
           {user.permissions.includes(Permission.TaskAssignmentRead) && (
             <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
