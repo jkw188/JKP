@@ -18,6 +18,7 @@ model User {
   sessions     Session[]
   planPeriods  PlanPeriod[]
   quarterProjects QuarterProject[]
+  projects        Project[]
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
   blockingDays    BlockingDay[]
@@ -28,6 +29,46 @@ model User {
   preferences      UserPreferences?
   pomodoroTimer     PomodoroTimer?
   pomodoroSessions  PomodoroSession[]
+}
+
+enum ProjectStatus {
+  PLANNED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+}
+
+enum MilestoneStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  accountId   String        @db.Uuid
+  account     User          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  status      ProjectStatus @default(PLANNED)
+  startDate   DateTime?     @db.Date
+  targetDate  DateTime?     @db.Date
+  createdAt   DateTime      @default(now())
+  milestones  Milestone[]
+
+  @@index([accountId, createdAt, id])
+}
+
+model Milestone {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @db.Uuid
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  status      MilestoneStatus @default(PLANNED)
+  dueDate     DateTime?       @db.Date
+
+  @@index([projectId, dueDate, id])
 }
 
 model UserPreferences {

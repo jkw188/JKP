@@ -14,7 +14,7 @@ async function main() {
   const args = process.argv.slice(2);
   const [
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
-    blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none',
+    blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none', projectAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -25,10 +25,11 @@ async function main() {
   const parsedLogAccess = accessSchema.safeParse(logAccess);
   const parsedPomodoroAccess = accessSchema.safeParse(pomodoroAccess);
   const parsedTimetableAccess = accessSchema.safeParse(timetableAccess);
+  const parsedProjectAccess = accessSchema.safeParse(projectAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
       !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success ||
-      !parsedPomodoroAccess.success || !parsedTimetableAccess.success || args.length > 10) {
-    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro và Thời khóa biểu phải là read, write hoặc none.');
+      !parsedPomodoroAccess.success || !parsedTimetableAccess.success || !parsedProjectAccess.success || args.length > 11) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu và Dự án phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -70,12 +71,18 @@ async function main() {
     read: [Permission.TimetableRead],
     write: [Permission.TimetableRead, Permission.TimetableWrite],
   };
+  const projectGrants = {
+    none: [],
+    read: [Permission.ProjectRead],
+    write: [Permission.ProjectRead, Permission.ProjectWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [...new Set([
       ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
       ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data], ...logGrants[parsedLogAccess.data],
       ...pomodoroGrants[parsedPomodoroAccess.data], ...timetableGrants[parsedTimetableAccess.data],
+      ...projectGrants[parsedProjectAccess.data],
     ])],
   });
   if (!input.success) {
@@ -90,7 +97,7 @@ async function main() {
     const granted = [
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,
-      `Thời khóa biểu ${timetableAccess}`,
+      `Thời khóa biểu ${timetableAccess}`, `Dự án ${projectAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {

@@ -9,6 +9,7 @@ export * from './blocking';
 export * from './pomodoro';
 export * from './timetable';
 export * from './user-preferences';
+export * from './project-management';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -27,6 +28,8 @@ export const Permission = {
   PomodoroWrite: 'pomodoro:write',
   TimetableRead: 'timetable:read',
   TimetableWrite: 'timetable:write',
+  ProjectRead: 'project:read',
+  ProjectWrite: 'project:write',
 } as const;
 
 export const permissionSchema = z.enum(Permission);
