@@ -108,6 +108,14 @@ Trong **Action Plan**, chọn **Ghi Action Log** hoặc **Xem log** cạnh Actio
 
 Swagger mô tả CRUD tại `/api/action-logs`. POST mới trả `201`. Gửi lại cùng khóa và cùng nội dung trả `200` với log hiện tại. Cùng khóa với nội dung khác trả `409`. Nếu log đã bị xóa, lần gửi lại trả `404`. Mỗi lần ghi độc lập dùng một `clientRequestId` mới.
 
+## US-15
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười của `account:create` cấp quyền thời khóa biểu. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none write none none write` cấp quyền ghi TKB và Blocking. Với tài khoản hiện có, cấp `timetable:read` để xem và `timetable:write` để tạo, sửa hoặc xóa. Lớp Blocking dùng quyền `blocking:read` và liên kết chỉnh sửa yêu cầu `blocking:write`.
+
+Mở **Thời khóa biểu**, chọn tuần hoặc một ngày trong tuần rồi bấm **Thêm** ở cột ngày cần lập lịch. Có thể lưu các mục trùng giờ. Khi đổi ngày sang tuần khác, trang tải lại hai tuần và mở tuần chứa mục vừa lưu. Dùng `24:00` làm giờ kết thúc của phần lịch trước nửa đêm và tạo một mục từ `00:00` vào ngày kế tiếp cho phần còn lại.
+
+`GET /api/timetable` mặc định lấy tuần từ thứ Hai đến Chủ nhật theo múi giờ tài khoản. `POST /api/timetable/items` nhận `clientRequestId`. Gửi lại cùng khóa với cùng nội dung trả `200` và cùng ID. Nội dung khác trả `409`. Khóa của mục đã xóa vẫn được giữ để lần gửi lại trả `404`.
+
 ## US-14
 
 Chạy `pnpm db:generate` và `pnpm db:migrate` để thêm bảng liên kết. Trong **Dự án quý**, mở tên sản phẩm để chọn và gắn nhiều Action, gỡ từng liên kết hoặc lưu tiến độ. Ô chỉ tiêu và trạng thái lấy từ Action Plan theo kỳ quý hiện tại của dự án. Để xóa tiến độ, xóa nội dung ô rồi bấm **Lưu tiến độ**.

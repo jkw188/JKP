@@ -15,6 +15,7 @@ const config: NextConfig = {
       { source: '/api/task-assignments/:path*', destination: `${api}/task-assignments/:path*` },
       { source: '/api/blocking/:path*', destination: `${api}/blocking/:path*` },
       { source: '/api/pomodoro/:path*', destination: `${api}/pomodoro/:path*` },
+      { source: '/api/timetable/:path*', destination: `${api}/timetable/:path*` },
       { source: '/api/me/preferences', destination: `${api}/me/preferences` },
       { source: '/api/dashboard/blocking', destination: `${api}/dashboard/blocking` },
       { source: '/api/quarter-projects/:path*', destination: `${api}/quarter-projects/:path*` },

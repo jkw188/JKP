@@ -7,6 +7,7 @@ import { PrismaModule } from './database/prisma.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
 import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
+import { TimetableModule } from './time-management/timetable/timetable.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
     QuarterlyPlanningModule,
     BlockingModule,
     PomodoroModule,
+    TimetableModule,
     DashboardModule,
   ],
 })

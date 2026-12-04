@@ -14,7 +14,7 @@ async function main() {
   const args = process.argv.slice(2);
   const [
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
-    blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none',
+    blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -24,10 +24,11 @@ async function main() {
   const parsedBlockingAccess = accessSchema.safeParse(blockingAccess);
   const parsedLogAccess = accessSchema.safeParse(logAccess);
   const parsedPomodoroAccess = accessSchema.safeParse(pomodoroAccess);
+  const parsedTimetableAccess = accessSchema.safeParse(timetableAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
       !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success ||
-      !parsedPomodoroAccess.success || args.length > 9) {
-    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log và Pomodoro phải là read, write hoặc none.');
+      !parsedPomodoroAccess.success || !parsedTimetableAccess.success || args.length > 10) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro và Thời khóa biểu phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -64,12 +65,17 @@ async function main() {
     read: [Permission.PomodoroRead],
     write: [Permission.PomodoroRead, Permission.PomodoroWrite],
   };
+  const timetableGrants = {
+    none: [],
+    read: [Permission.TimetableRead],
+    write: [Permission.TimetableRead, Permission.TimetableWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [...new Set([
       ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
       ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data], ...logGrants[parsedLogAccess.data],
-      ...pomodoroGrants[parsedPomodoroAccess.data],
+      ...pomodoroGrants[parsedPomodoroAccess.data], ...timetableGrants[parsedTimetableAccess.data],
     ])],
   });
   if (!input.success) {
@@ -84,6 +90,7 @@ async function main() {
     const granted = [
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,
+      `Thời khóa biểu ${timetableAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {

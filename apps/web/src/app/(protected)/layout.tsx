@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, Timer, UserRound } from 'lucide-react';
+import { CalendarDays, CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, Timer, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -29,6 +29,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           {user.permissions.includes(Permission.TaskAssignmentRead) && (
             <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
           )}
+          {user.permissions.includes(Permission.TimetableRead) && (
+            <MenuLink href="/timetable"><CalendarDays size={17} aria-hidden="true" /> Thời khóa biểu</MenuLink>
+          )}
           {user.permissions.includes(Permission.BlockingRead) && (
             <MenuLink href="/blocking"><Clock size={17} aria-hidden="true" /> Thiết lập Blocking</MenuLink>
           )}
@@ -45,7 +48,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           <span className="text-sm font-semibold">{user.displayName}</span>
           <LogoutButton />
         </header>
-        <main className="mx-auto max-w-220 px-5 py-10 sm:px-9">{children}</main>
+        <main className="mx-auto max-w-220 px-5 py-10 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
       </div>
     </div>
   );
