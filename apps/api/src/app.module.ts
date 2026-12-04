@@ -6,6 +6,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
+import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { BlockingModule } from './time-management/blocking/blocking.module';
     AccountModule,
     QuarterlyPlanningModule,
     BlockingModule,
+    PomodoroModule,
     DashboardModule,
   ],
 })

@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, UserRound } from 'lucide-react';
+import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, Timer, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -31,6 +31,9 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           )}
           {user.permissions.includes(Permission.BlockingRead) && (
             <MenuLink href="/blocking"><Clock size={17} aria-hidden="true" /> Thiết lập Blocking</MenuLink>
+          )}
+          {user.permissions.includes(Permission.PomodoroRead) && (
+            <MenuLink href="/pomodoro"><Timer size={17} aria-hidden="true" /> Pomodoro</MenuLink>
           )}
           {user.permissions.includes(Permission.AccountRead) && (
             <MenuLink href="/account"><UserRound size={17} aria-hidden="true" /> Tài khoản</MenuLink>

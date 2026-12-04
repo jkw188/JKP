@@ -1,0 +1,285 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {
+  Permission, pomodoroDaySchema, pomodoroTimerSchema,
+  type PomodoroCommand, type PomodoroStart, type PomodoroType,
+} from '@jkp/contracts';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { hashPassword } from '../src/auth/password';
+import { PrismaService } from '../src/database/prisma.service';
+import { configureApp } from '../src/http/configure-app';
+import { PomodoroClock } from '../src/time-management/pomodoro/pomodoro.service';
+
+const timerPath = '/pomodoro/timer';
+const sessionsPath = '/pomodoro/sessions';
+const preferencesPath = '/me/preferences';
+const password = 'valid-pomodoro-test-password';
+const initialTime = '2026-12-02T01:00:00.000Z';
+const date = '2026-12-02';
+const timeZone = 'Asia/Ho_Chi_Minh';
+const write = [Permission.PomodoroRead, Permission.PomodoroWrite];
+const defaults = { timeZone, focusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15 };
+
+function account(permissions: string[]) {
+  return { id: randomUUID(), email: `pomodoro-${randomUUID()}@example.com`, permissions };
+}
+
+const owner = account(write);
+const other = account(write);
+const viewer = account([Permission.PomodoroRead]);
+const restricted = account([]);
+const accounts = [owner, other, viewer, restricted];
+
+describe('Pomodoro (US-06)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let ownerCookie: string;
+  let secondTabCookie: string;
+  let otherCookie: string;
+  let viewerCookie: string;
+  let restrictedCookie: string;
+  let now: number;
+
+  beforeAll(async () => {
+    if (!process.env.TEST_DATABASE_URL) throw new Error('Cần TEST_DATABASE_URL của DB kiểm thử đã migrate.');
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    app = await NestFactory.create(AppModule, { logger: false });
+    configureApp(app);
+    await app.init();
+    jest.spyOn(app.get(PomodoroClock), 'now').mockImplementation(() => new Date(now));
+    prisma = app.get(PrismaService);
+    const passwordHash = await hashPassword(password);
+    await prisma.user.createMany({
+      data: accounts.map(data => ({ ...data, passwordHash, displayName: 'US-06 tester' })),
+    });
+    [ownerCookie, secondTabCookie, otherCookie, viewerCookie, restrictedCookie] = await Promise.all(
+      [owner, owner, other, viewer, restricted].map(async ({ email }) => {
+        const login = await client().post('/auth/login').send({ email, password }).expect(200);
+        const cookies: unknown = login.headers['set-cookie'];
+        if (!Array.isArray(cookies) || typeof cookies[0] !== 'string') throw new Error('Missing session cookie');
+        return cookies[0].split(';')[0];
+      }),
+    );
+  });
+
+  beforeEach(async () => {
+    now = Date.parse(initialTime);
+    const where = { accountId: { in: accounts.map(({ id }) => id) } };
+    await prisma.$transaction([
+      prisma.pomodoroSession.deleteMany({ where }), prisma.pomodoroTimer.deleteMany({ where }),
+      prisma.userPreferences.deleteMany({ where }),
+    ]);
+  });
+
+  afterAll(async () => {
+    try {
+      await prisma?.user.deleteMany({ where: { id: { in: accounts.map(({ id }) => id) } } });
+    } finally {
+      await app?.close();
+    }
+  });
+
+  function client() {
+    return request(app.getHttpServer());
+  }
+
+  function advance(minutes: number) {
+    now += minutes * 60_000;
+  }
+
+  function startRequest(body: PomodoroStart, cookie = ownerCookie) {
+    return client().post(sessionsPath).set('Cookie', cookie).send(body);
+  }
+
+  async function start(type: PomodoroType, cookie = ownerCookie) {
+    const response = await startRequest({ type }, cookie).expect(201);
+    const { activeSession } = pomodoroTimerSchema.parse(response.body);
+    if (activeSession?.status !== 'RUNNING') throw new Error('Expected a running session');
+    return activeSession;
+  }
+
+  function command(id: string, action: PomodoroCommand, cookie = ownerCookie) {
+    return client().post(`${sessionsPath}/${id}/${action}`).set('Cookie', cookie);
+  }
+
+  async function timer(cookie = ownerCookie) {
+    const response = await client().get(timerPath).set('Cookie', cookie).expect(200);
+    return pomodoroTimerSchema.parse(response.body);
+  }
+
+  async function history(day?: string, cookie = ownerCookie) {
+    const query = day ? { date: day } : {};
+    const response = await client().get(sessionsPath).query(query).set('Cookie', cookie).expect(200);
+    return pomodoroDaySchema.parse(response.body);
+  }
+
+  it('TC01 and TC02 restore a running or paused session and complete it at the resumed deadline', async () => {
+    const session = await start('FOCUS');
+    expect(session).toMatchObject({ durationSeconds: 1500, deadlineAt: '2026-12-02T01:25:00.000Z' });
+    advance(10);
+    expect(await timer(secondTabCookie)).toMatchObject({
+      activeSession: session, serverNow: '2026-12-02T01:10:00.000Z', nextType: null,
+    });
+    const paused = pomodoroTimerSchema.parse((await command(session.id.toUpperCase(), 'pause').expect(200)).body);
+    expect(paused.activeSession).toMatchObject({ status: 'PAUSED', remainingMilliseconds: 900_000, deadlineAt: null });
+    advance(60);
+    expect((await timer(secondTabCookie)).activeSession).toEqual(paused.activeSession);
+    expect((await history()).items).toEqual([]);
+
+    await command(session.id, 'pause', secondTabCookie).expect(409);
+    const resumed = pomodoroTimerSchema.parse((await command(session.id, 'resume', secondTabCookie).expect(200)).body);
+    expect(resumed.activeSession).toMatchObject({ status: 'RUNNING', deadlineAt: '2026-12-02T02:25:00.000Z' });
+    advance(20);
+    expect(await timer()).toMatchObject({ activeSession: null, nextType: 'SHORT_BREAK', focusInCycle: 1 });
+    expect((await history()).items).toEqual([
+      expect.objectContaining({ id: session.id, status: 'COMPLETED', endedAt: '2026-12-02T02:25:00.000Z' }),
+    ]);
+  });
+
+  it('TC03 serializes two tabs starting and expiring a session at the deadline', async () => {
+    const requests = await Promise.all([
+      startRequest({ type: 'FOCUS', category: 'ENG' }),
+      startRequest({ type: 'FOCUS', category: 'SAP' }, secondTabCookie),
+    ]);
+    expect(requests.map(response => response.status).sort()).toEqual([201, 409]);
+    const { activeSession } = await timer();
+    expect(await prisma.pomodoroSession.count({ where: { accountId: owner.id } })).toBe(1);
+    await expect(prisma.pomodoroSession.create({
+      data: {
+        accountId: owner.id, type: 'FOCUS', status: 'PAUSED',
+        durationSeconds: 60, remainingMilliseconds: 60_000,
+      },
+    })).rejects.toMatchObject({ code: 'P2002' });
+
+    advance(25);
+    const [state, day] = await Promise.all([timer(secondTabCookie), history()]);
+    expect(state).toMatchObject({ activeSession: null, nextType: 'SHORT_BREAK', focusInCycle: 1 });
+    expect(day.items).toEqual([expect.objectContaining({ id: activeSession?.id, status: 'COMPLETED' })]);
+    expect(day.focusCount).toBe(1);
+    expect(await prisma.pomodoroSession.count({ where: { accountId: owner.id } })).toBe(1);
+  });
+
+  it('TC04 suggests a long break after every fourth completed focus session', async () => {
+    await startRequest({ type: 'SHORT_BREAK' }).expect(409);
+    for (let cycle = 1; cycle <= 4; cycle++) {
+      await start('FOCUS');
+      advance(25);
+      const longBreak = cycle === 4;
+      const type = longBreak ? 'LONG_BREAK' : 'SHORT_BREAK';
+      expect(await timer()).toMatchObject({ nextType: type, focusInCycle: longBreak ? 0 : cycle });
+      const rest = await start(type);
+      const minutes = longBreak ? 15 : 5;
+      expect(rest.durationSeconds).toBe(minutes * 60);
+      advance(minutes);
+      expect(await timer()).toMatchObject({ nextType: 'FOCUS', focusInCycle: longBreak ? 0 : cycle });
+    }
+  });
+
+  it('TC05 counts only completed focus and preserves the cycle when focus stops early', async () => {
+    await startRequest({ type: 'FOCUS', category: 'ENG' }).expect(201);
+    advance(25);
+    const rest = await start('SHORT_BREAK');
+    advance(5);
+    const stopped = await start('FOCUS');
+    advance(1);
+    const state = pomodoroTimerSchema.parse((await command(stopped.id, 'stop').expect(200)).body);
+    expect(state).toMatchObject({ nextType: 'FOCUS', focusInCycle: 1 });
+    const day = await history();
+    expect(day).toMatchObject({ date, timeZone, focusCount: 1, focusMinutes: 25 });
+    expect(day.byCategory).toEqual([{ category: 'ENG', focusCount: 1, focusMinutes: 25 }]);
+    expect(day.items).toEqual([
+      expect.objectContaining({ id: stopped.id, status: 'STOPPED', category: null }),
+      expect.objectContaining({ id: rest.id, status: 'COMPLETED' }),
+      expect.objectContaining({ type: 'FOCUS', status: 'COMPLETED', category: 'ENG' }),
+    ]);
+  });
+
+  it('TC06 snapshots duration and uses updated preferences only for the next session', async () => {
+    await client().get(preferencesPath).set('Cookie', ownerCookie).expect(200, defaults);
+    const original = await start('FOCUS');
+    await command(original.id, 'pause').expect(200);
+    await client().patch(preferencesPath).set('Cookie', ownerCookie).send({ focusMinutes: 30 })
+      .expect(200, { ...defaults, focusMinutes: 30 });
+    expect((await timer()).activeSession?.durationSeconds).toBe(1_500);
+    await command(original.id, 'resume').expect(200);
+    advance(25);
+    const rest = await start('SHORT_BREAK');
+    expect(rest.durationSeconds).toBe(300);
+    await command(rest.id, 'stop').expect(200);
+    expect((await start('FOCUS')).durationSeconds).toBe(1_800);
+    expect((await start('FOCUS', otherCookie)).durationSeconds).toBe(1_500);
+    expect((await history()).byCategory).toEqual([{ category: null, focusCount: 1, focusMinutes: 25 }]);
+  });
+
+  it('TC07 attributes a completed session to the local date at endedAt', async () => {
+    now = Date.parse('2026-12-02T16:50:00.000Z');
+    const session = await start('FOCUS');
+    advance(26);
+    expect(await history()).toMatchObject({
+      date: '2026-12-03', timeZone, focusCount: 1, focusMinutes: 25,
+      items: [expect.objectContaining({ id: session.id, endedAt: '2026-12-02T17:15:00.000Z' })],
+    });
+    expect((await history('2026-12-02')).items).toEqual([]);
+    await client().patch(preferencesPath).set('Cookie', ownerCookie).send({ timeZone: 'UTC' }).expect(200);
+    expect(await history()).toMatchObject({ date: '2026-12-02', timeZone: 'UTC', focusCount: 1 });
+    expect((await history('2026-12-03')).items).toEqual([]);
+  });
+
+  it('commits expiration even when a stale command returns 409', async () => {
+    const session = await start('FOCUS');
+    advance(26);
+    await command(session.id, 'stop', secondTabCookie).expect(409);
+    const stored = await prisma.pomodoroSession.findUniqueOrThrow({ where: { id: session.id } });
+    expect(stored).toMatchObject({ status: 'COMPLETED', endedAt: new Date(session.deadlineAt) });
+    expect(await timer()).toMatchObject({ nextType: 'SHORT_BREAK', focusInCycle: 1 });
+  });
+
+  it('rejects invalid state transitions, invalid input, and requests without account access', async () => {
+    const session = await start('FOCUS');
+    await client().get(timerPath).expect(401);
+    await client().get(sessionsPath).set('Cookie', restrictedCookie).expect(403);
+    await client().get(timerPath).set('Cookie', viewerCookie).expect(200);
+    await startRequest({ type: 'FOCUS' }, viewerCookie).expect(403);
+    await command(session.id, 'pause', viewerCookie).expect(403);
+    await command(session.id, 'pause', otherCookie).expect(404);
+    await command(randomUUID(), 'stop').expect(404);
+    await command(session.id, 'resume').expect(409);
+    await client().post(`${sessionsPath}/${session.id}/finish`).set('Cookie', ownerCookie).expect(400);
+    for (const input of [
+      { type: 'BREAK' }, { type: 'FOCUS', category: 'OTHER' }, { type: 'SHORT_BREAK', category: 'ENG' },
+      { type: 'FOCUS', durationSeconds: 1 }, { type: 'FOCUS', accountId: other.id },
+    ]) {
+      await client().post(sessionsPath).set('Cookie', ownerCookie).send(input).expect(400);
+    }
+    await client().get(sessionsPath).query({ date: '2026-02-30' }).set('Cookie', ownerCookie).expect(400);
+    await command(session.id, 'pause').expect(200);
+    await command(session.id, 'stop').expect(200);
+    expect((await history(undefined, otherCookie)).items).toEqual([]);
+  });
+
+  it('validates and resets preference fields independently', async () => {
+    await client().get(preferencesPath).expect(401);
+    const patch = (body: object) => client().patch(preferencesPath).set('Cookie', ownerCookie).send(body);
+    await patch({ focusMinutes: 30, shortBreakMinutes: 7 }).expect(200);
+    for (const invalid of [{}, { timeZone: 'Not/AZone' }, { timeZone: '+05:00' }, { focusMinutes: 121 },
+      { longBreakMinutes: 2.5 }, { shortBreakMinutes: 0 }, { accountId: other.id }]) {
+      await patch(invalid).expect(400);
+    }
+    await patch({ focusMinutes: null }).expect(200, { ...defaults, shortBreakMinutes: 7 });
+  });
+
+  it('documents timer, history, and commands in OpenAPI', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    expect(document.paths[timerPath]?.get?.responses).toHaveProperty('200');
+    expect(document.paths[sessionsPath]?.get?.parameters).toContainEqual(expect.objectContaining({
+      name: 'date', in: 'query', required: false, schema: expect.objectContaining({ type: 'string', format: 'date' }),
+    }));
+    expect(document.paths[sessionsPath]?.post?.responses).toHaveProperty('201');
+    const operation = document.paths[`${sessionsPath}/{id}/{command}`]?.post;
+    expect(Object.keys(operation?.responses ?? {})).toEqual(expect.arrayContaining(['200', '400', '401', '403', '404', '409']));
+  });
+});
