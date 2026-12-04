@@ -5,6 +5,7 @@ import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
 import { LogoutButton } from './logout-button';
 import { MenuLink } from './menu-link';
+import { NotificationInbox } from './notification-inbox';
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
   const user = await requireSession();
@@ -63,9 +64,12 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
         </nav>
       </aside>
       <div className="min-w-0">
-        <header className="flex min-h-17 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 sm:px-9">
+        <header className="relative flex min-h-17 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3 sm:px-9">
           <span className="text-sm font-semibold">{user.displayName}</span>
-          <LogoutButton />
+          <div className="flex flex-wrap items-center gap-3">
+            {user.permissions.includes(Permission.TaskAssignmentRead) && <NotificationInbox key={user.userId} />}
+            <LogoutButton />
+          </div>
         </header>
         <main className="mx-auto max-w-220 px-5 py-10 has-[.finance-overview-page]:max-w-320 has-[.finance-transactions-page]:max-w-320 has-[.knowledge-list-page]:max-w-320 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
       </div>

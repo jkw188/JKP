@@ -61,6 +61,12 @@ export class TaskAssignmentsService {
     return { totalOpen, overdueOpen, asOfDate };
   }
 
+  async getOpen(accountId: string, id: string): Promise<TaskAssignmentDto> {
+    const task = await this.prisma.taskAssignment.findUnique({ where: { id, accountId, completedAt: null } });
+    if (!task) throw new NotFoundException('Không tìm thấy task đang mở.');
+    return serializeTask(task);
+  }
+
   async create(accountId: string, input: TaskAssignmentCreate): Promise<TaskAssignmentDto> {
     const task = await this.prisma.taskAssignment.create({
       data: { ...input, accountId, dueDate: parseDueDate(input.dueDate) },

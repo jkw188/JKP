@@ -102,6 +102,14 @@ export class TaskAssignmentsController {
     return this.tasks.summary(user.userId);
   }
 
+  @Get(":id")
+  @ApiParam({ name: "id", schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(taskAssignmentDtoSchema) })
+  @ApiNotFoundResponse({ description: "Open task not found in the account" })
+  getOpen(@Param("id", idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.tasks.getOpen(user.userId, id);
+  }
+
   @Post()
   @RequirePermissions(Permission.TaskAssignmentWrite)
   @ApiBody({ schema: openApiSchema(taskAssignmentCreateSchema) })
