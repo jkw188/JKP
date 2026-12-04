@@ -186,6 +186,14 @@ Trong **Quỹ**, đặt ngày bắt đầu theo dõi và nhập số dư ngay tr
 
 Swagger mô tả `/api/finance/tracking`, `/api/finance/funds`, `/api/finance/budgets/:month`, `/api/finance/reconciliations/:month` và `/api/finance/overview`. Số tiền VND truyền dạng chuỗi số nguyên. Gửi `targetVnd: null` để xóa mục tiêu, hoặc `actualOutsideVnd: null` để xóa số dư thực tế của tháng. Migration `20261204090000_us20_finance_planning` đặt tiền ngoài quỹ đầu kỳ bằng `0` cho các cấu hình cũ. Test `apps/api/test/finance-planning.e2e-spec.ts` bao phủ TC01–TC08, dùng giao dịch mô phỏng theo số đối chiếu FRS.
 
+## US-11
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười lăm của `account:create` cấp quyền Nhật ký cá nhân. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none none none none none none none write`. Với tài khoản hiện có, cấp `reflection:read` để xem và thêm `reflection:write` để lưu.
+
+Mở **Nhật ký cá nhân**. Trang mở vào hôm nay theo múi giờ trong **Cài đặt cá nhân**. Nhập điều biết ơn, tự đánh giá hoặc chọn điểm từ 1 đến 5 rồi lưu. Chọn ngày cũ bằng bộ chọn hoặc danh sách theo tháng. Khi lưu từ hai tab, bản nháp xung đột được giữ trên form để đối chiếu với bản đã lưu trước khi ghi lại.
+
+`GET /api/reflections?month=YYYY-MM` chỉ trả danh sách ngày có bản ghi. `GET /api/reflections/:entryDate` trả `{ entryDate, entry }` và `entry` là `null` khi chưa có bản ghi. `PUT` cùng đường dẫn nhận revision `0` để tạo, revision hiện tại để sửa và `null` cho trường bỏ trống. `PUT` trả `201` khi tạo, `200` khi cập nhật hoặc gửi lại cùng nội dung, và `409` khi revision cũ có nội dung khác. Các ca US-11-TC01 đến TC07 được đối chiếu trong `apps/api/test/personal-reflection.e2e-spec.ts`.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.

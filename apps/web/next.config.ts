@@ -25,6 +25,7 @@ const config: NextConfig = {
       { source: '/api/learning/:path*', destination: `${api}/learning/:path*` },
       { source: '/api/knowledge/:path*', destination: `${api}/knowledge/:path*` },
       { source: '/api/finance/:path*', destination: `${api}/finance/:path*` },
+      { source: '/api/reflections/:path*', destination: `${api}/reflections/:path*` },
     ];
   },
 };
