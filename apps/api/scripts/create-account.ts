@@ -12,13 +12,19 @@ const schema = z.object({
 
 async function main() {
   const args = process.argv.slice(2);
-  const [email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none'] = args;
+  const [
+    email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
+    blockingAccess = 'none',
+  ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
   const parsedQuarterAccess = accessSchema.safeParse(quarterAccess);
   const parsedActionAccess = accessSchema.safeParse(actionAccess);
-  if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success || args.length > 5) {
-    throw new Error('Quyền tài khoản, dự án quý và Action Plan phải là read, write hoặc none.');
+  const parsedTaskAccess = accessSchema.safeParse(taskAccess);
+  const parsedBlockingAccess = accessSchema.safeParse(blockingAccess);
+  if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
+      !parsedTaskAccess.success || !parsedBlockingAccess.success || args.length > 7) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment và Blocking phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -35,10 +41,21 @@ async function main() {
     read: [Permission.ActionPlanRead],
     write: [Permission.ActionPlanRead, Permission.ActionPlanWrite],
   };
+  const taskGrants = {
+    none: [],
+    read: [Permission.TaskAssignmentRead],
+    write: [Permission.TaskAssignmentRead, Permission.TaskAssignmentWrite],
+  };
+  const blockingGrants = {
+    none: [],
+    read: [Permission.BlockingRead],
+    write: [Permission.BlockingRead, Permission.BlockingWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [
       ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
+      ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data],
     ],
   });
   if (!input.success) {
@@ -50,7 +67,10 @@ async function main() {
     const { password, ...account } = input.data;
     const passwordHash = await hashPassword(password);
     const user = await prisma.user.create({ data: { ...account, passwordHash }, select: { email: true } });
-    const granted = `tài khoản ${access}, dự án quý ${quarterAccess}, Action Plan ${actionAccess}`;
+    const granted = [
+      `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
+      `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`,
+    ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {
     await prisma.$disconnect();

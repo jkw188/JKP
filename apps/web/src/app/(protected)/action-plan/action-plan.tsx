@@ -103,7 +103,7 @@ export function ActionPlan({ initialPlan, canWrite }: { initialPlan: ActionPlanD
       <PlanSection title="Action" empty={!plan.actions.length ? 'Chưa có Action.' : undefined}
         add={editable && plan.fields.length ? () => begin({ kind: 'action' }) : undefined}>
         {plan.actions.map(item => (
-          <li key={item.id} className="space-y-3 px-5 py-4 text-sm wrap-anywhere">
+          <li key={item.id} id={`action-${item.id}`} className="scroll-mt-4 space-y-3 px-5 py-4 text-sm wrap-anywhere">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="font-semibold">{item.name}</h3>

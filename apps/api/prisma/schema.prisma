@@ -19,6 +19,51 @@ model User {
   planPeriods  PlanPeriod[]
   quarterProjects QuarterProject[]
   actionFields ActionField[]
+  taskAssignments TaskAssignment[]
+  blockingDays    BlockingDay[]
+}
+
+model BlockingDay {
+  accountId String         @db.Uuid
+  weekday   Int
+  revision  Int
+  account   User           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  slots     BlockingSlot[]
+
+  @@id([accountId, weekday])
+}
+
+model BlockingSlot {
+  accountId   String      @db.Uuid
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  label       String
+  note        String?
+  day         BlockingDay @relation(fields: [accountId, weekday], references: [accountId, weekday], onDelete: Cascade, map: "BlockingSlot_day_fkey")
+
+  @@id([accountId, weekday, startMinute])
+}
+
+enum TaskPriorityGroup {
+  IMPORTANT_URGENT
+  IMPORTANT_NOT_URGENT
+  URGENT_NOT_IMPORTANT
+  NOT_IMPORTANT_NOT_URGENT
+}
+
+model TaskAssignment {
+  id            String            @id @default(uuid()) @db.Uuid
+  accountId     String            @db.Uuid
+  account       User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  title         String
+  priorityGroup TaskPriorityGroup
+  dueDate       DateTime?         @db.Date
+  completedAt   DateTime?         @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([accountId, priorityGroup, completedAt, createdAt, id], map: "TaskAssignment_board_idx")
+  @@index([accountId, completedAt, dueDate], map: "TaskAssignment_summary_idx")
 }
 
 enum PeriodType {
@@ -68,8 +113,19 @@ model QuarterProduct {
   field            String
   name             String
   progress         String?
+  actionLinks      QuarterProductAction[]
 
   @@index([quarterProjectId])
+}
+
+model QuarterProductAction {
+  quarterProductId String         @db.Uuid
+  quarterProduct   QuarterProduct @relation(fields: [quarterProductId], references: [id], onDelete: Cascade)
+  actionId         String         @db.Uuid
+  action           Action         @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@id([quarterProductId, actionId])
+  @@index([actionId])
 }
 
 enum ActionItemKind {
@@ -119,6 +175,7 @@ model Action {
   blockLabel  String?
   targets     ActionTarget[]
   statuses    ActionPeriodStatus[]
+  productLinks QuarterProductAction[]
 
   @@unique([accountId, id])
   @@index([accountId, fieldId, goalId])

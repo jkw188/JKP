@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarRange, ClipboardList, LayoutDashboard, ListChecks, UserRound } from 'lucide-react';
+import { CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -22,6 +22,12 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           )}
           {user.permissions.includes(Permission.QuarterProjectRead) && (
             <MenuLink href="/quarter-projects"><CalendarRange size={17} aria-hidden="true" /> Dự án quý</MenuLink>
+          )}
+          {user.permissions.includes(Permission.TaskAssignmentRead) && (
+            <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
+          )}
+          {user.permissions.includes(Permission.BlockingRead) && (
+            <MenuLink href="/blocking"><Clock size={17} aria-hidden="true" /> Thiết lập Blocking</MenuLink>
           )}
           {user.permissions.includes(Permission.AccountRead) && (
             <MenuLink href="/account"><UserRound size={17} aria-hidden="true" /> Tài khoản</MenuLink>

@@ -11,6 +11,9 @@ const config: NextConfig = {
       { source: '/api/plan-periods', destination: `${api}/plan-periods` },
       { source: '/api/action-plan/:path*', destination: `${api}/action-plan/:path*` },
       { source: '/api/plan-tracking/:path*', destination: `${api}/plan-tracking/:path*` },
+      { source: '/api/task-assignments/:path*', destination: `${api}/task-assignments/:path*` },
+      { source: '/api/blocking/:path*', destination: `${api}/blocking/:path*` },
+      { source: '/api/dashboard/blocking', destination: `${api}/dashboard/blocking` },
       { source: '/api/quarter-projects/:path*', destination: `${api}/quarter-projects/:path*` },
     ];
   },

@@ -1,7 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ProductDto, QuarterProductCreate, QuarterProductUpdate } from '@jkp/contracts';
+import type {
+  ProductDto, QuarterProductCreate, QuarterProductProgress, QuarterProductProgressDto, QuarterProductUpdate,
+} from '@jkp/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+
+export function quarterProductScope(accountId: string, projectId: string, productId: string) {
+  return { id: productId, quarterProjectId: projectId, quarterProject: { accountId } };
+}
+
+export function quarterProductNotFound() {
+  return new NotFoundException('Không tìm thấy sản phẩm trong dự án quý.');
+}
 
 @Injectable()
 export class QuarterProductsService {
@@ -34,17 +44,32 @@ export class QuarterProductsService {
     }
   }
 
+  async get(accountId: string, projectId: string, productId: string): Promise<ProductDto> {
+    const product = await this.prisma.quarterProduct.findUnique({
+      where: quarterProductScope(accountId, projectId, productId),
+    });
+    if (!product) throw quarterProductNotFound();
+    return product;
+  }
+
+  async updateProgress(
+    accountId: string, projectId: string, productId: string, input: QuarterProductProgress,
+  ): Promise<QuarterProductProgressDto> {
+    const { progress } = await this.update(accountId, projectId, productId, input);
+    return { productId, progress };
+  }
+
   async update(
-    accountId: string, projectId: string, productId: string, input: QuarterProductUpdate,
+    accountId: string, projectId: string, productId: string, input: QuarterProductUpdate | QuarterProductProgress,
   ): Promise<ProductDto> {
     try {
       return await this.prisma.quarterProduct.update({
-        where: { id: productId, quarterProjectId: projectId, quarterProject: { accountId } },
+        where: quarterProductScope(accountId, projectId, productId),
         data: input,
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new NotFoundException('Không tìm thấy sản phẩm trong dự án quý.');
+        throw quarterProductNotFound();
       }
       throw error;
     }

@@ -6,8 +6,8 @@ import {
   ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  Permission, productDtoSchema, quarterProductCreateSchema, quarterProductsQuerySchema,
-  quarterProductUpdateSchema, type SessionUser,
+  Permission, productDtoSchema, quarterProductCreateSchema, quarterProductProgressDtoSchema,
+  quarterProductProgressSchema, quarterProductsQuerySchema, quarterProductUpdateSchema, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
@@ -15,11 +15,12 @@ import { validate } from '../http/validation';
 import { QuarterProductsService } from './quarter-products.service';
 
 const idPipe = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
+const uuid = { type: 'string', format: 'uuid' } as const;
 const productSchema = openApiSchema(productDtoSchema);
 
 @ApiTags('Quarter products')
 @ApiCookieAuth('session')
-@ApiParam({ name: 'projectId', schema: { type: 'string', format: 'uuid' } })
+@ApiParam({ name: 'projectId', schema: uuid })
 @ApiUnauthorizedResponse({ description: 'Invalid session' })
 @ApiForbiddenResponse({ description: 'Missing required permission' })
 @ApiNotFoundResponse({ description: 'Project or product not found in scope' })
@@ -39,6 +40,16 @@ export class QuarterProductsController {
     return { items: await this.products.list(user.userId, projectId, field) };
   }
 
+  @Get(':productId')
+  @ApiParam({ name: 'productId', schema: uuid })
+  @ApiOkResponse({ schema: productSchema })
+  get(
+    @Param('projectId', idPipe) projectId: string, @Param('productId', idPipe) productId: string,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.products.get(user.userId, projectId, productId);
+  }
+
   @Post()
   @RequirePermissions(Permission.QuarterProjectWrite)
   @ApiBody({ schema: openApiSchema(quarterProductCreateSchema) })
@@ -49,7 +60,7 @@ export class QuarterProductsController {
 
   @Patch(':productId')
   @RequirePermissions(Permission.QuarterProjectWrite)
-  @ApiParam({ name: 'productId', schema: { type: 'string', format: 'uuid' } })
+  @ApiParam({ name: 'productId', schema: uuid })
   @ApiBody({ schema: { ...openApiSchema(quarterProductUpdateSchema), minProperties: 1 } })
   @ApiOkResponse({ schema: productSchema })
   update(
@@ -57,5 +68,17 @@ export class QuarterProductsController {
     @Body() body: unknown, @CurrentUser() user: SessionUser,
   ) {
     return this.products.update(user.userId, projectId, productId, validate(quarterProductUpdateSchema, body));
+  }
+
+  @Patch(':productId/progress')
+  @RequirePermissions(Permission.QuarterProjectWrite)
+  @ApiParam({ name: 'productId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(quarterProductProgressSchema) })
+  @ApiOkResponse({ schema: openApiSchema(quarterProductProgressDtoSchema) })
+  updateProgress(
+    @Param('projectId', idPipe) projectId: string, @Param('productId', idPipe) productId: string,
+    @Body() body: unknown, @CurrentUser() user: SessionUser,
+  ) {
+    return this.products.updateProgress(user.userId, projectId, productId, validate(quarterProductProgressSchema, body));
   }
 }

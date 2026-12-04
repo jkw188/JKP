@@ -1,6 +1,9 @@
 import { z } from 'zod';
 export * from './quarterly-planning';
 export * from './action-management';
+export * from './product-actions';
+export * from './task-assignments';
+export * from './blocking';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -9,6 +12,10 @@ export const Permission = {
   QuarterProjectWrite: 'quarter-project:write',
   ActionPlanRead: 'action-plan:read',
   ActionPlanWrite: 'action-plan:write',
+  TaskAssignmentRead: 'task-assignment:read',
+  TaskAssignmentWrite: 'task-assignment:write',
+  BlockingRead: 'blocking:read',
+  BlockingWrite: 'blocking:write',
 } as const;
 
 export const permissionSchema = z.enum(Permission);
