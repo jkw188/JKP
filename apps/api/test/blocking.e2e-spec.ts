@@ -242,6 +242,29 @@ describe('Blocking (US-04, US-05)', () => {
       await client().get(`${dashboardPath}?date=2026-11-29&date=2026-11-30`).set('Cookie', ownerCookie).expect(400);
     });
 
+    it('US-16 TC05 uses each account’s local day and preserves a selected day and its Blocking hours', async () => {
+      await put(7, 0, [techWork]).expect(200);
+      await put(1, 0, [english], otherCookie).expect(200);
+      const service = app.get(DashboardService);
+      const read = service.readBlocking.bind(service);
+      const clock = jest.spyOn(service, 'readBlocking').mockImplementation(
+        (id, date) => read(id, date, new Date('2026-11-29T17:00:00Z')),
+      );
+      try {
+        await client().patch('/me/preferences').set('Cookie', ownerCookie).send({ timeZone: 'UTC' }).expect(200);
+        const sunday = { date: '2026-11-29', weekday: 7, timeZone: 'UTC', slots: [techWork] };
+        await dashboard().expect(200, sunday);
+        await dashboard(undefined, otherCookie).expect(200, {
+          date: '2026-11-30', weekday: 1, timeZone, slots: [english],
+        });
+        await client().patch('/me/preferences').set('Cookie', ownerCookie).send({ timeZone: null }).expect(200);
+        await dashboard(sunday.date).expect(200, { ...sunday, timeZone });
+      } finally {
+        clock.mockRestore();
+        await prisma.userPreferences.deleteMany({ where: { accountId: owner.id } });
+      }
+    });
+
     it('TC05 reads the latest saved Monday template and only the current account\'s slots', async () => {
       const date = '2026-11-30';
       const edited = { ...english, label: 'RESERVE', note: 'Giữ giờ' };

@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   actionLogCategoryLabels, actionLogCategorySchema, actionLogCreateSchema, actionLogInputErrorSchema,
-  applicationDate, type ActionLogCreate, type ActionLogDto, type ActionLogUpdate,
+  calendarDateFormatter, type ActionLogCreate, type ActionLogDto, type ActionLogUpdate,
 } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
 import { useRef, type ReactNode } from 'react';
@@ -18,11 +18,7 @@ type FormProps =
   | { log: ActionLogDto; onSave: (log: ActionLogDto) => void; onCancel: () => void }
   | { actions: ActionOption[]; selectedAction?: ActionOption };
 
-const formSchema = actionLogCreateSchema.omit({ clientRequestId: true }).refine(
-  ({ logDate }) => logDate <= applicationDate(), {
-    path: ['logDate'], message: 'Ngày thực hiện phải từ hôm nay trở về trước.',
-  },
-);
+const formSchema = actionLogCreateSchema.omit({ clientRequestId: true });
 
 const blankToNull = (value: string) => value.trim() || null;
 
@@ -38,7 +34,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-export function ActionLogForm({ today, ...props }: FormProps & { today: string }) {
+export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZone: string; today: string }) {
   const log = 'log' in props ? props.log : undefined;
   const selected = 'actions' in props ? props.selectedAction : undefined;
   const router = useRouter();
@@ -60,6 +56,10 @@ export function ActionLogForm({ today, ...props }: FormProps & { today: string }
   const category = useWatch({ control, name: 'category' });
 
   const submit = handleSubmit(async input => {
+    if ((!log || dirtyFields.logDate) && input.logDate > calendarDateFormatter(timeZone)(new Date())) {
+      setError('logDate', { message: 'Ngày thực hiện phải từ hôm nay trở về trước.' });
+      return;
+    }
     try {
       if ('log' in props) {
         if (!isDirty) return props.onCancel();
@@ -113,7 +113,7 @@ export function ActionLogForm({ today, ...props }: FormProps & { today: string }
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ngày thực hiện" error={errors.logDate?.message}>
-            <input type="date" className="form-input" required max={today}
+            <input type="date" className="form-input" required max={today} defaultValue={log?.logDate ?? today}
               aria-invalid={!!errors.logDate} {...register('logDate')} />
           </Field>
           <Field label="Nhóm" error={errors.category?.message}>

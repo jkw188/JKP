@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma, UserPreferences } from '@prisma/client';
-import { applicationTimeZone, type EffectivePreferences, type PreferencesUpdate } from '@jkp/contracts';
+import { calendarDateFormatter, defaultPreferences, type EffectivePreferences, type PreferencesUpdate } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
 
 function effective(preferences: UserPreferences | null): EffectivePreferences {
   return {
-    timeZone: preferences?.timeZone ?? applicationTimeZone,
-    focusMinutes: preferences?.focusMinutes ?? 25,
-    shortBreakMinutes: preferences?.shortBreakMinutes ?? 5,
-    longBreakMinutes: preferences?.longBreakMinutes ?? 15,
+    timeZone: preferences?.timeZone ?? defaultPreferences.timeZone,
+    focusMinutes: preferences?.focusMinutes ?? defaultPreferences.focusMinutes,
+    shortBreakMinutes: preferences?.shortBreakMinutes ?? defaultPreferences.shortBreakMinutes,
+    longBreakMinutes: preferences?.longBreakMinutes ?? defaultPreferences.longBreakMinutes,
   };
 }
 
@@ -18,6 +18,11 @@ export class UserPreferencesService {
 
   async getEffective(accountId: string, db: Pick<Prisma.TransactionClient, 'userPreferences'> = this.prisma) {
     return effective(await db.userPreferences.findUnique({ where: { accountId } }));
+  }
+
+  async getToday(accountId: string, now = new Date()) {
+    const { timeZone } = await this.getEffective(accountId);
+    return calendarDateFormatter(timeZone)(now);
   }
 
   async update(accountId: string, input: PreferencesUpdate) {

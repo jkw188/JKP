@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { UserPreferencesModule } from '../user-preferences/user-preferences.module';
 import { ActionLogsController } from './action-logs.controller';
 import { ActionLogsService } from './action-logs.service';
 import { ActionPlanController } from './action-plan.controller';
@@ -11,6 +12,7 @@ import { TaskAssignmentsController } from './task-assignments.controller';
 import { TaskAssignmentsService } from './task-assignments.service';
 
 @Module({
+  imports: [UserPreferencesModule],
   controllers: [
     ActionPlanController, ActionLogsController, PlanPeriodsController, PlanTrackingController, TaskAssignmentsController,
   ],

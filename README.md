@@ -88,9 +88,9 @@ Mở **Thiết lập Blocking**, chọn một trong bảy thứ và lưu cả da
 
 ## US-05
 
-Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau** hoặc **Hôm nay** để xem khối giờ. Ngày đã chọn được giữ trong tab khi sang **Thiết lập Blocking**. Khi quay lại, Dashboard đọc lại mẫu vừa lưu. Chế độ **Hôm nay** tự cập nhật ngày theo múi giờ ứng dụng.
+Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau** hoặc **Hôm nay** để xem khối giờ. Ngày đã chọn được giữ trong tab khi sang **Thiết lập Blocking**. Khi quay lại, Dashboard đọc lại mẫu vừa lưu. Chế độ **Hôm nay** tự cập nhật ngày theo múi giờ của tài khoản.
 
-`GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API dùng ngày hiện tại theo `Asia/Ho_Chi_Minh` cho đến khi tích hợp múi giờ cá nhân của US-16.
+`GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API tính ngày hiện tại từ múi giờ hiệu lực của tài khoản.
 
 ## US-06
 
@@ -104,7 +104,7 @@ API timer và lịch sử nằm dưới `/api/pomodoro`. Tùy chọn hiệu lự
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ tám của `account:create` cấp quyền Action Log. Ví dụ `pnpm account:create cuong@example.com "Cường" write none read none none write`. Với tài khoản hiện có, cấp `action-plan:read` và `action-log:read` để xem, thêm `action-log:write` để tạo, sửa và xóa.
 
-Trong **Action Plan**, chọn **Ghi Action Log** hoặc **Xem log** cạnh Action. Trang **Action Log** lọc theo Action, nhóm và khoảng ngày. Từ chi tiết, **Mở theo dõi ngày** mở kỳ ngày tương ứng nếu kỳ đó đã được nạp. Trạng thái kỳ được lưu tại **Plan Tracking**. Ngày thực hiện dùng múi giờ `Asia/Ho_Chi_Minh` cho đến khi tích hợp US-16.
+Trong **Action Plan**, chọn **Ghi Action Log** hoặc **Xem log** cạnh Action. Trang **Action Log** lọc theo Action, nhóm và khoảng ngày. Từ chi tiết, **Mở theo dõi ngày** mở kỳ ngày tương ứng nếu kỳ đó đã được nạp. Trạng thái kỳ được lưu tại **Plan Tracking**. Ngày mặc định và ngày tối đa khi nhập log lấy theo múi giờ hiệu lực của tài khoản.
 
 Swagger mô tả CRUD tại `/api/action-logs`. POST mới trả `201`. Gửi lại cùng khóa và cùng nội dung trả `200` với log hiện tại. Cùng khóa với nội dung khác trả `409`. Nếu log đã bị xóa, lần gửi lại trả `404`. Mỗi lần ghi độc lập dùng một `clientRequestId` mới.
 
@@ -115,6 +115,14 @@ Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười của
 Mở **Thời khóa biểu**, chọn tuần hoặc một ngày trong tuần rồi bấm **Thêm** ở cột ngày cần lập lịch. Có thể lưu các mục trùng giờ. Khi đổi ngày sang tuần khác, trang tải lại hai tuần và mở tuần chứa mục vừa lưu. Dùng `24:00` làm giờ kết thúc của phần lịch trước nửa đêm và tạo một mục từ `00:00` vào ngày kế tiếp cho phần còn lại.
 
 `GET /api/timetable` mặc định lấy tuần từ thứ Hai đến Chủ nhật theo múi giờ tài khoản. `POST /api/timetable/items` nhận `clientRequestId`. Gửi lại cùng khóa với cùng nội dung trả `200` và cùng ID. Nội dung khác trả `409`. Khóa của mục đã xóa vẫn được giữ để lần gửi lại trả `404`.
+
+## US-16
+
+Đăng nhập và mở **Cài đặt cá nhân**. Tài khoản mới dùng `Asia/Ho_Chi_Minh` và thời lượng Pomodoro 25/5/15 phút. Chọn hoặc nhập mã múi giờ IANA, chỉnh thời lượng rồi bấm **Lưu**. Bấm **Khôi phục mặc định** rồi **Lưu** để đặt lại cả bốn trường.
+
+`GET /api/me/preferences` và `PATCH /api/me/preferences` trả toàn bộ tùy chọn hiệu lực của tài khoản trong phiên. Với PATCH, gửi `null` để đặt lại từng trường. Các trường bị bỏ qua giữ giá trị đã lưu. Ví dụ, `{"focusMinutes":null}` đặt thời lượng tập trung về 25 phút. Swagger local mô tả lỗi kiểm tra dữ liệu theo trường. Bảng `UserPreferences` đã có trong migration `20261204010000_us06_pomodoro`.
+
+Sau khi lưu, kiểm tra **Hôm nay** trên Tổng quan, **Tuần này** trong Thời khóa biểu và ngày mặc định khi ghi Action Log. Pomodoro dùng thời lượng mới từ lần bắt đầu tiếp theo. Kiểm tra mặc định và dữ liệu đã lưu bằng hai tài khoản riêng.
 
 ## US-14
 

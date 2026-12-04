@@ -1,5 +1,5 @@
 import { Permission } from '@jkp/contracts';
-import { CalendarDays, CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, Timer, UserRound } from 'lucide-react';
+import { CalendarDays, CalendarRange, ClipboardList, Clock, LayoutDashboard, ListChecks, NotebookPen, Settings, Timer, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
 import { requireSession } from '@/lib/session';
@@ -41,6 +41,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           {user.permissions.includes(Permission.AccountRead) && (
             <MenuLink href="/account"><UserRound size={17} aria-hidden="true" /> Tài khoản</MenuLink>
           )}
+          <MenuLink href="/settings"><Settings size={17} aria-hidden="true" /> Cài đặt cá nhân</MenuLink>
         </nav>
       </aside>
       <div className="min-w-0">

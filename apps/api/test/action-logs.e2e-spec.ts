@@ -11,6 +11,7 @@ import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
 import { PrismaService } from '../src/database/prisma.service';
 import { configureApp } from '../src/http/configure-app';
+import { UserPreferencesService } from '../src/user-preferences/user-preferences.service';
 
 const password = 'valid-action-log-test-password';
 const write = [Permission.ActionPlanRead, Permission.ActionPlanWrite, Permission.ActionLogRead, Permission.ActionLogWrite];
@@ -194,6 +195,31 @@ describe('US-07', () => {
     const { body: next }: { body: ActionLogList } = await list({ ...query, cursor: first.nextCursor }).expect(200);
     expect(next.items.map(({ id }) => id)).toEqual(sorted.slice(actionLogPageSize).map(({ id }) => id));
     expect(next.nextCursor).toBeNull();
+  });
+
+  it('US-16 validates Action Log dates by account and preserves saved dates and retries after a time zone change', async () => {
+    const item = await action();
+    const otherItem = await action(other.id);
+    const preferences = app.get(UserPreferencesService);
+    const getToday = preferences.getToday.bind(preferences);
+    const clock = jest.spyOn(preferences, 'getToday').mockImplementation(
+      id => getToday(id, new Date('2026-11-29T17:00:00Z')),
+    );
+    try {
+      const input = bookLog(item.id, { logDate: '2026-11-30' });
+      const { body: log } = await create(input).expect(201);
+      await client().patch('/me/preferences').set('Cookie', ownerCookie).send({ timeZone: 'UTC' }).expect(200);
+      await create(input).expect(200, log);
+      await create({ ...input, clientRequestId: randomUUID() }).expect(400)
+        .expect(({ body }) => expect(body.issues).toContainEqual({ field: 'logDate', message: expect.any(String) }));
+      await create(bookLog(otherItem.id, { logDate: input.logDate }), otherCookie).expect(201);
+      await client().patch(`${route}/${log.id}`).set('Cookie', ownerCookie).send({ logDate: '2026-12-01' }).expect(400);
+      await client().patch(`${route}/${log.id}`).set('Cookie', ownerCookie)
+        .send({ note: 'Đã cập nhật' }).expect(200, { ...log, note: 'Đã cập nhật' });
+    } finally {
+      clock.mockRestore();
+      await prisma.userPreferences.deleteMany({ where: { accountId: owner.id } });
+    }
   });
 
   it('publishes the Action Log routes and uses the local day at the UTC boundary', () => {
