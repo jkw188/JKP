@@ -12,6 +12,7 @@ export * from './user-preferences';
 export * from './project-management';
 export * from './learning-management';
 export * from './knowledge-management';
+export * from './evidence-storage';
 
 export const Permission = {
   AccountRead: 'account:read',

@@ -19,6 +19,7 @@ model User {
   planPeriods  PlanPeriod[]
   quarterProjects QuarterProject[]
   projects        Project[]
+  evidence        Evidence[]
   roadmaps        LearningRoadmap[]
   technologyMappings TechnologyMapping[]
   actionFields ActionField[]
@@ -223,9 +224,43 @@ model Deliverable {
   description String?
   dueDate     DateTime?         @db.Date
   status      DeliverableStatus @default(PLANNED)
+  evidence    Evidence[]
 
   @@index([projectId, dueDate, id])
   @@index([projectId, milestoneId, dueDate, id])
+}
+
+enum EvidenceKind {
+  FILE
+  LINK
+}
+
+model Evidence {
+  id              String       @id @default(uuid()) @db.Uuid
+  accountId       String       @db.Uuid
+  account         User         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deliverableId   String       @db.Uuid
+  deliverable     Deliverable  @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  kind            EvidenceKind
+  title           String?      @db.VarChar(255)
+  url             String?
+  fileName        String?      @db.VarChar(255)
+  mimeType        String?
+  sizeBytes       Int?
+  file            EvidenceFile?
+  clientRequestId String       @db.VarChar(128)
+  requestHash     String       @db.Char(64)
+  createdAt       DateTime     @default(now())
+  removedAt       DateTime?
+
+  @@unique([accountId, deliverableId, clientRequestId])
+  @@index([deliverableId, removedAt, createdAt, id])
+}
+
+model EvidenceFile {
+  storageKey String   @id @db.Uuid
+  evidence   Evidence @relation(fields: [storageKey], references: [id], onDelete: Cascade)
+  content    Bytes
 }
 
 model UserPreferences {

@@ -142,7 +142,15 @@ Swagger local mô tả `/api/projects` và `/api/projects/:projectId/milestones`
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Trong chi tiết **Dự án**, mở **Công việc** hoặc **Đầu ra** để tạo, lọc theo trạng thái và mốc, rồi mở từng bản ghi để xem hoặc sửa. Quyền xem và ghi dùng chung với US-17. Danh sách sắp theo hạn tăng dần, mục chưa đặt hạn ở cuối.
 
-Swagger mô tả các route `/api/projects/:projectId/tasks` và `/api/projects/:projectId/deliverables`. Phần **Minh chứng** trên chi tiết đầu ra nhận ID của Deliverable. US-19 có thể gọi `ProjectItemsService.getDeliverableForEvidence(accountId, id)` để kiểm tra phạm vi tài khoản sau khi kiểm tra quyền đọc hoặc ghi dự án. Xem các ca kiểm thử API trong `apps/api/test/project-items.e2e-spec.ts`. TC05 cần US-19 để nghiệm thu việc mở tệp và liên kết thật.
+Swagger mô tả các route `/api/projects/:projectId/tasks` và `/api/projects/:projectId/deliverables`. Từ chi tiết đầu ra, mục **Minh chứng** mở danh sách tệp và liên kết của Deliverable. Xem các ca kiểm thử API trong `apps/api/test/project-items.e2e-spec.ts` và phần US-19 bên dưới.
+
+## US-19
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Từ **Dự án** → **Đầu ra** → chi tiết đầu ra, mở **Minh chứng**. Tài khoản có `project:read` được liệt kê và mở minh chứng từ đầu ra của mình. Thêm `project:write` để gắn URL HTTP(S), tải PDF/PNG/JPEG tối đa 10 MiB, sửa nhãn hoặc URL và gỡ mục sau xác nhận.
+
+Nội dung tệp nằm trong bảng riêng `EvidenceFile` của PostgreSQL và được tải qua API có kiểm tra phiên và quyền trên đầu ra. Khi gỡ mục, API ẩn minh chứng và thử dọn nội dung tệp ngay. Tác vụ dọn chạy lại khi API khởi động và mỗi phút. Gửi lại cùng `clientRequestId` và dữ liệu của một mục còn hiệu lực trả cùng ID với HTTP 200. Nếu mục đã gỡ, gửi lại yêu cầu đó trả 404.
+
+Swagger mô tả hai kiểu request của `POST /api/evidence` và route tải `GET /api/evidence/:id/content`. Ca TC01–TC09 nằm trong `apps/api/test/evidence-storage.e2e-spec.ts`.
 
 ## US-08
 
