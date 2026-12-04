@@ -92,6 +92,14 @@ Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau
 
 `GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API dùng ngày hiện tại theo `Asia/Ho_Chi_Minh` cho đến khi tích hợp múi giờ cá nhân của US-16.
 
+## US-06
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ chín của `account:create` cấp quyền Pomodoro. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none write`. Với tài khoản hiện có, cấp `pomodoro:read` để xem và thêm `pomodoro:write` để điều khiển phiên.
+
+Mở **Pomodoro**, chọn nhóm tùy ý rồi bắt đầu tập trung. Tải lại trang hoặc mở tab thứ hai để xem cùng phiên. Bấm **Tạm dừng**, **Tiếp tục** hoặc **Dừng sớm**. Sau phiên tập trung thứ tư hoàn tất, trang gợi ý nghỉ dài. Mỗi pha bắt đầu khi người dùng bấm nút.
+
+API timer và lịch sử nằm dưới `/api/pomodoro`. Tùy chọn hiệu lực đọc và lưu qua `GET /api/me/preferences` và `PATCH /api/me/preferences`. Ví dụ gửi `{"focusMinutes":30}` để phiên tập trung bắt đầu sau đó dùng 30 phút. Thời lượng mặc định là 25/5/15 phút và ngày lịch sử dùng múi giờ hiệu lực, mặc định `Asia/Ho_Chi_Minh`. Ca TC01–TC07 nằm trong `apps/api/test/pomodoro.e2e-spec.ts`.
+
 ## US-07
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ tám của `account:create` cấp quyền Action Log. Ví dụ `pnpm account:create cuong@example.com "Cường" write none read none none write`. Với tài khoản hiện có, cấp `action-plan:read` và `action-log:read` để xem, thêm `action-log:write` để tạo, sửa và xóa.

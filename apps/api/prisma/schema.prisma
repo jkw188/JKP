@@ -23,6 +23,63 @@ model User {
   blockingDays    BlockingDay[]
   actionLogRequests ActionLogRequest[]
   actionLogs        ActionLog[]
+  preferences      UserPreferences?
+  pomodoroTimer     PomodoroTimer?
+  pomodoroSessions  PomodoroSession[]
+}
+
+model UserPreferences {
+  accountId         String  @id @db.Uuid
+  account           User    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  timeZone          String?
+  focusMinutes      Int?
+  shortBreakMinutes Int?
+  longBreakMinutes  Int?
+}
+
+enum PomodoroType {
+  FOCUS
+  SHORT_BREAK
+  LONG_BREAK
+}
+
+enum PomodoroStatus {
+  RUNNING
+  PAUSED
+  COMPLETED
+  STOPPED
+}
+
+enum PomodoroCategory {
+  SAP
+  MERNN
+  MOBILE
+  ENG
+  KOR
+  HSK
+  ADMIN
+}
+
+model PomodoroTimer {
+  accountId    String       @id @db.Uuid
+  account      User         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  nextType     PomodoroType @default(FOCUS)
+  focusInCycle Int          @default(0)
+}
+
+model PomodoroSession {
+  id                    String            @id @default(uuid()) @db.Uuid
+  accountId             String            @db.Uuid
+  account               User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type                  PomodoroType
+  status                PomodoroStatus
+  category              PomodoroCategory?
+  durationSeconds       Int
+  deadlineAt            DateTime?         @db.Timestamptz(3)
+  remainingMilliseconds Int?
+  endedAt               DateTime?         @db.Timestamptz(3)
+
+  @@index([accountId, endedAt, id], map: "PomodoroSession_history_idx")
 }
 
 model BlockingDay {

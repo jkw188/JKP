@@ -6,6 +6,8 @@ export * from './application-date';
 export * from './product-actions';
 export * from './task-assignments';
 export * from './blocking';
+export * from './pomodoro';
+export * from './user-preferences';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -20,6 +22,8 @@ export const Permission = {
   TaskAssignmentWrite: 'task-assignment:write',
   BlockingRead: 'blocking:read',
   BlockingWrite: 'blocking:write',
+  PomodoroRead: 'pomodoro:read',
+  PomodoroWrite: 'pomodoro:write',
 } as const;
 
 export const permissionSchema = z.enum(Permission);
