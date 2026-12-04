@@ -20,6 +20,29 @@ model User {
   quarterProjects QuarterProject[]
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
+  blockingDays    BlockingDay[]
+}
+
+model BlockingDay {
+  accountId String         @db.Uuid
+  weekday   Int
+  revision  Int
+  account   User           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  slots     BlockingSlot[]
+
+  @@id([accountId, weekday])
+}
+
+model BlockingSlot {
+  accountId   String      @db.Uuid
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  label       String
+  note        String?
+  day         BlockingDay @relation(fields: [accountId, weekday], references: [accountId, weekday], onDelete: Cascade, map: "BlockingSlot_day_fkey")
+
+  @@id([accountId, weekday, startMinute])
 }
 
 enum TaskPriorityGroup {
