@@ -13,6 +13,7 @@ export * from './project-management';
 export * from './learning-management';
 export * from './knowledge-management';
 export * from './evidence-storage';
+export * from './finance';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -37,6 +38,8 @@ export const Permission = {
   LearningWrite: 'learning:write',
   KnowledgeRead: 'knowledge:read',
   KnowledgeWrite: 'knowledge:write',
+  FinanceRead: 'finance:read',
+  FinanceWrite: 'finance:write',
 } as const;
 
 export const permissionSchema = z.enum(Permission);

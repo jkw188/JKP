@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
 import { EvidenceStorageModule } from './evidence-storage/evidence-storage.module';
+import { FinanceModule } from './finance/finance.module';
 import { KnowledgeManagementModule } from './knowledge-management/knowledge-management.module';
 import { LearningManagementModule } from './learning-management/learning-management.module';
 import { ProjectManagementModule } from './project-management/project-management.module';
@@ -29,6 +30,7 @@ import { TimetableModule } from './time-management/timetable/timetable.module';
     EvidenceStorageModule,
     LearningManagementModule,
     KnowledgeManagementModule,
+    FinanceModule,
     BlockingModule,
     PomodoroModule,
     TimetableModule,
