@@ -7,8 +7,8 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { ActionLogForm } from '../action-log-form';
 
-export function ActionLogDetail({ initialLog, canWrite, today }: {
-  initialLog: ActionLogDto; canWrite: boolean; today: string;
+export function ActionLogDetail({ initialLog, canWrite, timeZone, today }: {
+  initialLog: ActionLogDto; canWrite: boolean; timeZone: string; today: string;
 }) {
   const router = useRouter();
   const [savedLog, setSavedLog] = useState<ActionLogDto>();
@@ -40,7 +40,7 @@ export function ActionLogDetail({ initialLog, canWrite, today }: {
     return (
       <div className="space-y-6">
         <h1 className="text-3xl font-bold tracking-tight">Sửa Action Log</h1>
-        <ActionLogForm log={log} today={today} onCancel={() => setEditing(false)} onSave={saved => {
+        <ActionLogForm log={log} timeZone={timeZone} today={today} onCancel={() => setEditing(false)} onSave={saved => {
           setSavedLog(saved);
           setEditing(false);
         }} />

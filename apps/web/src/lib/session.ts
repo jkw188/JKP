@@ -2,7 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import type { Account, SessionUser } from '@jkp/contracts';
+import type { Account, EffectivePreferences, SessionUser } from '@jkp/contracts';
 import { ApiError, readApiResponse } from './api';
 
 const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
@@ -30,6 +30,16 @@ async function getAccountData<T>(path: string): Promise<T | null> {
 
 export const getSession = cache(() => getAccountData<SessionUser>('/auth/me'));
 export const getAccount = () => getAccountData<Account>('/account');
+
+export async function getEffectivePreferences() {
+  try {
+    return await authenticatedGet<EffectivePreferences>('/me/preferences');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) redirect('/login');
+    if (error instanceof ApiError && error.status === 403) redirect('/access-denied');
+    throw error;
+  }
+}
 
 export async function requireSession() {
   const user = await getSession();

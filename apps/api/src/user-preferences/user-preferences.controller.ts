@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
-import { ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiOkResponse, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { effectivePreferencesSchema, preferencesUpdateSchema, type SessionUser } from '@jkp/contracts';
+import { BadRequestException, Body, Controller, Get, Patch } from '@nestjs/common';
+import {
+  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiInternalServerErrorResponse,
+  ApiOkResponse, ApiTags, ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import {
+  effectivePreferencesSchema, preferencesInputErrorSchema, preferencesUpdateSchema, type SessionUser,
+} from '@jkp/contracts';
 import { CurrentUser } from '../auth/auth.decorators';
 import { openApiSchema } from '../http/openapi-schema';
-import { validate } from '../http/validation';
 import { UserPreferencesService } from './user-preferences.service';
 
 @ApiTags('User Preferences')
@@ -20,10 +24,25 @@ export class UserPreferencesController {
   }
 
   @Patch()
-  @ApiBody({ schema: { ...openApiSchema(preferencesUpdateSchema), minProperties: 1 } })
+  @ApiBody({
+    description: 'Omitted fields keep their stored values. Send null to restore a field to its default.',
+    schema: { ...openApiSchema(preferencesUpdateSchema), minProperties: 1 },
+  })
   @ApiOkResponse({ schema: openApiSchema(effectivePreferencesSchema) })
-  @ApiBadRequestResponse({ description: 'Invalid preference input' })
+  @ApiBadRequestResponse({
+    description: 'Invalid preference input', schema: openApiSchema(preferencesInputErrorSchema),
+  })
+  @ApiForbiddenResponse({ description: 'Disallowed request origin' })
+  @ApiInternalServerErrorResponse({ description: 'Unable to save preferences' })
   update(@CurrentUser() user: SessionUser, @Body() body: unknown) {
-    return this.preferences.update(user.userId, validate(preferencesUpdateSchema, body));
+    const parsed = preferencesUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'Tùy chọn cá nhân không hợp lệ.',
+        issues: parsed.error.issues.map(({ path, message }) => ({ field: path.join('.'), message })),
+      });
+    }
+    return this.preferences.update(user.userId, parsed.data);
   }
 }

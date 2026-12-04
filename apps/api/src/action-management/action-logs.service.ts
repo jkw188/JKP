@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  actionLogPageSize, applicationDate, type ActionLogCreate, type ActionLogDto, type ActionLogList,
+  actionLogPageSize, type ActionLogCreate, type ActionLogDto, type ActionLogList,
   type ActionLogQuery, type ActionLogUpdate,
 } from '@jkp/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 
 const includeActionName = { action: { select: { name: true } } } as const;
 type LogWithAction = Prisma.ActionLogGetPayload<{ include: typeof includeActionName }>;
@@ -16,11 +17,9 @@ function toDto(log: LogWithAction): ActionLogDto {
     category, title, content, source, note };
 }
 
-function validateLogDate(logDate: string | undefined) {
-  if (logDate && logDate > applicationDate()) {
-    const message = 'Ngày thực hiện phải từ hôm nay trở về trước.';
-    throw new BadRequestException({ statusCode: 400, message, issues: [{ field: 'logDate', message }] });
-  }
+function futureLogDate() {
+  const message = 'Ngày thực hiện phải từ hôm nay trở về trước.';
+  return new BadRequestException({ statusCode: 400, message, issues: [{ field: 'logDate', message }] });
 }
 
 function hasPrismaCode(error: unknown, code: string) {
@@ -33,7 +32,7 @@ function logNotFound() {
 
 @Injectable()
 export class ActionLogsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly preferences: UserPreferencesService) {}
 
   async list(accountId: string, { actionId, from, to, category, cursor }: ActionLogQuery): Promise<ActionLogList> {
     if (actionId) await this.requireAction(accountId, actionId);
@@ -73,10 +72,16 @@ export class ActionLogsService {
     const { clientRequestId, actionId, logDate, category, title, content } = input;
     const source = input.source || null;
     const note = input.note || null;
-    validateLogDate(logDate);
-    await this.requireAction(accountId, actionId);
     const payloadHash = createHash('sha256')
       .update(JSON.stringify([actionId, logDate, category, title, content, source, note])).digest('hex');
+
+    if (logDate > await this.preferences.getToday(accountId)) {
+      // A time zone change can put an existing request's date ahead of today.
+      const replay = await this.replay(accountId, clientRequestId, payloadHash, { exactPayload: true });
+      if (replay) return replay;
+      throw futureLogDate();
+    }
+    await this.requireAction(accountId, actionId);
 
     try {
       const log = await this.prisma.actionLog.create({
@@ -92,22 +97,15 @@ export class ActionLogsService {
       if (!hasPrismaCode(error, 'P2002')) throw error;
 
       // The nested write rolls back the losing insert before reading the winning request.
-      const request = await this.prisma.actionLogRequest.findUnique({
-        where: { accountId_clientRequestId: { accountId, clientRequestId } },
-        include: { log: { include: includeActionName } },
-      });
-      if (!request) throw error;
-      if (request.payloadHash !== payloadHash) {
-        throw new ConflictException('Mã lần gửi đã được dùng với nội dung khác. Hãy xem lại Action Log đã tạo.');
-      }
-      if (!request.log) throw new NotFoundException('Action Log của lần gửi này đã bị xóa.');
-      return { log: toDto(request.log), created: false };
+      const replay = await this.replay(accountId, clientRequestId, payloadHash);
+      if (!replay) throw error;
+      return replay;
     }
   }
 
   async update(accountId: string, id: string, input: ActionLogUpdate): Promise<ActionLogDto> {
     const { logDate, source, note, ...fields } = input;
-    validateLogDate(logDate);
+    if (logDate && logDate > await this.preferences.getToday(accountId)) throw futureLogDate();
     try {
       const log = await this.prisma.actionLog.update({
         where: { id, accountId },
@@ -129,6 +127,24 @@ export class ActionLogsService {
   async remove(accountId: string, id: string): Promise<void> {
     const { count } = await this.prisma.actionLog.deleteMany({ where: { id, accountId } });
     if (!count) throw logNotFound();
+  }
+
+  private async replay(
+    accountId: string, clientRequestId: string, payloadHash: string, { exactPayload = false } = {},
+  ) {
+    const request = await this.prisma.actionLogRequest.findUnique({
+      where: {
+        accountId_clientRequestId: { accountId, clientRequestId },
+        payloadHash: exactPayload ? payloadHash : undefined,
+      },
+      include: { log: { include: includeActionName } },
+    });
+    if (!request) return null;
+    if (request.payloadHash !== payloadHash) {
+      throw new ConflictException('Mã lần gửi đã được dùng với nội dung khác. Hãy xem lại Action Log đã tạo.');
+    }
+    if (!request.log) throw new NotFoundException('Action Log của lần gửi này đã bị xóa.');
+    return { log: toDto(request.log), created: false };
   }
 
   private async requireAction(accountId: string, id: string) {

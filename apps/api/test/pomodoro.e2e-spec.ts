@@ -201,10 +201,11 @@ describe('Pomodoro (US-06)', () => {
   it('TC06 snapshots duration and uses updated preferences only for the next session', async () => {
     await client().get(preferencesPath).set('Cookie', ownerCookie).expect(200, defaults);
     const original = await start('FOCUS');
-    await command(original.id, 'pause').expect(200);
     await client().patch(preferencesPath).set('Cookie', ownerCookie).send({ focusMinutes: 30 })
       .expect(200, { ...defaults, focusMinutes: 30 });
-    expect((await timer()).activeSession?.durationSeconds).toBe(1_500);
+    expect((await timer()).activeSession).toEqual(original);
+    await command(original.id, 'pause').expect(200);
+    expect((await timer()).activeSession).toMatchObject({ status: 'PAUSED', durationSeconds: 1_500 });
     await command(original.id, 'resume').expect(200);
     advance(25);
     const rest = await start('SHORT_BREAK');
@@ -261,15 +262,66 @@ describe('Pomodoro (US-06)', () => {
     expect((await history(undefined, otherCookie)).items).toEqual([]);
   });
 
-  it('validates and resets preference fields independently', async () => {
+  it('US-16 TC01/TC02 returns defaults and keeps saved preferences after signing in again', async () => {
+    await client().get(preferencesPath).set('Cookie', ownerCookie).expect('Cache-Control', 'no-store').expect(200, defaults);
+    const updated = { timeZone: 'UTC', focusMinutes: 30, shortBreakMinutes: 7, longBreakMinutes: 20 };
+    const session = request.agent(app.getHttpServer());
+    await session.post('/auth/login').send({ email: owner.email, password }).expect(200);
+    await session.patch(preferencesPath).send(updated).expect(200, updated);
+    await session.post('/auth/logout').expect(204);
+    await session.get(preferencesPath).expect(401);
+    await session.post('/auth/login').send({ email: owner.email, password }).expect(200);
+    await session.get(preferencesPath).expect(200, updated);
+    await client().get(preferencesPath).set('Cookie', otherCookie).expect(200, defaults);
+  });
+
+  it('US-16 TC03/TC04 resets fields independently and keeps saved values after invalid input', async () => {
     await client().get(preferencesPath).expect(401);
+    await client().patch(preferencesPath).send({ focusMinutes: 30 }).expect(401);
+    await client().get(preferencesPath).set('Cookie', restrictedCookie).expect(200, defaults);
     const patch = (body: object) => client().patch(preferencesPath).set('Cookie', ownerCookie).send(body);
-    await patch({ focusMinutes: 30, shortBreakMinutes: 7 }).expect(200);
-    for (const invalid of [{}, { timeZone: 'Not/AZone' }, { timeZone: '+05:00' }, { focusMinutes: 121 },
-      { longBreakMinutes: 2.5 }, { shortBreakMinutes: 0 }, { accountId: other.id }]) {
-      await patch(invalid).expect(400);
+    const updated = { timeZone: 'UTC', focusMinutes: 30, shortBreakMinutes: 7, longBreakMinutes: 20 };
+    await patch(updated).expect(200, updated);
+    await patch({ focusMinutes: 50 }).set('Origin', 'https://example.net').expect(403);
+    await patch({}).expect(400);
+    await patch({ accountId: other.id }).expect(400);
+    for (const [field, value] of [
+      ['timeZone', 'Not/AZone'], ['timeZone', '+05:00'], ['focusMinutes', 121],
+      ['longBreakMinutes', 2.5], ['shortBreakMinutes', 0], ['focusMinutes', '30'],
+    ] as const) {
+      await patch({ [field]: value }).expect(400).expect(({ body }) => {
+        expect(body.issues).toContainEqual({ field, message: expect.any(String) });
+      });
     }
-    await patch({ focusMinutes: null }).expect(200, { ...defaults, shortBreakMinutes: 7 });
+    await client().get(preferencesPath).set('Cookie', ownerCookie).expect(200, updated);
+    await patch({ focusMinutes: null }).expect(200, { ...updated, focusMinutes: 25 });
+    await patch({ timeZone: null, focusMinutes: null, shortBreakMinutes: null, longBreakMinutes: null })
+      .expect(200, defaults);
+    expect(await prisma.userPreferences.findUnique({ where: { accountId: owner.id } })).toEqual({
+      accountId: owner.id, timeZone: null, focusMinutes: null, shortBreakMinutes: null, longBreakMinutes: null,
+    });
+  });
+
+  it('US-16 preserves concurrent first updates to separate preference fields', async () => {
+    await Promise.all([
+      client().patch(preferencesPath).set('Cookie', ownerCookie).send({ focusMinutes: 45 }).expect(200),
+      client().patch(preferencesPath).set('Cookie', secondTabCookie).send({ timeZone: 'UTC' }).expect(200),
+    ]);
+    await client().get(preferencesPath).set('Cookie', ownerCookie).expect(200, {
+      ...defaults, focusMinutes: 45, timeZone: 'UTC',
+    });
+  });
+
+  it('US-16 documents partial and nullable preferences and validation errors in OpenAPI', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().addCookieAuth().build());
+    expect(document.paths[preferencesPath]?.get?.responses).toHaveProperty('200');
+    expect(document.paths[preferencesPath]?.patch).toMatchObject({
+      requestBody: { content: { 'application/json': { schema: {
+        minProperties: 1, additionalProperties: false,
+        properties: { focusMinutes: { type: 'integer', minimum: 1, maximum: 120, nullable: true } },
+      } } } },
+      responses: Object.fromEntries(['200', '400', '401', '403', '500'].map(code => [code, expect.any(Object)])),
+    });
   });
 
   it('documents timer, history, and commands in OpenAPI', () => {
