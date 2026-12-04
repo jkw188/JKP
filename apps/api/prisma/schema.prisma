@@ -19,6 +19,7 @@ model User {
   planPeriods  PlanPeriod[]
   quarterProjects QuarterProject[]
   projects        Project[]
+  roadmaps        LearningRoadmap[]
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
   blockingDays    BlockingDay[]
@@ -29,6 +30,48 @@ model User {
   preferences      UserPreferences?
   pomodoroTimer     PomodoroTimer?
   pomodoroSessions  PomodoroSession[]
+}
+
+model LearningRoadmap {
+  id          String            @id @default(uuid()) @db.Uuid
+  accountId   String            @db.Uuid
+  account     User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  subjects    LearningSubject[]
+
+  @@index([accountId, title, id])
+}
+
+model LearningSubject {
+  id          String          @id @default(uuid()) @db.Uuid
+  roadmapId   String          @db.Uuid
+  roadmap     LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  position    Int
+  lessons     LearningLesson[]
+
+  @@index([roadmapId, position, id])
+}
+
+enum LessonStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+model LearningLesson {
+  id           String          @id @default(uuid()) @db.Uuid
+  subjectId    String          @db.Uuid
+  subject      LearningSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  position     Int
+  status       LessonStatus    @default(NOT_STARTED)
+  progressNote String?
+
+  @@index([subjectId, position, id])
 }
 
 enum ProjectStatus {

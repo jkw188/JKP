@@ -15,6 +15,7 @@ async function main() {
   const [
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
     blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none', projectAccess = 'none',
+    learningAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -26,10 +27,12 @@ async function main() {
   const parsedPomodoroAccess = accessSchema.safeParse(pomodoroAccess);
   const parsedTimetableAccess = accessSchema.safeParse(timetableAccess);
   const parsedProjectAccess = accessSchema.safeParse(projectAccess);
+  const parsedLearningAccess = accessSchema.safeParse(learningAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
       !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success ||
-      !parsedPomodoroAccess.success || !parsedTimetableAccess.success || !parsedProjectAccess.success || args.length > 11) {
-    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu và Dự án phải là read, write hoặc none.');
+      !parsedPomodoroAccess.success || !parsedTimetableAccess.success || !parsedProjectAccess.success ||
+      !parsedLearningAccess.success || args.length > 12) {
+    throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu, Dự án và Học tập phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -76,13 +79,18 @@ async function main() {
     read: [Permission.ProjectRead],
     write: [Permission.ProjectRead, Permission.ProjectWrite],
   };
+  const learningGrants = {
+    none: [],
+    read: [Permission.LearningRead],
+    write: [Permission.LearningRead, Permission.LearningWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [...new Set([
       ...accountGrants[parsedAccess.data], ...quarterGrants[parsedQuarterAccess.data], ...actionGrants[parsedActionAccess.data],
       ...taskGrants[parsedTaskAccess.data], ...blockingGrants[parsedBlockingAccess.data], ...logGrants[parsedLogAccess.data],
       ...pomodoroGrants[parsedPomodoroAccess.data], ...timetableGrants[parsedTimetableAccess.data],
-      ...projectGrants[parsedProjectAccess.data],
+      ...projectGrants[parsedProjectAccess.data], ...learningGrants[parsedLearningAccess.data],
     ])],
   });
   if (!input.success) {
@@ -97,7 +105,7 @@ async function main() {
     const granted = [
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,
-      `Thời khóa biểu ${timetableAccess}`, `Dự án ${projectAccess}`,
+      `Thời khóa biểu ${timetableAccess}`, `Dự án ${projectAccess}`, `Học tập ${learningAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {

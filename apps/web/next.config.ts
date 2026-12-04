@@ -20,6 +20,7 @@ const config: NextConfig = {
       { source: '/api/dashboard/blocking', destination: `${api}/dashboard/blocking` },
       { source: '/api/quarter-projects/:path*', destination: `${api}/quarter-projects/:path*` },
       { source: '/api/projects/:path*', destination: `${api}/projects/:path*` },
+      { source: '/api/learning/:path*', destination: `${api}/learning/:path*` },
     ];
   },
 };
