@@ -10,6 +10,6 @@ export function validateFinanceInput<T>(schema: ZodType<T>, input: unknown): T {
   if (result.success) return result.data;
   const [issue] = result.error.issues;
   const field = issue.path.join('.') || undefined;
-  const message = field || issue.code === 'custom' ? issue.message : 'Thông tin giao dịch không hợp lệ.';
+  const message = field || issue.code === 'custom' ? issue.message : 'Thông tin tài chính không hợp lệ.';
   throw financeInputError(message, field);
 }

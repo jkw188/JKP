@@ -36,7 +36,10 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
             <MenuLink href="/knowledge"><LibraryBig size={17} aria-hidden="true" /> Knowledge Backlog</MenuLink>
           )}
           {user.permissions.includes(Permission.FinanceRead) && (
-            <MenuLink href="/finance/transactions"><Wallet size={17} aria-hidden="true" /> Nhật ký thu chi</MenuLink>
+            <>
+              <MenuLink href="/finance/overview"><Wallet size={17} aria-hidden="true" /> Tổng quan tài chính</MenuLink>
+              <MenuLink href="/finance/transactions"><NotebookPen size={17} aria-hidden="true" /> Nhật ký thu chi</MenuLink>
+            </>
           )}
           {user.permissions.includes(Permission.TaskAssignmentRead) && (
             <MenuLink href="/task-assignments"><ClipboardList size={17} aria-hidden="true" /> Task Assignment</MenuLink>
@@ -61,7 +64,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           <span className="text-sm font-semibold">{user.displayName}</span>
           <LogoutButton />
         </header>
-        <main className="mx-auto max-w-220 px-5 py-10 has-[.finance-transactions-page]:max-w-320 has-[.knowledge-list-page]:max-w-320 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
+        <main className="mx-auto max-w-220 px-5 py-10 has-[.finance-overview-page]:max-w-320 has-[.finance-transactions-page]:max-w-320 has-[.knowledge-list-page]:max-w-320 has-[.timetable-page]:max-w-[100rem] sm:px-9">{children}</main>
       </div>
     </div>
   );

@@ -178,6 +178,14 @@ Swagger local mô tả `/api/finance/categories` và `/api/finance/transactions`
 
 `FinanceLedgerService.getTotals` cung cấp số thực tế theo khoảng ngày hoặc lũy kế đến ngày chốt cho US-20. Tổng lấy từ giao dịch còn hiệu lực và áp dụng mốc theo dõi khi có. Các ca TC nằm trong `apps/api/test/finance-transactions.e2e-spec.ts`. Ca TC07 dùng dữ liệu mô phỏng theo tổng nêu trong FRS.
 
+## US-20
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Vào **Tổng quan tài chính** bằng tài khoản có `finance:read`. Thêm `finance:write` để lưu thiết lập, ngân sách, mục tiêu quỹ và số dư thực tế.
+
+Trong **Quỹ**, đặt ngày bắt đầu theo dõi và nhập số dư ngay trước ngày đó. Dùng **Ngân sách** để nhập lương kế hoạch, hạn mức chi và mức góp của tháng đang chọn. Ghi Thu, Chi, Góp và Rút ở **Nhật ký thu chi**, rồi xem số lũy kế và ngân sách còn lại tại **Tổng quan tài chính**. Trong **Đối chiếu số dư**, nhập số dư tiền mặt và tài khoản ngoài quỹ cùng ngày đo để so với sổ tại ngày đó.
+
+Swagger mô tả `/api/finance/tracking`, `/api/finance/funds`, `/api/finance/budgets/:month`, `/api/finance/reconciliations/:month` và `/api/finance/overview`. Số tiền VND truyền dạng chuỗi số nguyên. Gửi `targetVnd: null` để xóa mục tiêu, hoặc `actualOutsideVnd: null` để xóa số dư thực tế của tháng. Migration `20261204090000_us20_finance_planning` đặt tiền ngoài quỹ đầu kỳ bằng `0` cho các cấu hình cũ. Test `apps/api/test/finance-planning.e2e-spec.ts` bao phủ TC01–TC08, dùng giao dịch mô phỏng theo số đối chiếu FRS.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.

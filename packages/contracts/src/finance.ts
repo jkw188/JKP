@@ -24,8 +24,8 @@ export const financeCategorySchema = z.object({
 export const financeCategoryListSchema = z.object({ items: z.array(financeCategorySchema) });
 export const financeCategoryQuerySchema = z.strictObject({ type: financeTransactionTypeSchema.optional() });
 
-const dateMessage = 'Nhập ngày giao dịch hợp lệ theo định dạng YYYY-MM-DD.';
-const financeDateSchema = z.iso.date(dateMessage).refine(date => !date.startsWith('0000'), dateMessage);
+const dateMessage = 'Nhập ngày hợp lệ theo định dạng YYYY-MM-DD.';
+export const financeDateSchema = z.iso.date(dateMessage).refine(date => !date.startsWith('0000'), dateMessage);
 export const financeMonthSchema = z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/, 'Chọn tháng theo định dạng YYYY-MM.');
 const categoryId = z.uuid('Chọn khoản mục hợp lệ.');
 const amountVnd = z.string('Nhập số tiền VND dưới dạng chuỗi số nguyên.')
