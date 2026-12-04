@@ -20,6 +20,7 @@ model User {
   quarterProjects QuarterProject[]
   projects        Project[]
   roadmaps        LearningRoadmap[]
+  technologyMappings TechnologyMapping[]
   actionFields ActionField[]
   taskAssignments TaskAssignment[]
   blockingDays    BlockingDay[]
@@ -30,6 +31,72 @@ model User {
   preferences      UserPreferences?
   pomodoroTimer     PomodoroTimer?
   pomodoroSessions  PomodoroSession[]
+}
+
+model TechnologyMapping {
+  id           String          @id @default(uuid()) @db.Uuid
+  accountId    String          @db.Uuid
+  account      User            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  field        String
+  technology   String
+  prefix       String
+  fieldKey     String
+  technologyKey String
+  prefixKey    String
+  lastSequence Int             @default(0)
+  items        KnowledgeItem[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, fieldKey, technologyKey])
+  @@unique([accountId, prefixKey])
+}
+
+enum KnowledgeStatus {
+  BACKLOG
+  PLANNED
+  IN_PROGRESS
+  FINISHED
+  ON_HOLD
+}
+
+enum KnowledgePriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model KnowledgeItem {
+  id             String               @id @default(uuid()) @db.Uuid
+  accountId      String               @db.Uuid
+  mappingId      String               @db.Uuid
+  mapping        TechnologyMapping    @relation(fields: [accountId, mappingId], references: [accountId, id], onDelete: Cascade)
+  code           String
+  topic          String?
+  subtopic       String
+  status         KnowledgeStatus      @default(BACKLOG)
+  priority       KnowledgePriority?
+  activeDays     Int?
+  relatedProject String?
+  targetDate     DateTime?            @db.Date
+  description    String?
+  note           String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  references     KnowledgeReference[]
+
+  @@unique([accountId, code])
+  @@index([accountId, createdAt, id])
+  @@index([accountId, mappingId])
+}
+
+model KnowledgeReference {
+  knowledgeItemId String        @db.Uuid
+  knowledgeItem   KnowledgeItem @relation(fields: [knowledgeItemId], references: [id], onDelete: Cascade)
+  position        Int
+  label           String?
+  url             String
+
+  @@id([knowledgeItemId, position])
 }
 
 model LearningRoadmap {

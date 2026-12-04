@@ -11,6 +11,7 @@ export * from './timetable';
 export * from './user-preferences';
 export * from './project-management';
 export * from './learning-management';
+export * from './knowledge-management';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -33,6 +34,8 @@ export const Permission = {
   ProjectWrite: 'project:write',
   LearningRead: 'learning:read',
   LearningWrite: 'learning:write',
+  KnowledgeRead: 'knowledge:read',
+  KnowledgeWrite: 'knowledge:write',
 } as const;
 
 export const permissionSchema = z.enum(Permission);

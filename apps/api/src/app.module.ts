@@ -4,6 +4,7 @@ import { AccountModule } from './account/account.module';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
+import { KnowledgeManagementModule } from './knowledge-management/knowledge-management.module';
 import { LearningManagementModule } from './learning-management/learning-management.module';
 import { ProjectManagementModule } from './project-management/project-management.module';
 import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning.module';
@@ -25,6 +26,7 @@ import { TimetableModule } from './time-management/timetable/timetable.module';
     QuarterlyPlanningModule,
     ProjectManagementModule,
     LearningManagementModule,
+    KnowledgeManagementModule,
     BlockingModule,
     PomodoroModule,
     TimetableModule,

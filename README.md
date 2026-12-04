@@ -152,6 +152,14 @@ Mở **Lộ trình học tập**, tạo **Backend**, thêm một bài vào môn 
 
 Các route `/api/learning/roadmaps`, `/api/learning/subjects` và `/api/learning/lessons` được mô tả trong Swagger local. Bỏ qua `position` khi tạo môn hoặc bài để thêm cuối. Dùng `null` trong PATCH để xóa mô tả hoặc ghi chú. Ca TC01–TC07 nằm trong `apps/api/test/learning-management.e2e-spec.ts`.
 
+## US-09
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười ba của `account:create` cấp quyền Knowledge Backlog. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none none none none none none none write`. Với tài khoản hiện có, thêm `knowledge:read` vào `User.permissions` để xem và thêm `knowledge:write` để tạo hoặc sửa.
+
+Mở **Knowledge Backlog** → **Danh mục công nghệ**. Thêm Database / Prisma / DB và Backend / NestJS / BE. Tạo mục **Prisma relations** với 4 Active Days, ghi chú và hai URL HTTP(S). Mở lại bằng cách tìm `DB-001`. Chuyển mục sang Backend / NestJS và tìm lại theo Field mới. Mã vẫn là `DB-001` và Proficiency hiển thị **Basic Exposure**. Xóa Active Days để xem **Days Not Provided** hoặc nhập 0 để xem **Not Started**.
+
+Swagger local mô tả `/api/knowledge/technologies` và `/api/knowledge/items`. Khi PATCH, bỏ qua `references` để giữ nguồn, gửi `[]` để xóa toàn bộ nguồn hoặc gửi danh sách mới để thay thế. Dùng `null` để xóa ngày, Priority, Active Days và các trường văn bản tùy chọn. Quá hạn tính theo múi giờ tài khoản. Ca TC01–TC07 nằm trong `apps/api/test/knowledge-management.e2e-spec.ts`.
+
 ## Kiểm tra
 
 Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` trỏ tới DB đó. Các test tạo và dọn dữ liệu riêng của chúng.
