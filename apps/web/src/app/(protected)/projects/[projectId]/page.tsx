@@ -40,6 +40,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           )}
         </dl>
       </section>
+      <nav className="flex flex-wrap gap-3" aria-label="Công việc và đầu ra của dự án">
+        <ButtonLink href={`/projects/${project.id}/tasks`} variant="outline">Công việc</ButtonLink>
+        <ButtonLink href={`/projects/${project.id}/deliverables`} variant="outline">Đầu ra</ButtonLink>
+      </nav>
       <MilestonesPanel key={project.id} projectId={project.id} milestones={milestones} canWrite={canWrite} />
     </>
   );
