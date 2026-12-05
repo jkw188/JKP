@@ -92,7 +92,9 @@ describe('US-14', () => {
 
   afterAll(async () => {
     try {
-      await prisma?.user.deleteMany({ where: { id: { in: Object.values(accounts).map(account => account.id) } } });
+      const accountIds = { in: Object.values(accounts).map(account => account.id) };
+      await prisma?.auditEvent.deleteMany({ where: { actorAccountId: accountIds } });
+      await prisma?.user.deleteMany({ where: { id: accountIds } });
     } finally {
       await app?.close();
     }

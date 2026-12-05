@@ -15,7 +15,7 @@ import { PlanPeriodsService } from './plan-periods.service';
 @ApiCookieAuth('session')
 @ApiUnauthorizedResponse({ description: 'Invalid session' })
 @ApiForbiddenResponse({ description: 'Missing read permission' })
-@RequireAnyPermission(Permission.QuarterProjectRead, Permission.ActionPlanRead)
+@RequireAnyPermission(Permission.QuarterProjectRead, Permission.ActionPlanRead, Permission.AnalyticsRead)
 @Controller('plan-periods')
 export class PlanPeriodsController {
   constructor(private readonly periods: PlanPeriodsService) {}

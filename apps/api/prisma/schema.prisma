@@ -40,6 +40,53 @@ model User {
   dailyReflections  DailyReflection[]
 }
 
+enum FeatureCode {
+  ACTION_LOG
+}
+
+enum FeatureState {
+  ENABLED
+  LOCKED
+  DISABLED
+}
+
+model FeaturePolicy {
+  featureCode        FeatureCode  @id
+  state              FeatureState @default(ENABLED)
+  revision           Int          @default(0)
+  updatedAt          DateTime?    @db.Timestamptz(3)
+  updatedByAccountId String?      @db.Uuid
+}
+
+enum AuditScope {
+  OWN
+  SYSTEM
+}
+
+enum AuditEventType {
+  FEATURE_POLICY_CHANGED
+  ACTION_PERIOD_STATUS_CHANGED
+}
+
+enum AuditObjectType {
+  FEATURE_POLICY
+  ACTION_PERIOD_STATUS
+}
+
+model AuditEvent {
+  id             String          @id @default(uuid()) @db.Uuid
+  scope          AuditScope
+  scopeAccountId String?         @db.Uuid
+  actorAccountId String          @db.Uuid
+  eventType      AuditEventType
+  occurredAt     DateTime        @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  objectType     AuditObjectType
+  objectId       String          @db.VarChar(36)
+  details        Json
+
+  @@index([scope, scopeAccountId, occurredAt(sort: Desc), id(sort: Desc)], map: "AuditEvent_scope_time_idx")
+}
+
 model DailyReflection {
   id             String   @id @default(uuid()) @db.Uuid
   accountId      String   @db.Uuid

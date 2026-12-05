@@ -1,13 +1,17 @@
 import { Permission } from '@jkp/contracts';
-import { BookHeart, BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, Timer, UserRound, Wallet } from 'lucide-react';
+import { BookHeart, BookOpen, CalendarDays, CalendarRange, ClipboardList, Clock, FolderKanban, History, LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, SlidersHorizontal, Timer, UserRound, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Brand } from '@/components/brand';
+import { getActionLogAccess } from '@/lib/feature-access';
 import { requireSession } from '@/lib/session';
+import { ActionLogMenu } from './action-log-menu';
 import { LogoutButton } from './logout-button';
 import { MenuLink } from './menu-link';
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
   const user = await requireSession();
+  const canUseActionLog = user.permissions.includes(Permission.ActionPlanRead) && user.permissions.includes(Permission.ActionLogRead);
+  const actionLogAccess = canUseActionLog ? await getActionLogAccess() : undefined;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[226px_1fr]">
       <aside className="border-b border-slate-200 bg-white p-5 md:border-b-0 md:border-r">
@@ -17,9 +21,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           {user.permissions.includes(Permission.ActionPlanRead) && (
             <>
               <MenuLink href="/action-plan"><ClipboardList size={17} aria-hidden="true" /> Action Plan</MenuLink>
-              {user.permissions.includes(Permission.ActionLogRead) && (
-                <MenuLink href="/action-logs"><NotebookPen size={17} aria-hidden="true" /> Action Log</MenuLink>
-              )}
+              {actionLogAccess && <ActionLogMenu initialAccess={actionLogAccess} />}
               <MenuLink href="/plan-tracking"><ListChecks size={17} aria-hidden="true" /> Plan Tracking</MenuLink>
             </>
           )}
@@ -58,6 +60,12 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
           )}
           {user.permissions.includes(Permission.AccountRead) && (
             <MenuLink href="/account"><UserRound size={17} aria-hidden="true" /> Tài khoản</MenuLink>
+          )}
+          {(user.permissions.includes(Permission.AuditReadOwn) || user.permissions.includes(Permission.AuditReadSystem)) && (
+            <MenuLink href="/audit-events"><History size={17} aria-hidden="true" /> Lịch sử thao tác</MenuLink>
+          )}
+          {user.permissions.includes(Permission.FeatureControlRead) && (
+            <MenuLink href="/admin/feature-policies"><SlidersHorizontal size={17} aria-hidden="true" /> Quản trị chức năng</MenuLink>
           )}
           <MenuLink href="/settings"><Settings size={17} aria-hidden="true" /> Cài đặt cá nhân</MenuLink>
         </nav>

@@ -28,7 +28,7 @@ async function getAccountData<T>(path: string): Promise<T | null> {
   }
 }
 
-export const getSession = cache(() => getAccountData<SessionUser>('/auth/me'));
+export const getSession = cache(() => getAccountData<SessionUser>('/auth/session'));
 export const getAccount = () => getAccountData<Account>('/account');
 
 export async function getEffectivePreferences() {

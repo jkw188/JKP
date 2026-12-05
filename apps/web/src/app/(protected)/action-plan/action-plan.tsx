@@ -118,10 +118,10 @@ export function ActionPlan({ initialPlan, canWrite, canReadLogs, canWriteLogs }:
             {canReadLogs && (
               <div className="flex flex-wrap gap-2">
                 {canWriteLogs && (
-                  <ButtonLink href={`/action-logs/new?actionId=${item.id}`} variant="outline"
+                  <ButtonLink href={`/action-logs/new?actionId=${item.id}`} prefetch={false} variant="outline"
                     aria-label={`Ghi Action Log cho ${item.name}`}>Ghi Action Log</ButtonLink>
                 )}
-                <ButtonLink href={`/action-logs?actionId=${item.id}`} variant="outline"
+                <ButtonLink href={`/action-logs?actionId=${item.id}`} prefetch={false} variant="outline"
                   aria-label={`Xem log của ${item.name}`}>Xem log</ButtonLink>
               </div>
             )}

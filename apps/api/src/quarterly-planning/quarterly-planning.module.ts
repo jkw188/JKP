@@ -11,5 +11,6 @@ import { QuarterProjectsService } from './quarter-projects.service';
   imports: [ActionManagementModule],
   controllers: [QuarterProjectsController, QuarterProductsController, ProductActionsController],
   providers: [QuarterProjectsService, QuarterProductsService, ProductActionsService],
+  exports: [QuarterProductsService],
 })
 export class QuarterlyPlanningModule {}

@@ -16,6 +16,9 @@ export * from './evidence-storage';
 export * from './finance';
 export * from './finance-planning';
 export * from './personal-reflection';
+export * from './period-report';
+export * from './feature-policy';
+export * from './audit-log';
 
 export const Permission = {
   AccountRead: 'account:read',
@@ -44,6 +47,11 @@ export const Permission = {
   FinanceWrite: 'finance:write',
   ReflectionRead: 'reflection:read',
   ReflectionWrite: 'reflection:write',
+  AnalyticsRead: 'analytics:read',
+  FeatureControlRead: 'feature-control:read',
+  FeatureControlWrite: 'feature-control:write',
+  AuditReadOwn: 'audit:read:own',
+  AuditReadSystem: 'audit:read:system',
 } as const;
 
 export const permissionSchema = z.enum(Permission);
@@ -57,11 +65,40 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1, 'Nhập mật khẩu.').max(256, 'Mật khẩu quá dài.'),
 });
 
+export const newAccountPasswordSchema = z.string({ error: 'Nhập mật khẩu.' })
+  .min(12, 'Mật khẩu phải có ít nhất 12 ký tự.').max(256, 'Mật khẩu quá dài.');
+
+const registrationPasswords = z.object({
+  password: newAccountPasswordSchema,
+  confirmPassword: z.string({ error: 'Nhập lại mật khẩu.' })
+    .min(1, 'Nhập lại mật khẩu.').max(256, 'Mật khẩu xác nhận quá dài.'),
+});
+
+export const registerAccountSchema = z.strictObject({
+  email: emailSchema,
+  ...registrationPasswords.shape,
+}).refine(({ password, confirmPassword }) => password === confirmPassword, {
+  path: ['confirmPassword'],
+  message: 'Xác nhận mật khẩu chưa khớp.',
+  when: ({ value }) => registrationPasswords.safeParse(value).success,
+});
+
+export const registerAccountIssuesSchema = z.array(z.object({
+  field: z.enum(['email', 'password', 'confirmPassword']),
+  message: z.string(),
+}));
+
+export const registerResultSchema = z.strictObject({
+  account: z.strictObject({ id: z.uuid(), email: z.email() }),
+});
+
 export const accountUpdateSchema = z.strictObject({
   displayName: z.string().trim().min(1, 'Nhập tên hiển thị.').max(80, 'Tên tối đa 80 ký tự.'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+export type RegisterAccountInput = z.infer<typeof registerAccountSchema>;
+export type RegisterResult = z.infer<typeof registerResultSchema>;
 export type AccountUpdate = z.infer<typeof accountUpdateSchema>;
 
 export interface Account {

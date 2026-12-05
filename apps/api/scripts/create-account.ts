@@ -1,11 +1,11 @@
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
-import { accountUpdateSchema, emailSchema, permissionSchema, Permission } from '@jkp/contracts';
+import { accountUpdateSchema, emailSchema, newAccountPasswordSchema, permissionSchema, Permission } from '@jkp/contracts';
 import { hashPassword } from '../src/auth/password';
 
 const schema = z.object({
   email: emailSchema,
-  password: z.string().min(12).max(256),
+  password: newAccountPasswordSchema,
   displayName: accountUpdateSchema.shape.displayName,
   permissions: z.array(permissionSchema),
 });
@@ -16,6 +16,7 @@ async function main() {
     email, displayName, access = 'read', quarterAccess = 'none', actionAccess = 'none', taskAccess = 'none',
     blockingAccess = 'none', logAccess = 'none', pomodoroAccess = 'none', timetableAccess = 'none', projectAccess = 'none',
     learningAccess = 'none', knowledgeAccess = 'none', financeAccess = 'none', reflectionAccess = 'none',
+    analyticsAccess = 'none', auditAccess = 'none', featureControlAccess = 'none',
   ] = args;
   const accessSchema = z.enum(['read', 'write', 'none']);
   const parsedAccess = accessSchema.safeParse(access);
@@ -31,12 +32,21 @@ async function main() {
   const parsedKnowledgeAccess = accessSchema.safeParse(knowledgeAccess);
   const parsedFinanceAccess = accessSchema.safeParse(financeAccess);
   const parsedReflectionAccess = accessSchema.safeParse(reflectionAccess);
+  const parsedAnalyticsAccess = z.enum(['read', 'none']).safeParse(analyticsAccess);
+  const parsedAuditAccess = z.enum(['own', 'system', 'both', 'none']).safeParse(auditAccess);
+  const parsedFeatureControlAccess = accessSchema.safeParse(featureControlAccess);
   if (!parsedAccess.success || !parsedQuarterAccess.success || !parsedActionAccess.success ||
       !parsedTaskAccess.success || !parsedBlockingAccess.success || !parsedLogAccess.success ||
       !parsedPomodoroAccess.success || !parsedTimetableAccess.success || !parsedProjectAccess.success ||
       !parsedLearningAccess.success || !parsedKnowledgeAccess.success || !parsedFinanceAccess.success ||
-      !parsedReflectionAccess.success || args.length > 15) {
+      !parsedReflectionAccess.success) {
     throw new Error('Quyền tài khoản, dự án quý, Action Plan, Task Assignment, Blocking, Action Log, Pomodoro, Thời khóa biểu, Dự án, Học tập, Knowledge Backlog, Tài chính và Nhật ký cá nhân phải là read, write hoặc none.');
+  }
+  if (!parsedAnalyticsAccess.success) {
+    throw new Error('Quyền báo cáo hiệu suất phải là read hoặc none.');
+  }
+  if (!parsedAuditAccess.success || !parsedFeatureControlAccess.success || args.length > 18) {
+    throw new Error('Quyền audit phải là own, system, both hoặc none. Quyền cấu hình chức năng phải là read, write hoặc none.');
   }
   const accountGrants = {
     none: [],
@@ -103,6 +113,17 @@ async function main() {
     read: [Permission.ReflectionRead],
     write: [Permission.ReflectionRead, Permission.ReflectionWrite],
   };
+  const auditGrants = {
+    none: [],
+    own: [Permission.AuditReadOwn],
+    system: [Permission.AuditReadSystem],
+    both: [Permission.AuditReadOwn, Permission.AuditReadSystem],
+  };
+  const featureControlGrants = {
+    none: [],
+    read: [Permission.FeatureControlRead],
+    write: [Permission.FeatureControlRead, Permission.FeatureControlWrite],
+  };
   const input = schema.safeParse({
     email, displayName, password: process.env.JKP_NEW_ACCOUNT_PASSWORD,
     permissions: [...new Set([
@@ -112,6 +133,8 @@ async function main() {
       ...projectGrants[parsedProjectAccess.data], ...learningGrants[parsedLearningAccess.data],
       ...knowledgeGrants[parsedKnowledgeAccess.data], ...financeGrants[parsedFinanceAccess.data],
       ...reflectionGrants[parsedReflectionAccess.data],
+      ...(parsedAnalyticsAccess.data === 'read' ? [Permission.AnalyticsRead] : []),
+      ...auditGrants[parsedAuditAccess.data], ...featureControlGrants[parsedFeatureControlAccess.data],
     ])],
   });
   if (!input.success) {
@@ -127,7 +150,8 @@ async function main() {
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,
       `Thời khóa biểu ${timetableAccess}`, `Dự án ${projectAccess}`, `Học tập ${learningAccess}`, `Knowledge Backlog ${knowledgeAccess}`,
-      `Tài chính ${financeAccess}`, `Nhật ký cá nhân ${reflectionAccess}`,
+      `Tài chính ${financeAccess}`, `Nhật ký cá nhân ${reflectionAccess}`, `Báo cáo hiệu suất ${analyticsAccess}`,
+      `Lịch sử thao tác ${auditAccess}`, `Cấu hình chức năng ${featureControlAccess}`,
     ].join(', ');
     console.log(`Đã tạo ${user.email} (${granted}).`);
   } finally {

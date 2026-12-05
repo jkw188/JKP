@@ -6,7 +6,7 @@ import {
   calendarDateFormatter, type ActionLogCreate, type ActionLogDto, type ActionLogUpdate,
 } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useTransition, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { savePlan } from '@/lib/action-management';
@@ -34,10 +34,13 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZone: string; today: string }) {
+export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps & {
+  timeZone: string; today: string; canWrite: boolean;
+}) {
   const log = 'log' in props ? props.log : undefined;
   const selected = 'actions' in props ? props.selectedAction : undefined;
   const router = useRouter();
+  const [checkingAccess, checkAccess] = useTransition();
   const requestId = useRef<string | undefined>(undefined);
   const {
     control, handleSubmit, register, setError, formState: { dirtyFields, errors, isDirty, isSubmitting },
@@ -54,8 +57,10 @@ export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZ
     },
   });
   const category = useWatch({ control, name: 'category' });
+  const writable = canWrite && !checkingAccess;
 
   const submit = handleSubmit(async input => {
+    if (!writable) return;
     if ((!log || dirtyFields.logDate) && input.logDate > calendarDateFormatter(timeZone)(new Date())) {
       setError('logDate', { message: 'Ngày thực hiện phải từ hôm nay trở về trước.' });
       return;
@@ -81,6 +86,12 @@ export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZ
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) return router.replace('/login');
+        if (error.code === 'FEATURE_DISABLED') return window.location.replace('/action-logs');
+        if (error.code === 'FEATURE_LOCKED') {
+          setError('root', { message: error.message });
+          checkAccess(() => router.refresh());
+          return;
+        }
         if (error.status === 403) return router.replace('/access-denied');
         const details = actionLogInputErrorSchema.shape.issues.safeParse(error.issues);
         if (details.success) {
@@ -93,12 +104,14 @@ export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZ
     }
   });
 
+  if (!canWrite && !isDirty) return null;
+
   return (
     <form noValidate onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-5">
       <fieldset disabled={isSubmitting} className="space-y-4">
         {'actions' in props && !selected ? (
           <Field label="Action" error={errors.actionId?.message}>
-            <select className="form-input" required aria-invalid={!!errors.actionId} {...register('actionId')}>
+            <select className="form-input" required disabled={!writable} aria-invalid={!!errors.actionId} {...register('actionId')}>
               <option value="">Chọn Action</option>
               {props.actions.map(action => <option key={action.id} value={action.id}>{action.name}</option>)}
             </select>
@@ -113,11 +126,11 @@ export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZ
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ngày thực hiện" error={errors.logDate?.message}>
-            <input type="date" className="form-input" required max={today} defaultValue={log?.logDate ?? today}
+            <input type="date" className="form-input" required readOnly={!writable} max={today} defaultValue={log?.logDate ?? today}
               aria-invalid={!!errors.logDate} {...register('logDate')} />
           </Field>
           <Field label="Nhóm" error={errors.category?.message}>
-            <select className="form-input" required aria-invalid={!!errors.category} {...register('category')}>
+            <select className="form-input" required disabled={!writable} aria-invalid={!!errors.category} {...register('category')}>
               <option value="">Chọn nhóm</option>
               {actionLogCategorySchema.options.map(value => (
                 <option key={value} value={value}>{actionLogCategoryLabels[value]}</option>
@@ -126,21 +139,21 @@ export function ActionLogForm({ timeZone, today, ...props }: FormProps & { timeZ
           </Field>
         </div>
         <Field label={category === 'BOOK' ? 'Sách' : 'Tiêu đề'} error={errors.title?.message}>
-          <input className="form-input" required aria-invalid={!!errors.title} {...register('title')} />
+          <input className="form-input" required readOnly={!writable} aria-invalid={!!errors.title} {...register('title')} />
         </Field>
         <Field label="Nội dung" error={errors.content?.message}>
-          <textarea className="form-input" rows={5} required aria-invalid={!!errors.content} {...register('content')} />
+          <textarea className="form-input" rows={5} required readOnly={!writable} aria-invalid={!!errors.content} {...register('content')} />
         </Field>
         <Field label="Nguồn" error={errors.source?.message}>
-          <input className="form-input" aria-invalid={!!errors.source} {...register('source', { setValueAs: blankToNull })} />
+          <input className="form-input" readOnly={!writable} aria-invalid={!!errors.source} {...register('source', { setValueAs: blankToNull })} />
         </Field>
         <Field label="Ghi chú" error={errors.note?.message}>
-          <textarea className="form-input" rows={3} aria-invalid={!!errors.note}
+          <textarea className="form-input" rows={3} readOnly={!writable} aria-invalid={!!errors.note}
             {...register('note', { setValueAs: blankToNull })} />
         </Field>
-        {errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
+        {canWrite && errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit">{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>
+          {writable && <Button type="submit">{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>}
           {'onCancel' in props
             ? <Button type="button" variant="outline" onClick={props.onCancel}>Hủy</Button>
             : <ButtonLink href={selected ? `/action-logs?actionId=${selected.id}` : '/action-logs'}

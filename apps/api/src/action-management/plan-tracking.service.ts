@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   fieldReviewPeriodTypes, type ActionStatus, type ActionStatusDto, type PeriodType,
-  type PlanTrackingDto, type QuarterlyActionDto,
+  type PlanPeriodDto, type PlanTrackingDto, type QuarterlyActionDto, type TrackingRowDto,
 } from '@jkp/contracts';
-import type { Prisma } from '@prisma/client';
+import type { ActionItemKind, Prisma } from '@prisma/client';
+import { AuditWriterService } from '../audit-log/audit-writer.service';
 import { PrismaService } from '../database/prisma.service';
 import { PlanPeriodsService } from './plan-periods.service';
 
@@ -18,46 +19,61 @@ function valueForPeriod(periodId: string, periodType: PeriodType) {
 
 @Injectable()
 export class PlanTrackingService {
-  constructor(private readonly prisma: PrismaService, private readonly periods: PlanPeriodsService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly periods: PlanPeriodsService,
+    private readonly audit: AuditWriterService,
+  ) {}
 
   async getTracking(accountId: string, periodId: string): Promise<PlanTrackingDto> {
     const period = await this.periods.requirePeriod(accountId, periodId);
+    return { period, items: await this.listTrackingRows(accountId, period) };
+  }
+
+  async listTrackingRows(accountId: string, period: PlanPeriodDto): Promise<TrackingRowDto[]> {
     const showReview = reviewPeriods.has(period.periodType);
     const items = await this.prisma.action.findMany({
       where: { accountId, kind: showReview ? undefined : 'ACTION' },
       orderBy: [{ field: { name: 'asc' } }, { fieldId: 'asc' }, { kind: 'asc' }, { name: 'asc' }, { id: 'asc' }],
       select: {
         id: true, kind: true, name: true, fieldId: true, field: { select: { name: true } },
-        ...valueForPeriod(periodId, period.periodType),
+        ...valueForPeriod(period.id, period.periodType),
       },
     });
-    return {
-      period,
-      items: items.map(item => ({
-        itemId: item.id, kind: item.kind, name: item.name, fieldId: item.fieldId, fieldName: item.field.name,
-        targetText: item.targets[0]?.targetText ?? null, status: item.statuses[0]?.status ?? null,
-      })),
-    };
+    return items.map(item => ({
+      itemId: item.id, kind: item.kind, name: item.name, fieldId: item.fieldId, fieldName: item.field.name,
+      targetText: item.targets[0]?.targetText ?? null, status: item.statuses[0]?.status ?? null,
+    }));
   }
 
   async setStatus(accountId: string, periodId: string, itemId: string, status: ActionStatus | null): Promise<ActionStatusDto> {
-    const period = await this.periods.requirePeriod(accountId, periodId);
-    const item = await this.prisma.action.findUnique({
-      where: { accountId_id: { accountId, id: itemId } }, select: { kind: true },
-    });
-    if (!item || (item.kind === 'FIELD_REVIEW' && !reviewPeriods.has(period.periodType))) {
-      throw new NotFoundException('Không tìm thấy mục theo dõi trong kỳ.');
-    }
+    return this.prisma.$transaction(async tx => {
+      const period = await this.periods.requirePeriod(accountId, periodId, undefined, tx);
+      // The Action exists even when the status row is absent or has been cleared.
+      const [item] = await tx.$queryRaw<{ id: string; kind: ActionItemKind }[]>`
+        SELECT "id", "kind" FROM "Action"
+        WHERE "accountId" = ${accountId}::uuid AND "id" = ${itemId}::uuid
+        FOR NO KEY UPDATE`;
+      if (!item || (item.kind === 'FIELD_REVIEW' && !reviewPeriods.has(period.periodType))) {
+        throw new NotFoundException('Không tìm thấy mục theo dõi trong kỳ.');
+      }
 
-    if (status === null) {
-      await this.prisma.actionPeriodStatus.deleteMany({ where: { accountId, actionId: itemId, periodId } });
-    } else {
-      await this.prisma.$executeRaw`
-        INSERT INTO "ActionPeriodStatus" ("accountId", "actionId", "periodId", "status")
-        VALUES (${accountId}::uuid, ${itemId}::uuid, ${periodId}::uuid, ${status}::"ActionStatus")
-        ON CONFLICT ("actionId", "periodId") DO UPDATE SET "status" = EXCLUDED."status"`;
-    }
-    return { itemId, periodId, status };
+      const key = { actionId: item.id, periodId: period.id };
+      const where = { actionId_periodId: key };
+      const previous = await tx.actionPeriodStatus.findUnique({ where, select: { status: true } });
+      const before = previous?.status ?? null;
+      if (before !== status) {
+        if (status === null) {
+          await tx.actionPeriodStatus.delete({ where });
+        } else {
+          await tx.actionPeriodStatus.upsert({
+            where, create: { ...key, accountId, status }, update: { status },
+          });
+        }
+        await this.audit.recordActionStatus(tx, accountId, { itemId: item.id, periodId: period.id, before, after: status });
+      }
+      return { itemId, periodId, status };
+    });
   }
 
   async getQuarterlyActions(
