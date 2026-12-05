@@ -1,8 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import type { LoginInput, SessionUser } from '@jkp/contracts';
+import { ConflictException, Injectable, InternalServerErrorException, Logger, UnauthorizedException } from '@nestjs/common';
+import { Permission, type LoginInput, type RegisterAccountInput, type RegisterResult, type SessionUser } from '@jkp/contracts';
+import { Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
-import { dummyPasswordHash, verifyPassword } from './password';
+import { dummyPasswordHash, hashPassword, verifyPassword } from './password';
 
 export const userView = {
   id: true,
@@ -21,11 +22,38 @@ function tokenHash(token: string): string {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly ttlHours = Number(process.env.SESSION_TTL_HOURS ?? '8');
 
   constructor(private readonly prisma: PrismaService) {
     if (!Number.isInteger(this.ttlHours) || this.ttlHours < 1 || this.ttlHours > 168) {
       throw new Error('SESSION_TTL_HOURS phải là số nguyên từ 1 đến 168.');
+    }
+  }
+
+  async register({ email, password }: RegisterAccountInput): Promise<RegisterResult> {
+    try {
+      const passwordHash = await hashPassword(password);
+      // The account and its grants share one atomic insert.
+      const account = await this.prisma.user.create({
+        data: {
+          email,
+          displayName: email.slice(0, Math.min(email.indexOf('@'), 80)),
+          passwordHash,
+          permissions: Object.values(Permission),
+        },
+        select: { id: true, email: true },
+      });
+      return { account };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' &&
+          Array.isArray(error.meta?.target) && error.meta.target.includes('email')) {
+        throw new ConflictException({
+          statusCode: 409, field: 'email', message: 'Email này đã được đăng ký.',
+        });
+      }
+      this.logger.error('Không thể tạo tài khoản và lưu quyền đăng ký.');
+      throw new InternalServerErrorException('Không thể tạo tài khoản. Vui lòng thử lại.');
     }
   }
 

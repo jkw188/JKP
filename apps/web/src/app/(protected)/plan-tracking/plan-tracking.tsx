@@ -42,8 +42,10 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   );
 }
 
-export function PlanTracking({ canWrite, requestedDate }: { canWrite: boolean; requestedDate?: string }) {
-  const [periodType, setPeriodType] = useState<PeriodType>(requestedDate ? 'DAY' : 'WEEK');
+export function PlanTracking({ canWrite, requestedDate, requestedPeriod }: {
+  canWrite: boolean; requestedDate?: string; requestedPeriod?: { type: PeriodType; id: string };
+}) {
+  const [periodType, setPeriodType] = useState<PeriodType>(requestedPeriod?.type ?? (requestedDate ? 'DAY' : 'WEEK'));
   return (
     <div className="mt-6">
       <div className="max-w-xs">
@@ -54,32 +56,33 @@ export function PlanTracking({ canWrite, requestedDate }: { canWrite: boolean; r
         </select>
       </div>
       <PeriodSelection key={periodType} type={periodType} canWrite={canWrite}
+        requestedPeriodId={requestedPeriod?.type === periodType ? requestedPeriod.id : undefined}
         requestedDate={periodType === 'DAY' ? requestedDate : undefined} />
     </div>
   );
 }
 
-function PeriodSelection({ type, canWrite, requestedDate }: {
-  type: PeriodType; canWrite: boolean; requestedDate?: string;
+function PeriodSelection({ type, canWrite, requestedDate, requestedPeriodId }: {
+  type: PeriodType; canWrite: boolean; requestedDate?: string; requestedPeriodId?: string;
 }) {
   const { result, retry } = usePlanData<{ items: PlanPeriodDto[] }>(`/plan-periods?type=${type}`);
-  const [periodId, setPeriodId] = useState('');
+  const [periodId, setPeriodId] = useState(requestedPeriodId ?? '');
   if (result.status === 'loading') return <p role="status" className="mt-5 text-sm text-slate-600">Đang tải lịch…</p>;
   if (result.status === 'error') return <div className="mt-5"><LoadError message={result.message} retry={retry} /></div>;
   const { items } = result.data;
   if (!items.length) return <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ thuộc loại này.</p>;
 
   const date = requestedDate ?? applicationDate();
-  const activePeriod = items.find(item => item.id === periodId)
-    ?? items.find(item => item.startDate <= date && item.endDate >= date)
-    ?? (requestedDate ? undefined : items[0]);
+  const activePeriod = periodId
+    ? items.find(item => item.id === periodId)
+    : items.find(item => item.startDate <= date && item.endDate >= date) ?? (requestedDate ? undefined : items[0]);
   return (
     <>
       <div className="mt-4 max-w-xs">
         <label htmlFor="tracking-period" className="mb-2 block text-sm font-semibold">Kỳ kế hoạch</label>
         <select id="tracking-period" className="form-input" value={activePeriod?.id ?? ''}
           onChange={event => setPeriodId(event.target.value)}>
-          {!activePeriod && <option value="" disabled>Chọn kỳ ngày</option>}
+          {!activePeriod && <option value="" disabled>Chọn kỳ kế hoạch</option>}
           {items.map(item => <option key={item.id} value={item.id}>{item.label} ({item.startDate})</option>)}
         </select>
       </div>
@@ -91,7 +94,11 @@ function PeriodSelection({ type, canWrite, requestedDate }: {
           </div>
           <TrackingGrid key={activePeriod.id} periodId={activePeriod.id} canWrite={canWrite} />
         </section>
-      ) : <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ ngày cho {date}.</p>}
+      ) : (
+        <p className="mt-5 text-sm text-slate-600">
+          {periodId ? 'Kỳ kế hoạch này không còn khả dụng.' : `Lịch kế hoạch chưa có kỳ ngày cho ${date}.`}
+        </p>
+      )}
     </>
   );
 }

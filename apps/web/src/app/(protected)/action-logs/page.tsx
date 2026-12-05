@@ -6,13 +6,15 @@ import Form from 'next/form';
 import Link from 'next/link';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { getLogActions, logGet, requireLogAccess } from './action-log-data';
+import { ActionLogNotice } from './action-log-notice';
 
 export const metadata: Metadata = { title: 'Action Log' };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
 export default async function ActionLogsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { canWrite } = await requireLogAccess();
+  const { state, canWrite } = await requireLogAccess();
+  if (state === 'DISABLED') return <ActionLogNotice disabled />;
   const raw = await searchParams;
   const params = Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== '' && value !== undefined));
   const filters = actionLogQuerySchema.safeParse(params);
@@ -41,11 +43,12 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight">Action Log</h1>
         {canWrite && actions.length > 0 && (
-          <ButtonLink href={action ? `/action-logs/new?actionId=${action.id}` : '/action-logs/new'}>
+          <ButtonLink prefetch={false} href={action ? `/action-logs/new?actionId=${action.id}` : '/action-logs/new'}>
             Ghi Action Log
           </ButtonLink>
         )}
       </div>
+      {state === 'LOCKED' && <ActionLogNotice />}
       <Form action="/action-logs" key={firstPage}
         className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
         <label className="space-y-1.5 text-sm font-semibold">
@@ -86,7 +89,7 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
             <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
               {result.items.map(log => (
                 <li key={log.id} className="space-y-1 px-5 py-4 wrap-anywhere">
-                  <Link href={`/action-logs/${log.id}`} className="font-semibold text-teal-800 hover:underline">
+                  <Link href={`/action-logs/${log.id}`} prefetch={false} className="font-semibold text-teal-800 hover:underline">
                     {log.title}
                   </Link>
                   <p className="text-sm text-slate-600">

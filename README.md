@@ -17,7 +17,7 @@ pnpm db:migrate
 
 Trên PowerShell, dùng `Copy-Item apps/api/.env.example apps/api/.env` thay cho lệnh sao chép ở trên.
 
-Tạo tài khoản trước khi đăng nhập. Chọn `read` để chỉ xem Tài khoản, `write` để xem và sửa tên hiển thị hoặc `none` để chỉ vào Tổng quan. Mật khẩu nhập khi tạo tài khoản phải có ít nhất 12 ký tự.
+Chạy `pnpm dev`, rồi chọn **Đăng ký** trên trang Đăng nhập để tạo tài khoản có đầy đủ quyền. Để tạo tài khoản với bộ quyền chỉ định qua CLI, chọn `read` để chỉ xem Tài khoản, `write` để xem và sửa tên hiển thị hoặc `none` để chỉ vào Tổng quan. Mật khẩu tạo tài khoản phải có ít nhất 12 ký tự.
 
 ```bash
 read -rsp 'Mật khẩu JKP: ' JKP_NEW_ACCOUNT_PASSWORD
@@ -45,6 +45,13 @@ Mở [JKP](http://localhost:3000). Swagger local ở [API docs](http://127.0.0.1
 - `POST /auth/logout` thu hồi phiên và trả `204`.
 - `GET /account` và `PATCH /account` là màn hình và API tự phục vụ để kiểm tra quyền đọc và ghi. Quyền ghi yêu cầu cả quyền đọc. API chỉ dùng ID của tài khoản trong phiên.
 - Trình duyệt gọi các API qua đường dẫn cùng origin tại `/api`. Phiên dùng cookie HttpOnly, còn PostgreSQL lưu hash của mã phiên. Phiên lỗi trả `401`, thiếu quyền trả `403` và dữ liệu nhập sai trả `400`.
+
+## US-24
+
+Mở **Đăng nhập → Đăng ký**, nhập email và mật khẩu từ 12 đến 256 ký tự. Sau khi có thông báo thành công, đăng nhập bằng tài khoản vừa tạo. Tên hiển thị ban đầu lấy phần trước `@` của email đã chuẩn hóa, tối đa 80 ký tự. Có thể đổi tên trong **Tài khoản**.
+
+- `POST /api/auth/register` nhận `email`, `password`, `confirmPassword`. Trả `201` với `account {id, email}`, `400` khi dữ liệu sai hoặc có trường ngoài hợp đồng, và `409` khi email chuẩn hóa đã tồn tại.
+- Khi tạo, backend lưu toàn bộ mã trong danh mục `Permission` vào `User.permissions`, gồm các quyền quản trị đã khai báo. Sau khi đăng nhập, `GET /api/auth/session` trả quyền hiệu lực theo cùng hợp đồng với `GET /api/auth/me`. API nghiệp vụ áp dụng phạm vi dữ liệu của tài khoản trong phiên.
 
 ## US-01
 
@@ -194,6 +201,33 @@ Mở **Nhật ký cá nhân**. Trang mở vào hôm nay theo múi giờ trong **
 
 `GET /api/reflections?month=YYYY-MM` chỉ trả danh sách ngày có bản ghi. `GET /api/reflections/:entryDate` trả `{ entryDate, entry }` và `entry` là `null` khi chưa có bản ghi. `PUT` cùng đường dẫn nhận revision `0` để tạo, revision hiện tại để sửa và `null` cho trường bỏ trống. `PUT` trả `201` khi tạo, `200` khi cập nhật hoặc gửi lại cùng nội dung, và `409` khi revision cũ có nội dung khác. Các ca US-11-TC01 đến TC07 được đối chiếu trong `apps/api/test/personal-reflection.e2e-spec.ts`.
 
+## US-22
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Cấp `analytics:read` trong `User.permissions` hoặc dùng đối số thứ mười sáu `read` của `account:create`. Nhóm Action cần `action-plan:read`. Action Log cần thêm `action-log:read`, còn sản phẩm quý và số Action liên kết cần thêm `quarter-project:read`.
+
+Mở **Tổng quan** → **Báo cáo hiệu suất**. Báo cáo mở kỳ ngày chứa hôm nay theo múi giờ cá nhân nếu kỳ đã được nạp. Chọn tuần có 6 Action với 2 hoàn thành và 1 nghỉ để đối chiếu tỷ lệ 40,0%. Kiểm tra dấu gạch khi mọi Action đều nghỉ hoặc danh mục trống. Chọn quý JKQP001 để kiểm tra mốc ngày và mở từng sản phẩm. Liên kết Plan Tracking mở đúng kỳ. Liên kết Action Log lọc từ ngày đầu đến ngày cuối của kỳ.
+
+`GET /api/reports/period-overview?periodId=<uuid>` đọc theo tài khoản trong phiên. Swagger tại `/docs` mô tả các nhóm `OK`, `UNAVAILABLE`, `ERROR` và `NOT_APPLICABLE`. Kỳ ba năm dùng mã `TRIENNIALLY` của US-02.
+
+Migration `20261204110000_us22_report_feature_policy` tạo bảng chính sách để báo cáo đọc trạng thái `ACTION_LOG`. Khi chưa có bản ghi, báo cáo áp dụng `ENABLED`. Sau khi chạy migration US-23, dùng API quản trị để đổi lần lượt sang `DISABLED` và `LOCKED`, rồi làm mới báo cáo để đối chiếu kết quả.
+
+Các ca API TC01–TC09 nằm trong `apps/api/test/period-report.e2e-spec.ts`. Với phần giao diện của TC09, làm chậm một phản hồi báo cáo rồi chọn kỳ khác. Khi phản hồi cũ đến, báo cáo vẫn hiển thị kỳ đang chọn.
+
+## US-23
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Cấp `audit:read:own` để xem lịch sử Cá nhân và `audit:read:system` để xem lịch sử Hệ thống. Có thể cấp từng quyền trong `User.permissions` hoặc dùng đối số thứ mười bảy của `account:create` với giá trị `own`, `system`, `both` hoặc `none`.
+
+Đổi trạng thái một Action trong **Plan Tracking** bằng tài khoản có quyền ghi Action Plan. Đổi cấu hình trong **Quản trị chức năng** để tạo sự kiện `FEATURE_POLICY_CHANGED` ở phạm vi Hệ thống.
+
+## Quản trị chức năng US-12
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. Migration `20261204130000_us12_action_log_policy` đăng ký `ACTION_LOG` với trạng thái `ENABLED`, revision 0 và giữ cấu hình đã tồn tại. Chính sách áp dụng toàn hệ thống.
+
+Mở **Quản trị chức năng** bằng tài khoản có `feature-control:read`. Cấp thêm `feature-control:write` để lưu. Đối số thứ mười tám của `account:create` nhận `read`, `write` hoặc `none`. Qua API, đọc revision ở `GET /api/admin/feature-policies` và gửi `PUT /api/admin/feature-policies/ACTION_LOG` với `{state, revision}`. Phiên đăng nhập có thể xem quyền hiệu lực ở `GET /api/features`.
+
+Chọn **Khóa (chỉ đọc)** để giữ danh sách, chi tiết và số liệu báo cáo. API ghi trả `423 FEATURE_LOCKED`. Chọn **Tắt** để ẩn menu, chặn API Action Log với `403 FEATURE_DISABLED` và báo nhóm Action Log là `UNAVAILABLE`. Chọn **Bật** để tra lại bản ghi đã lưu. Tài khoản có `audit:read:system` xem từng thay đổi đã commit trong **Lịch sử thao tác → Hệ thống**.
+
+Mở **Lịch sử thao tác**, chọn phạm vi Cá nhân hoặc Hệ thống theo quyền, lọc và mở một dòng để đối chiếu tài khoản, thời điểm và giá trị trước/sau. Bộ lọc ngày bao gồm cả hai đầu theo múi giờ trong **Cài đặt cá nhân**. Swagger tại `/docs` mô tả `GET /api/audit-events` và `GET /api/audit-events/:id`. Các ca TC01–TC08 nằm trong `apps/api/test/audit-log.e2e-spec.ts`.
 ## US-21
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. API quét task quá hạn khi khởi động và mỗi giờ sau đó. Ngày quét tính theo múi giờ trong **Cài đặt cá nhân** của chủ task, mặc định `Asia/Ho_Chi_Minh`.
