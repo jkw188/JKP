@@ -5,6 +5,7 @@ export * from './action-logs';
 export * from './application-date';
 export * from './product-actions';
 export * from './task-assignments';
+export * from './notifications';
 export * from './blocking';
 export * from './pomodoro';
 export * from './timetable';

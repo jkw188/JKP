@@ -12,7 +12,7 @@ import { TaskAssignmentForm, taskGroupLabels, type TaskEditor } from './task-ass
 
 const taskPath = '/task-assignments';
 type GroupPage = TaskAssignmentPage & { priorityGroup: TaskPriorityGroup };
-type Board = { summary: TaskAssignmentSummary; groups: GroupPage[] };
+type Board = { summary: TaskAssignmentSummary; groups: GroupPage[]; selectedTask?: TaskAssignmentDto };
 type Pending = 'board' | 'write' | TaskPriorityGroup | null;
 
 function getGroup(priorityGroup: TaskPriorityGroup, cursor?: string, signal?: AbortSignal) {
@@ -21,7 +21,16 @@ function getGroup(priorityGroup: TaskPriorityGroup, cursor?: string, signal?: Ab
   return api<TaskAssignmentPage>(`${taskPath}?${query}`, { signal });
 }
 
-export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
+async function getSelectedTask(taskId?: string, signal?: AbortSignal) {
+  if (!taskId) return;
+  try {
+    return await api<TaskAssignmentDto>(`${taskPath}/${taskId}`, { signal });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+  }
+}
+
+export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; taskId?: string }) {
   const [board, setBoard] = useState<Board>();
   const [pending, setPending] = useState<Pending>('board');
   const [loadError, setLoadError] = useState('');
@@ -30,22 +39,25 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
   const [editor, setEditor] = useState<TaskEditor>();
   const heading = useRef<HTMLHeadingElement>(null);
   const editorTrigger = useRef<HTMLButtonElement>(null);
+  const selectedRow = useRef<HTMLLIElement>(null);
+  const appliedFocus = useRef(false);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [summary, groups] = await Promise.all([
+      const [summary, groups, selectedTask] = await Promise.all([
         api<TaskAssignmentSummary>(`${taskPath}/summary`, { signal }),
         Promise.all(taskPriorityGroupSchema.options.map(async priorityGroup => ({
           priorityGroup, ...await getGroup(priorityGroup, undefined, signal),
         }))),
+        getSelectedTask(taskId, signal),
       ]);
       if (signal?.aborted) return;
-      setBoard({ summary, groups });
+      setBoard({ summary, groups, selectedTask });
       setLoadError('');
     } catch (error) {
       if (!signal?.aborted) setLoadError(`Không tải được bảng. ${apiMessage(error)}`);
     }
-  }, []);
+  }, [taskId]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -54,6 +66,17 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
     });
     return () => request.abort();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!taskId || !board || appliedFocus.current) return;
+    appliedFocus.current = true;
+    if (selectedRow.current) {
+      selectedRow.current.focus({ preventScroll: true });
+      selectedRow.current.scrollIntoView({ block: 'center' });
+    } else {
+      heading.current?.focus();
+    }
+  }, [board, taskId]);
 
   async function reload() {
     setPending('board');
@@ -128,6 +151,12 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
   }
 
   const locked = pending !== null || Boolean(loadError);
+  const selectedTask = board?.selectedTask;
+  const groups = board?.groups.map(group => (
+    selectedTask?.priorityGroup === group.priorityGroup && !group.items.some(item => item.id === selectedTask.id)
+      ? { ...group, items: [selectedTask, ...group.items] }
+      : group
+  ));
 
   return (
     <section className="space-y-5">
@@ -151,6 +180,9 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
         </div>
       </dl>
       {pending === 'board' && <p role="status" className="text-sm text-slate-600">Đang tải bảng…</p>}
+      {taskId && board && !selectedTask && !notice && (
+        <p role="status" className="text-sm text-slate-600">Task không còn trong bảng đang mở.</p>
+      )}
       {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
       {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
       {loadError && (
@@ -169,7 +201,7 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
       )}
       {board && (
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          {board.groups.map(group => (
+          {groups?.map(group => (
             <section key={group.priorityGroup} aria-labelledby={`tasks-${group.priorityGroup}`}
               className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
               <h2 id={`tasks-${group.priorityGroup}`}
@@ -181,7 +213,9 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(task => (
-                    <li key={task.id} className="space-y-2 p-4">
+                    <li key={task.id} ref={task.id === selectedTask?.id ? selectedRow : undefined}
+                      tabIndex={task.id === selectedTask?.id ? -1 : undefined}
+                      className={`space-y-2 p-4 ${task.id === selectedTask?.id ? 'bg-teal-50 ring-2 ring-inset ring-teal-700' : ''}`}>
                       <p id={`task-title-${task.id}`} className="whitespace-pre-wrap wrap-anywhere text-sm font-semibold">{task.title}</p>
                       {task.dueDate && (
                         <p className="text-xs text-slate-600">

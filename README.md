@@ -228,6 +228,13 @@ Mở **Quản trị chức năng** bằng tài khoản có `feature-control:read
 Chọn **Khóa (chỉ đọc)** để giữ danh sách, chi tiết và số liệu báo cáo. API ghi trả `423 FEATURE_LOCKED`. Chọn **Tắt** để ẩn menu, chặn API Action Log với `403 FEATURE_DISABLED` và báo nhóm Action Log là `UNAVAILABLE`. Chọn **Bật** để tra lại bản ghi đã lưu. Tài khoản có `audit:read:system` xem từng thay đổi đã commit trong **Lịch sử thao tác → Hệ thống**.
 
 Mở **Lịch sử thao tác**, chọn phạm vi Cá nhân hoặc Hệ thống theo quyền, lọc và mở một dòng để đối chiếu tài khoản, thời điểm và giá trị trước/sau. Bộ lọc ngày bao gồm cả hai đầu theo múi giờ trong **Cài đặt cá nhân**. Swagger tại `/docs` mô tả `GET /api/audit-events` và `GET /api/audit-events/:id`. Các ca TC01–TC08 nằm trong `apps/api/test/audit-log.e2e-spec.ts`.
+## US-21
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. API quét task quá hạn khi khởi động và mỗi giờ sau đó. Ngày quét tính theo múi giờ trong **Cài đặt cá nhân** của chủ task, mặc định `Asia/Ho_Chi_Minh`.
+
+Đăng nhập bằng tài khoản có `task-assignment:read`. Sau khi tạo task mở có hạn trước hôm nay và chạy lượt quét, mở chuông, bật **Chỉ chưa đọc** rồi chọn thông báo. Số chưa đọc giảm và bảng **Task Assignment** làm nổi bật task nguồn. Khi task đã hoàn thành, thông báo vẫn có thể mở bảng hiện hành. Quyền đọc Task Assignment đủ để đánh dấu thông báo của chính mình đã đọc.
+
+Swagger local mô tả `GET /api/notifications`, `PUT /api/notifications/:id/read` và `GET /api/task-assignments/:id`. Các ca US-21-TC01 đến TC07 nằm trong `apps/api/test/notifications.e2e-spec.ts` và dùng đồng hồ giả lập cho lượt quét.
 
 ## Kiểm tra
 
