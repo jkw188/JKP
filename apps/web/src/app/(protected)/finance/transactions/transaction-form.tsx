@@ -110,8 +110,7 @@ export function TransactionForm({ today, timeZone, categories, transaction, onSa
   });
 
   return (
-    <form noValidate onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="mb-4 text-lg font-semibold">{transaction ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
+    <form noValidate onSubmit={submit}>
       <fieldset disabled={isSubmitting} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ngày giao dịch" error={errors.transactionDate} id={fieldProps('transactionDate').id}>
@@ -145,14 +144,16 @@ export function TransactionForm({ today, timeZone, categories, transaction, onSa
         {type === 'FUND_WITHDRAWAL' && (
           <p className="text-sm text-slate-600">Khi dùng tiền đã rút để mua hàng, ghi thêm giao dịch Chi theo khoản mua.</p>
         )}
-        <Field label="Nội dung" error={errors.description} id={fieldProps('description').id}>
-          <input className="form-input" maxLength={240} {...fieldProps('description')} {...register('description')} />
-        </Field>
-        <Field label="Ghi chú" error={errors.note} id={fieldProps('note').id}>
-          <textarea className="form-input" rows={3} maxLength={2000} {...fieldProps('note')} {...register('note')} />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nội dung" error={errors.description} id={fieldProps('description').id}>
+            <input className="form-input" maxLength={240} {...fieldProps('description')} {...register('description')} />
+          </Field>
+          <Field label="Ghi chú" error={errors.note} id={fieldProps('note').id}>
+            <textarea className="form-input" rows={2} maxLength={2000} {...fieldProps('note')} {...register('note')} />
+          </Field>
+        </div>
         {errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
-        <div className="flex flex-wrap gap-2">
+        <div className="workspace-form-actions">
           <Button type="submit" disabled={recovery === 'conflict' || (!!transaction && !isDirty)}>
             {isSubmitting ? 'Đang lưu…' : 'Lưu giao dịch'}
           </Button>

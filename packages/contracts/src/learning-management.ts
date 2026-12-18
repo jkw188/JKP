@@ -48,6 +48,33 @@ export const roadmapListSchema = z.strictObject({ items: z.array(roadmapSummaryS
 export const roadmapDetailSchema = roadmapSummarySchema.extend({ subjects: z.array(subjectSummarySchema) });
 export const subjectDetailSchema = subjectSummarySchema.extend({ lessons: z.array(lessonDtoSchema) });
 
+const sessionDate = z.iso.date('Chọn ngày học hợp lệ.')
+  .refine(value => !value.startsWith('0000-'), 'Chọn ngày học hợp lệ.');
+const sessionFields = z.strictObject({ date: sessionDate, completed: z.boolean() });
+export const learningSessionCreateSchema = sessionFields.pick({ date: true }).extend({ lessonId: z.uuid() });
+export const learningSessionUpdateSchema = sessionFields.partial().refine(hasUpdates, updateMessage);
+export const learningSessionSchema = sessionFields.extend({ id: z.uuid(), lessonId: z.uuid() });
+export const learningReviewQualitySchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
+export const learningReviewSchema = z.strictObject({ quality: learningReviewQualitySchema, reviewedOn: sessionDate.optional() });
+export const learningReviewResultSchema = z.strictObject({ reviewedOn: sessionDate, dueOn: sessionDate, scheduledOn: sessionDate.nullable() });
+export const learningScheduleSettingsSchema = z.strictObject({
+  startDate: sessionDate.nullable(),
+});
+const pathwaySessionSchema = learningSessionSchema.extend({
+  automatic: z.boolean(),
+  reviewedOn: sessionDate.nullable(),
+  reviewQuality: learningReviewQualitySchema.nullable(),
+});
+export const learningScheduleSchema = z.strictObject({
+  today: sessionDate,
+  settings: learningScheduleSettingsSchema,
+  subjects: z.array(z.strictObject({
+    ...subjectDtoSchema.pick({ id: true, title: true }).shape,
+    lessons: z.array(lessonDtoSchema.pick({ id: true, title: true })),
+  })),
+  sessions: z.array(pathwaySessionSchema),
+});
+
 export type RoadmapCreate = z.infer<typeof roadmapCreateSchema>;
 export type RoadmapUpdate = z.infer<typeof roadmapUpdateSchema>;
 export type SubjectCreate = z.infer<typeof subjectCreateSchema>;
@@ -62,3 +89,11 @@ export type LessonDto = z.infer<typeof lessonDtoSchema>;
 export type RoadmapList = z.infer<typeof roadmapListSchema>;
 export type RoadmapDetailDto = z.infer<typeof roadmapDetailSchema>;
 export type SubjectDetailDto = z.infer<typeof subjectDetailSchema>;
+export type LearningSessionCreate = z.infer<typeof learningSessionCreateSchema>;
+export type LearningSessionUpdate = z.infer<typeof learningSessionUpdateSchema>;
+export type LearningSessionDto = z.infer<typeof learningSessionSchema>;
+export type LearningScheduleDto = z.infer<typeof learningScheduleSchema>;
+export type LearningScheduleSettings = z.infer<typeof learningScheduleSettingsSchema>;
+export type LearningReviewQuality = z.infer<typeof learningReviewQualitySchema>;
+export type LearningReview = z.infer<typeof learningReviewSchema>;
+export type LearningReviewResult = z.infer<typeof learningReviewResultSchema>;

@@ -3,7 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { blockingWeekdays, Permission, type BlockingDay, type BlockingSlot, type BlockingWeek } from '@jkp/contracts';
+import {
+  blockingWeekdays, Permission, type Block, type BlockingDay, type BlockingImport, type BlockingImportResult,
+  type BlockingScheduleUpdate,
+  type BlockingSlot, type BlockingWeek,
+} from '@jkp/contracts';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
@@ -11,9 +15,14 @@ import { DashboardService } from '../src/dashboard/dashboard.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { configureApp } from '../src/http/configure-app';
 import { BlockingService } from '../src/time-management/blocking/blocking.service';
+import { TodayBlockingService } from '../src/time-management/blocking/today-blocking.service';
 
 const path = '/blocking/week';
+const schedulePath = '/blocking/schedule';
+const importPath = '/blocking/schedule/import';
+const blocksPath = '/blocking/blocks';
 const dashboardPath = '/dashboard/blocking';
+const currentDashboardPath = '/dashboard/blocking/current';
 const timeZone = 'Asia/Ho_Chi_Minh';
 const password = 'valid-blocking-test-password';
 const write = [Permission.BlockingRead, Permission.BlockingWrite];
@@ -63,6 +72,7 @@ describe('Blocking (US-04, US-05)', () => {
 
   beforeEach(async () => {
     await prisma?.blockingDay.deleteMany({ where: { accountId: { in: [owner.id, other.id] } } });
+    await prisma?.block.deleteMany({ where: { accountId: { in: [owner.id, other.id] } } });
   });
 
   afterAll(async () => {
@@ -202,11 +212,301 @@ describe('Blocking (US-04, US-05)', () => {
     }));
   });
 
+  describe('Block catalog and weekly editing', () => {
+    const focus = { code: 'focus', name: 'Tập trung', description: 'Công việc ưu tiên' };
+    const create = (cookie = ownerCookie) => client().post(blocksPath).set('Cookie', cookie).send(focus);
+    const update = (input: BlockingScheduleUpdate, cookie = ownerCookie) =>
+      client().put(schedulePath).set('Cookie', cookie).send(input);
+
+    it('normalizes a new code, scopes the catalog, and uses the block name for existing readers', async () => {
+      const block: Block = (await create().expect(201)).body;
+      expect(block).toEqual({ ...focus, id: expect.any(String), code: 'FOCUS' });
+      await create().expect(409);
+      const otherBlock: Block = (await create(otherCookie).expect(201)).body;
+      expect(otherBlock.id).not.toBe(block.id);
+      await client().get(blocksPath).set('Cookie', ownerCookie).expect(200, [block]);
+      await client().get(blocksPath).set('Cookie', otherCookie).expect(200, [otherBlock]);
+
+      const slot = { startMinute: 480, endMinute: 540, blockId: block.id, note: 'Ghi chú' };
+      await update({ days: [{ weekday: 7, revision: 0, slots: [slot] }, { weekday: 1, revision: 0, slots: [slot] }] })
+        .expect(200, { days: [
+          { weekday: 1, revision: 1, slots: [slot] }, { weekday: 7, revision: 1, slots: [slot] },
+        ] });
+      const schedule = await client().get(schedulePath).set('Cookie', ownerCookie).expect(200);
+      expect(schedule.body.days).toHaveLength(7);
+      expect(schedule.body.days[6]).toEqual({ weekday: 7, revision: 1, slots: [slot] });
+      expect((await week()).days[0].slots).toEqual([
+        { startMinute: 480, endMinute: 540, label: block.name, note: 'Ghi chú' },
+      ]);
+    });
+
+    it('rejects unauthorized requests, foreign block IDs, duplicate weekdays, and overlapping rows', async () => {
+      const { id }: Block = (await create(otherCookie).expect(201)).body;
+      const slot = { startMinute: 480, endMinute: 540, blockId: id };
+      const day = { weekday: 1, revision: 0, slots: [slot] } as const;
+      const payload = { days: [{ ...day, slots: [slot] }] };
+      await client().get(blocksPath).expect(401);
+      await client().get(schedulePath).set('Cookie', restrictedCookie).expect(403);
+      await create(viewerCookie).expect(403);
+      await update(payload, viewerCookie).expect(403);
+      await update(payload).expect(400).expect(({ body }) => {
+        expect(body.issues).toContainEqual(expect.objectContaining({ weekday: 1, index: 0, field: 'blockId' }));
+      });
+      await update({ days: [...payload.days, ...payload.days] }).expect(400);
+      const own: Block = (await create().expect(201)).body;
+      await update({ days: [{ ...day, slots: [
+        { ...slot, blockId: own.id }, { ...slot, blockId: own.id, startMinute: 510 },
+      ] }] }).expect(422).expect(({ body }) => {
+        expect(body.issues).toHaveLength(2);
+        expect(body.issues[1]).toMatchObject({ weekday: 1, index: 1, field: 'startMinute' });
+      });
+      expect(await week()).toEqual({ days: blockingWeekdays.map(emptyDay) });
+    });
+
+    it('updates a catalog block in place and protects it from deletion while the schedule uses it', async () => {
+      const { id }: Block = (await create().expect(201)).body;
+      const itemPath = `${blocksPath}/${id}`;
+      const renamed = { code: 'focused', name: 'Tập trung sâu', description: '' };
+      const slot = { startMinute: 480, endMinute: 540, blockId: id, note: 'Ghi chú' };
+      const day: BlockingScheduleUpdate['days'][number] = { weekday: 1, revision: 0, slots: [slot] };
+      await update({ days: [day] }).expect(200);
+      await client().put(itemPath).set('Cookie', ownerCookie).send(renamed).expect(200, {
+        ...renamed, id, code: 'FOCUSED', description: null,
+      });
+      const schedule = await client().get(schedulePath).set('Cookie', ownerCookie).expect(200);
+      expect(schedule.body.days[0]).toEqual({ ...day, revision: 1 });
+      expect((await week()).days[0].slots).toEqual([
+        { startMinute: 480, endMinute: 540, label: renamed.name, note: slot.note },
+      ]);
+
+      await client().delete(itemPath).set('Cookie', ownerCookie).expect(409);
+      await update({ days: [{ ...day, revision: 1, slots: [] }] }).expect(200);
+      await client().delete(itemPath).set('Cookie', ownerCookie).expect(204);
+      await client().get(blocksPath).set('Cookie', ownerCookie).expect(200, []);
+      await client().delete(itemPath).set('Cookie', ownerCookie).expect(404);
+    });
+
+    it('validates catalog edits and limits edits and deletes to the owning writer', async () => {
+      const { id }: Block = (await create().expect(201)).body;
+      const itemPath = `${blocksPath}/${id}`;
+      const edit = (cookie = ownerCookie) => client().put(itemPath).set('Cookie', cookie);
+      const spare = { code: 'SPARE', name: 'Dự phòng' };
+      await client().post(blocksPath).set('Cookie', ownerCookie).send(spare).expect(201);
+
+      await client().put(itemPath).send(focus).expect(401);
+      await client().delete(itemPath).expect(401);
+      await edit(viewerCookie).send(focus).expect(403);
+      await client().delete(itemPath).set('Cookie', viewerCookie).expect(403);
+      await edit(otherCookie).send(focus).expect(404);
+      await client().delete(itemPath).set('Cookie', otherCookie).expect(404);
+      await edit().send({ ...focus, code: 'bad code' }).expect(400);
+      await edit().send({ ...focus, code: spare.code }).expect(409);
+      await edit().send({ ...focus, name: spare.name }).expect(409);
+    });
+
+    it('rolls back earlier days when a later day has a conflicting revision', async () => {
+      await put(7, 0, [english]).expect(200);
+      const block: Block = (await create().expect(201)).body;
+      const slots = [{ startMinute: 480, endMinute: 540, blockId: block.id }];
+      await update({ days: [{ weekday: 1, revision: 0, slots }, { weekday: 7, revision: 0, slots }] }).expect(409);
+      const saved = await week();
+      expect(saved.days[0]).toEqual(emptyDay(1));
+      expect(saved.days[6]).toEqual({ weekday: 7, revision: 1, slots: [english] });
+    });
+  });
+
+  describe('Excel import', () => {
+    const catalog = [
+      { code: 'ENG', name: 'Tiếng Anh', description: 'Luyện nghe' },
+      { code: 'NEW', name: 'Khối mới' },
+      { code: 'ENG_HSK_KOR', name: 'ENG + HSK + KOR', createOnly: true },
+    ];
+    const englishTime = { startMinute: 480, endMinute: 555, blockCode: 'eng' };
+    const languageTime = { startMinute: 555, endMinute: 600, blockCode: 'ENG_HSK_KOR', note: 'Ôn tập' };
+    function importWeek(input: BlockingImport, cookie = ownerCookie) {
+      return client().put(importPath).set('Cookie', cookie).send(input);
+    }
+
+    function draft(revision = 0): BlockingImport {
+      return {
+        blocks: catalog,
+        days: blockingWeekdays.map(weekday => ({
+          weekday, revision: weekday === 1 ? revision : 0,
+          slots: weekday === 1 ? [englishTime, languageTime] : [],
+        })),
+      };
+    }
+
+    it('updates existing blocks and times and creates new ones within the importing account', async () => {
+      await put(1, 0, [{ ...english, note: 'Ghi chú cũ' }, { ...techWork, endMinute: english.startMinute }]).expect(200);
+      const legacy = await prisma.block.findUniqueOrThrow({ where: { accountId_name: { accountId: owner.id, name: 'ENG' } } });
+      const foreign = await prisma.block.create({ data: { accountId: other.id, code: 'ENG', name: 'Khối tài khoản khác' } });
+
+      const result: BlockingImportResult = (await importWeek(draft(1)).expect(200)).body;
+      expect(result.blocks).toEqual(expect.arrayContaining([
+        { id: legacy.id, ...catalog[0] },
+        { id: expect.any(String), ...catalog[1], description: null },
+        { id: expect.any(String), code: 'ENG_HSK_KOR', name: 'ENG + HSK + KOR', description: null },
+      ]));
+      expect(result.schedule.days[0]).toMatchObject({
+        weekday: 1, revision: 2,
+        slots: [
+          { startMinute: 480, endMinute: 555, blockId: legacy.id },
+          { startMinute: 555, endMinute: 600, blockId: expect.any(String), note: 'Ôn tập' },
+        ],
+      });
+      expect((await week()).days[0].slots).toEqual([
+        { startMinute: 480, endMinute: 555, label: 'Tiếng Anh' },
+        { startMinute: 555, endMinute: 600, label: 'ENG + HSK + KOR', note: 'Ôn tập' },
+      ]);
+      expect(result.schedule.days.slice(1)).toEqual(blockingWeekdays.slice(1).map(emptyDay));
+      await client().get(blocksPath).set('Cookie', otherCookie).expect(200, [{
+        id: foreign.id, code: foreign.code, name: foreign.name, description: null,
+      }]);
+
+      const catalogOnly = draft(2);
+      catalogOnly.blocks = [
+        { code: 'ENG', name: 'Tiếng Anh nâng cao', description: '' },
+        { code: 'ENG_HSK_KOR', name: 'Tên suy ra khác', createOnly: true },
+      ];
+      const edited: BlockingImportResult = (await importWeek(catalogOnly).expect(200)).body;
+      expect(edited.schedule).toEqual(result.schedule);
+      expect(edited.blocks).toContainEqual({ id: legacy.id, code: 'ENG', name: 'Tiếng Anh nâng cao', description: null });
+      expect(edited.blocks).toContainEqual(expect.objectContaining({ code: 'ENG_HSK_KOR', name: 'ENG + HSK + KOR' }));
+      await importWeek(catalogOnly).expect(200, edited);
+    });
+
+    it('enforces permissions, rejects invalid rows, and rolls back the catalog and earlier days on failure', async () => {
+      await client().put(importPath).send(draft()).expect(401);
+      await importWeek(draft(), viewerCookie).expect(403);
+      const duplicates = draft();
+      duplicates.blocks = [...catalog, { code: 'eng', name: 'Mã trùng' }];
+      await importWeek(duplicates).expect(400);
+      const overlaps = draft();
+      overlaps.days[0].slots.push({ ...englishTime, startMinute: 500 });
+      await importWeek(overlaps).expect(422);
+
+      const missing = draft();
+      missing.days[6].slots = [{ ...englishTime, blockCode: 'OUTSIDE' }];
+      await prisma.block.create({ data: { accountId: other.id, code: 'OUTSIDE', name: 'Khối bên ngoài' } });
+      await importWeek(missing).expect(400);
+      expect(await week()).toEqual({ days: blockingWeekdays.map(emptyDay) });
+      await client().get(blocksPath).set('Cookie', ownerCookie).expect(200, []);
+
+      const duplicateName = draft();
+      duplicateName.blocks = [...catalog, { code: 'ZZZ', name: catalog[0].name }];
+      await importWeek(duplicateName).expect(409);
+      await client().get(blocksPath).set('Cookie', ownerCookie).expect(200, []);
+    });
+
+    it('commits only one import when both requests use the same schedule revision', async () => {
+      const edited = draft();
+      edited.blocks = [...catalog, { code: 'SECOND', name: 'Khối từ lần nhập thứ hai' }];
+      const results = await Promise.all([importWeek(draft()), importWeek(edited, secondTabCookie)]);
+      expect(results.map(response => response.status).sort()).toEqual([200, 409]);
+      await importWeek(draft()).expect(409).expect(({ body }) => expect(body.code).toBe('BLOCKING_STALE'));
+      const winner = results.find(response => response.status === 200)?.body as BlockingImportResult;
+      await client().get(blocksPath).set('Cookie', ownerCookie).expect(200, winner.blocks);
+      await client().get(schedulePath).set('Cookie', ownerCookie).expect(200, winner.schedule);
+    });
+  });
+
+  describe('Today blocking', () => {
+    const todayPath = '/blocking/today';
+    const todaySlot = (blockId: string) => ({ startMinute: 480, endMinute: 540, blockId });
+
+    async function createBlock(code: string, cookie = ownerCookie) {
+      const response = await client().post(blocksPath).set('Cookie', cookie).send({ code, name: code }).expect(201);
+      return response.body as Block;
+    }
+
+    it('overrides only today and leaves the default schedule untouched, then resets', async () => {
+      const block = await createBlock('TODAYX');
+      const initial = await client().get(todayPath).set('Cookie', ownerCookie).expect(200);
+      expect(initial.body).toMatchObject({ customized: false, slots: [] });
+      const saved = await client().put(todayPath).set('Cookie', ownerCookie)
+        .send({ slots: [todaySlot(block.id)] }).expect(200);
+      expect(saved.body).toMatchObject({ customized: true, slots: [todaySlot(block.id)] });
+      const schedule = await client().get(schedulePath).set('Cookie', ownerCookie).expect(200);
+      expect((schedule.body as { days: { slots: unknown[] }[] }).days.every(day => day.slots.length === 0)).toBe(true);
+      const dashboardToday = await client().get(dashboardPath).set('Cookie', ownerCookie).expect(200);
+      expect((dashboardToday.body as { slots: unknown[] }).slots).toHaveLength(1);
+      const reset = await client().delete(todayPath).set('Cookie', ownerCookie).expect(200);
+      expect(reset.body).toMatchObject({ customized: false, slots: [] });
+    });
+
+    it('rejects overlaps, foreign blocks, viewers and anonymous callers', async () => {
+      const mine = await createBlock('TODAYM');
+      const foreign = await createBlock('TODAYF', otherCookie);
+      await client().put(todayPath).set('Cookie', ownerCookie)
+        .send({ slots: [todaySlot(mine.id), { ...todaySlot(mine.id), startMinute: 500 }] }).expect(422);
+      await client().put(todayPath).set('Cookie', ownerCookie).send({ slots: [todaySlot(foreign.id)] }).expect(400);
+      await client().put(todayPath).set('Cookie', viewerCookie).send({ slots: [] }).expect(403);
+      await client().get(todayPath).set('Cookie', viewerCookie).expect(200);
+      await client().get(todayPath).expect(401);
+    });
+  });
+
   describe('Dashboard (US-05)', () => {
     function dashboard(date?: string, cookie = ownerCookie) {
       const api = client().get(dashboardPath).set('Cookie', cookie);
       return date === undefined ? api : api.query({ date });
     }
+
+    function currentDashboard(cookie = ownerCookie) {
+      return client().get(currentDashboardPath).set('Cookie', cookie);
+    }
+
+    it('returns only the active slot and switches at adjacent slot boundaries', async () => {
+      const next = { ...languages, startMinute: english.endMinute };
+      await put(1, 0, [english, next]).expect(200);
+      const service = app.get(DashboardService);
+      const read = service.readCurrentBlocking.bind(service);
+      let now = new Date();
+      const clock = jest.spyOn(service, 'readCurrentBlocking').mockImplementation(id => read(id, now));
+      try {
+        for (const [time, slot, upcoming] of [
+          ['00:59:59', null, [english, next]], ['01:00:00', english, [next]], ['02:29:59', english, [next]],
+          ['02:30:00', next, []], ['05:30:00', null, []],
+        ] as const) {
+          now = new Date(`2026-11-30T${time}Z`);
+          await currentDashboard().expect('Cache-Control', 'no-store').expect(200, { slot, upcoming });
+        }
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('selects both the weekday and the hour from the account timezone across midnight', async () => {
+      const late = { startMinute: 1380, endMinute: 1440, label: 'Chủ nhật' };
+      const early = { startMinute: 0, endMinute: 60, label: 'Thứ Hai' };
+      await put(7, 0, [late]).expect(200);
+      await put(1, 0, [early]).expect(200);
+      await put(7, 0, [{ ...late, startMinute: 1020, endMinute: 1080 }], otherCookie).expect(200);
+      await client().patch('/me/preferences').set('Cookie', otherCookie).send({ timeZone: 'UTC' }).expect(200);
+      const service = app.get(DashboardService);
+      const read = service.readCurrentBlocking.bind(service);
+      let now = new Date('2026-11-29T16:59:59Z');
+      const clock = jest.spyOn(service, 'readCurrentBlocking').mockImplementation(id => read(id, now));
+      try {
+        await currentDashboard().expect(200, { slot: late, upcoming: [] });
+        now = new Date('2026-11-29T17:00:00Z');
+        await currentDashboard().expect(200, { slot: early, upcoming: [] });
+        await currentDashboard(otherCookie).expect(200, { slot: { ...late, startMinute: 1020, endMinute: 1080 }, upcoming: [] });
+      } finally {
+        clock.mockRestore();
+        await prisma.userPreferences.deleteMany({ where: { accountId: other.id } });
+      }
+    });
+
+    it('requires Blocking read access for the current slot and returns null for a day with no slots', async () => {
+      await client().get(currentDashboardPath).expect(401);
+      await currentDashboard(restrictedCookie).expect(403);
+      await currentDashboard(viewerCookie).expect(200, { slot: null, upcoming: [] });
+      const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+      expect(Object.keys(document.paths[currentDashboardPath]?.get?.responses ?? {}))
+        .toEqual(expect.arrayContaining(['200', '401', '403', '500']));
+    });
 
     it('TC01/TC02 use the correct Sunday and Monday templates, sorted with notes intact', async () => {
       await put(7, 0, [languages, techWork]).expect(200);
@@ -281,7 +581,7 @@ describe('Blocking (US-04, US-05)', () => {
       await client().get(dashboardPath).expect(401);
       await dashboard(date, restrictedCookie).expect(403);
       await dashboard(date, viewerCookie).expect(200, { date, weekday: 1, timeZone, slots: [] });
-      const readDay = jest.spyOn(app.get(BlockingService), 'readDay').mockRejectedValueOnce(new Error('Database unavailable'));
+      const readDay = jest.spyOn(app.get(TodayBlockingService), 'readLabelled').mockRejectedValueOnce(new Error('Database unavailable'));
       try {
         await dashboard(date).expect(500);
       } finally {

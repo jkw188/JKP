@@ -7,7 +7,6 @@ export * from './product-actions';
 export * from './task-assignments';
 export * from './blocking';
 export * from './pomodoro';
-export * from './timetable';
 export * from './user-preferences';
 export * from './project-management';
 export * from './learning-management';
@@ -35,8 +34,6 @@ export const Permission = {
   BlockingWrite: 'blocking:write',
   PomodoroRead: 'pomodoro:read',
   PomodoroWrite: 'pomodoro:write',
-  TimetableRead: 'timetable:read',
-  TimetableWrite: 'timetable:write',
   ProjectRead: 'project:read',
   ProjectWrite: 'project:write',
   LearningRead: 'learning:read',

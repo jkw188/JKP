@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import type { FormEventHandler, ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { periodLabels, savePlan } from '@/lib/action-management';
 import { ApiError, apiMessage } from '@/lib/api';
 
@@ -39,22 +40,23 @@ function FormField({ label, error, children }: { label: string; error?: string; 
   );
 }
 
-function EditorForm({ title, onSubmit, onCancel, saving, error, children }: {
+function EditorForm({ title, onSubmit, onCancel, saving, error, size = 'lg', children }: {
   title: string; onSubmit: FormEventHandler<HTMLFormElement>; onCancel: () => void;
-  saving: boolean; error?: string; children: ReactNode;
+  saving: boolean; error?: string; size?: 'md' | 'lg' | 'xl'; children: ReactNode;
 }) {
   return (
-    <form noValidate onSubmit={onSubmit} className="rounded-xl border border-teal-200 bg-white p-5">
-      <h2 className="mb-4 text-lg font-semibold">{title}</h2>
-      <fieldset disabled={saving} className="space-y-4">
-        {children}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit">{saving ? 'Đang lưu…' : 'Lưu'}</Button>
-          <Button type="button" variant="outline" onClick={onCancel}>Hủy</Button>
-        </div>
-      </fieldset>
-    </form>
+    <WorkspaceDialog title={title} onClose={onCancel} size={size}>
+      <form noValidate onSubmit={onSubmit}>
+        <fieldset disabled={saving} className="space-y-4">
+          {children}
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          <div className="workspace-form-actions">
+            <Button type="submit">{saving ? 'Đang lưu…' : 'Lưu'}</Button>
+            <Button type="button" variant="outline" onClick={onCancel}>Hủy</Button>
+          </div>
+        </fieldset>
+      </form>
+    </WorkspaceDialog>
   );
 }
 
@@ -65,7 +67,7 @@ export function FieldForm(props: EditorProps<ActionFieldDto>) {
     resolver: zodResolver(actionFieldInputSchema), defaultValues: { name: item?.name ?? '' },
   });
   return (
-    <EditorForm title={item ? 'Sửa lĩnh vực' : 'Thêm lĩnh vực'} onCancel={onCancel} saving={isSubmitting}
+    <EditorForm title={item ? 'Sửa lĩnh vực' : 'Thêm lĩnh vực'} size="md" onCancel={onCancel} saving={isSubmitting}
       error={errors.root?.message} onSubmit={handleSubmit(input => save(input, message => setError('root', { message })))}>
       <FormField label="Tên lĩnh vực" error={errors.name?.message}>
         <input autoFocus className="form-input" aria-invalid={!!errors.name} required {...register('name')} />
@@ -100,14 +102,16 @@ export function GoalForm(props: EditorProps<ActionGoalDto> & { fields: ActionFie
     return save(data, message => setError('root', { message }));
   });
   return (
-    <EditorForm title={item ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} onCancel={onCancel} saving={isSubmitting}
+    <EditorForm title={item ? 'Sửa mục tiêu' : 'Thêm mục tiêu'} size="lg" onCancel={onCancel} saving={isSubmitting}
       error={errors.root?.message} onSubmit={submit}>
-      <FormField label="Tên mục tiêu" error={errors.name?.message}>
-        <input autoFocus className="form-input" aria-invalid={!!errors.name} required {...register('name')} />
-      </FormField>
-      <FormField label="Lĩnh vực" error={errors.fieldId?.message}>
-        <FieldSelect fields={fields} required aria-invalid={!!errors.fieldId} {...register('fieldId')} />
-      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Tên mục tiêu" error={errors.name?.message}>
+          <input autoFocus className="form-input" aria-invalid={!!errors.name} required {...register('name')} />
+        </FormField>
+        <FormField label="Lĩnh vực" error={errors.fieldId?.message}>
+          <FieldSelect fields={fields} required aria-invalid={!!errors.fieldId} {...register('fieldId')} />
+        </FormField>
+      </div>
     </EditorForm>
   );
 }
@@ -146,12 +150,15 @@ export function ActionForm(props: EditorProps<ActionDto> & { fields: ActionField
   });
 
   return (
-    <EditorForm title={item ? 'Sửa Action' : 'Thêm Action'} onCancel={onCancel} saving={isSubmitting}
+    <EditorForm title={item ? 'Sửa Action' : 'Thêm Action'} size="xl" onCancel={onCancel} saving={isSubmitting}
       error={errors.root?.message} onSubmit={submit}>
-      <FormField label="Tên Action" error={errors.name?.message}>
-        <input autoFocus className="form-input" aria-invalid={!!errors.name} required {...register('name')} />
-      </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Tên Action" error={errors.name?.message}>
+          <input autoFocus className="form-input" aria-invalid={!!errors.name} required {...register('name')} />
+        </FormField>
+        <FormField label="Block" error={errors.blockLabel?.message}>
+          <input className="form-input" {...register('blockLabel', { setValueAs: blankToNull })} />
+        </FormField>
         <FormField label="Lĩnh vực" error={errors.fieldId?.message}>
           <FieldSelect fields={fields} required aria-invalid={!!errors.fieldId}
             {...register('fieldId', { onChange: () => setValue('goalId', null, { shouldDirty: true }) })} />
@@ -163,13 +170,10 @@ export function ActionForm(props: EditorProps<ActionDto> & { fields: ActionField
           </select>
         </FormField>
       </div>
-      <FormField label="Block" error={errors.blockLabel?.message}>
-        <input className="form-input" {...register('blockLabel', { setValueAs: blankToNull })} />
-      </FormField>
       <FormField label="Ghi chú" error={errors.note?.message}>
         <textarea rows={2} className="form-input" {...register('note', { setValueAs: blankToNull })} />
       </FormField>
-      <fieldset className="rounded-lg border border-slate-200 px-4 pb-4">
+      <fieldset className="rounded-lg border border-slate-200 px-4 pb-3.5 pt-2">
         <legend className="px-1 text-sm font-semibold">Chỉ tiêu</legend>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {periodTypeSchema.options.map(type => (

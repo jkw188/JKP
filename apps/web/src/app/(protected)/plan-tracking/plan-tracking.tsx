@@ -47,7 +47,7 @@ export function PlanTracking({ canWrite, requestedDate, requestedPeriod }: {
 }) {
   const [periodType, setPeriodType] = useState<PeriodType>(requestedPeriod?.type ?? (requestedDate ? 'DAY' : 'WEEK'));
   return (
-    <div className="mt-6">
+    <>
       <div className="max-w-xs">
         <label htmlFor="tracking-type" className="mb-2 block text-sm font-semibold">Loại kỳ</label>
         <select id="tracking-type" className="form-input" value={periodType}
@@ -58,7 +58,7 @@ export function PlanTracking({ canWrite, requestedDate, requestedPeriod }: {
       <PeriodSelection key={periodType} type={periodType} canWrite={canWrite}
         requestedPeriodId={requestedPeriod?.type === periodType ? requestedPeriod.id : undefined}
         requestedDate={periodType === 'DAY' ? requestedDate : undefined} />
-    </div>
+    </>
   );
 }
 
@@ -78,7 +78,7 @@ function PeriodSelection({ type, canWrite, requestedDate, requestedPeriodId }: {
     : items.find(item => item.startDate <= date && item.endDate >= date) ?? (requestedDate ? undefined : items[0]);
   return (
     <>
-      <div className="mt-4 max-w-xs">
+      <div className="max-w-xs">
         <label htmlFor="tracking-period" className="mb-2 block text-sm font-semibold">Kỳ kế hoạch</label>
         <select id="tracking-period" className="form-input" value={activePeriod?.id ?? ''}
           onChange={event => setPeriodId(event.target.value)}>
@@ -87,7 +87,7 @@ function PeriodSelection({ type, canWrite, requestedDate, requestedPeriodId }: {
         </select>
       </div>
       {activePeriod ? (
-        <section aria-labelledby="tracking-period-title" className="mt-6 space-y-3">
+        <section aria-labelledby="tracking-period-title" className="workspace-page min-h-0 flex-1">
           <div>
             <h2 id="tracking-period-title" className="text-xl font-semibold">{activePeriod.label}</h2>
             <p className="mt-1 text-sm text-slate-600"><PeriodDates {...activePeriod} /></p>
@@ -111,7 +111,8 @@ function TrackingGrid({ periodId, canWrite }: { periodId: string; canWrite: bool
   if (!result.data.items.length) return <p className="text-sm text-slate-600">Chưa có mục theo dõi trong kỳ này.</p>;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+      role="region" aria-label="Bảng theo dõi kế hoạch" tabIndex={0}>
       <table className="w-full min-w-120 text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50">
           <tr>

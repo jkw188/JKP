@@ -3,7 +3,9 @@ import {
   ApiBadRequestResponse, ApiCookieAuth, ApiForbiddenResponse, ApiInternalServerErrorResponse,
   ApiOkResponse, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { dashboardBlockingQuerySchema, dashboardBlockingSchema, Permission, type SessionUser } from '@jkp/contracts';
+import {
+  dashboardBlockingQuerySchema, dashboardBlockingSchema, dashboardCurrentBlockingSchema, Permission, type SessionUser,
+} from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiSchema } from '../http/openapi-schema';
 import { DashboardService } from './dashboard.service';
@@ -30,5 +32,13 @@ export class DashboardController {
       });
     }
     return this.dashboard.readBlocking(user.userId, result.data.date);
+  }
+
+  @Get('blocking/current')
+  @RequirePermissions(Permission.BlockingRead)
+  @ApiOkResponse({ schema: openApiSchema(dashboardCurrentBlockingSchema) })
+  @ApiInternalServerErrorResponse({ description: 'Unable to read the Blocking configuration' })
+  readCurrentBlocking(@CurrentUser() user: SessionUser) {
+    return this.dashboard.readCurrentBlocking(user.userId);
   }
 }

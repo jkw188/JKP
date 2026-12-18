@@ -14,7 +14,6 @@ export default async function PreferencesPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Cài đặt cá nhân</h1>
       <PreferencesForm key={userId} preferences={preferences} timeZones={timeZones} />
     </section>
   );

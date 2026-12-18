@@ -9,7 +9,6 @@ export default async function NewQuarterProjectPage() {
   const { items } = await getQuarterPeriods();
   return (
     <section>
-      <h1 className="text-3xl font-bold tracking-tight">Tạo dự án quý</h1>
       <ProjectForm periods={items} />
     </section>
   );

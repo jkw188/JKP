@@ -17,13 +17,12 @@ export default async function PlanTrackingPage({ searchParams }: { searchParams:
   const { data: requestedPeriod } = planTrackingQuerySchema.safeParse({ periodId });
 
   return (
-    <>
-      <h1 className="text-3xl font-bold tracking-tight">Plan Tracking</h1>
+    <section className="workspace-page">
       <PlanTracking key={`${periodType ?? ''}/${requestedPeriod?.periodId ?? ''}/${requestedDate ?? ''}`}
         requestedDate={requestedDate} requestedPeriod={periodType && requestedPeriod
           ? { type: periodType, id: requestedPeriod.periodId }
           : undefined}
         canWrite={user.permissions.includes(Permission.ActionPlanWrite)} />
-    </>
+    </section>
   );
 }

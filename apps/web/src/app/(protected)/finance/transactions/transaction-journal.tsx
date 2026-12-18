@@ -8,6 +8,7 @@ import { Plus, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { ApiError, api, apiMessage } from '@/lib/api';
 import { TransactionForm } from './transaction-form';
 import { categoriesForType, transactionTypeLabels } from './transaction-options';
@@ -30,7 +31,6 @@ export function TransactionJournal({ today, timeZone, canWrite }: { today: strin
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState('');
   const [status, setStatus] = useState('');
-  const editorPanel = useRef<HTMLDivElement>(null);
   const validMonth = financeMonthSchema.safeParse(month).success;
   const query = new URLSearchParams({ month });
   if (type) query.set('type', type);
@@ -70,10 +70,6 @@ export function TransactionJournal({ today, timeZone, canWrite }: { today: strin
     });
     return () => controller.abort();
   }, [categoryRevision, router]);
-
-  useEffect(() => {
-    if (editor) editorPanel.current?.scrollIntoView({ block: 'nearest' });
-  }, [editor]);
 
   function reload() {
     setCursor('');
@@ -128,20 +124,19 @@ export function TransactionJournal({ today, timeZone, canWrite }: { today: strin
   const actionsDisabled = !!editor || deleting || !categories.length;
 
   return (
-    <section className="finance-transactions-page space-y-5">
+    <section className="finance-transactions-page workspace-page">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Nhật ký thu chi</h1>
         {canWrite && <Button disabled={actionsDisabled} onClick={() => openEditor()}><Plus size={18} aria-hidden="true" /> Thêm giao dịch</Button>}
       </header>
 
       {editor && (
-        <div ref={editorPanel}>
+        <WorkspaceDialog title={editor.transaction ? 'Sửa giao dịch' : 'Thêm giao dịch'} size="xl" onClose={() => setEditor(undefined)}>
           <TransactionForm today={editor.today} timeZone={timeZone} categories={categories} transaction={editor.transaction}
             onSave={saved} onCancel={() => setEditor(undefined)} onReload={reloadWithCategories} />
-        </div>
+        </WorkspaceDialog>
       )}
 
-      <div className="grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_1.5fr_auto]">
+      <div className="grid grid-cols-2 items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 lg:grid-cols-[1fr_1fr_1.5fr_auto]">
         <label className="space-y-1.5 text-sm font-semibold">
           <span className="block">Tháng</span>
           <input type="month" required value={month} className="form-input" aria-invalid={!validMonth}
@@ -178,7 +173,8 @@ export function TransactionJournal({ today, timeZone, canWrite }: { today: strin
       {list?.error && <p role="alert" className="text-sm text-red-700">{list.error}</p>}
       {list?.data && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+            role="region" aria-label="Danh sách giao dịch" tabIndex={0}>
             {list.data.items.length === 0 ? (
               <p className="p-5 text-sm text-slate-600">{type || categoryId ? 'Không có giao dịch phù hợp.' : 'Tháng này chưa có giao dịch.'}</p>
             ) : (

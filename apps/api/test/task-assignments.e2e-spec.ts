@@ -220,6 +220,38 @@ describe('US-03', () => {
     expect((await list(urgent)).items).toEqual([task]);
   });
 
+  it('lists completed tasks with pagination and restores them back to open', async () => {
+    const first = await create('Task hoàn thành 1', urgent, '2026-12-01');
+    const second = await create('Task hoàn thành 2', important);
+    const otherTask = await create('Task tài khoản khác', urgent, undefined, otherCookie);
+    await client().put(`${path}/${first.id}/completion`).set('Cookie', ownerCookie).expect(200);
+    await client().put(`${path}/${second.id}/completion`).set('Cookie', ownerCookie).expect(200);
+    await client().put(`${path}/${otherTask.id}/completion`).set('Cookie', otherCookie).expect(200);
+
+    const firstPage = await client().get(`${path}/completed`).set('Cookie', ownerCookie).query({ pageSize: 1 }).expect(200);
+    expect(firstPage.body.total).toBe(2);
+    expect(firstPage.body.items).toHaveLength(1);
+    expect(firstPage.body.nextCursor).toEqual(expect.any(String));
+
+    const secondPage = await client().get(`${path}/completed`).set('Cookie', ownerCookie)
+      .query({ pageSize: 1, cursor: firstPage.body.nextCursor }).expect(200);
+    expect(secondPage.body.total).toBe(2);
+    expect(secondPage.body.items).toHaveLength(1);
+    expect(secondPage.body.nextCursor).toBeNull();
+    expect([...firstPage.body.items, ...secondPage.body.items].map((t: TaskAssignmentDto) => t.id))
+      .toEqual(expect.arrayContaining([first.id, second.id]));
+
+    await client().delete(`${path}/${first.id}/completion`).set('Cookie', viewerCookie).expect(403);
+    await client().delete(`${path}/${otherTask.id}/completion`).set('Cookie', ownerCookie).expect(404);
+    const restored = await client().delete(`${path}/${first.id}/completion`).set('Cookie', ownerCookie).expect(200);
+    expect(restored.body).toEqual({ ...first, completedAt: null });
+    expect((await list(urgent)).items).toEqual([first]);
+
+    const afterRestore = await client().get(`${path}/completed`).set('Cookie', ownerCookie).expect(200);
+    expect(afterRestore.body.total).toBe(1);
+    expect(afterRestore.body.items.map((t: TaskAssignmentDto) => t.id)).toEqual([second.id]);
+  });
+
   it('publishes board, summary and mutation endpoints in OpenAPI', () => {
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().addCookieAuth().build());
     expect(document.paths[path]?.get?.parameters).toEqual(expect.arrayContaining([
@@ -229,7 +261,9 @@ describe('US-03', () => {
     ]));
     expect(document.paths[path]?.post?.responses).toHaveProperty('201');
     expect(document.paths[`${path}/summary`]?.get?.responses).toHaveProperty('200');
+    expect(document.paths[`${path}/completed`]?.get?.responses).toHaveProperty('200');
     expect(document.paths[`${path}/{id}`]?.patch?.responses).toHaveProperty('409');
     expect(document.paths[`${path}/{id}/completion`]?.put?.responses).toHaveProperty('200');
+    expect(document.paths[`${path}/{id}/completion`]?.delete?.responses).toHaveProperty('200');
   });
 });

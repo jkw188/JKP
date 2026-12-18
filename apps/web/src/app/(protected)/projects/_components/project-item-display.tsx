@@ -23,7 +23,6 @@ export function ProjectItemBackLink({ href, children }: { href: string; children
 export function ProjectItemUnavailable({ href }: { href: string }) {
   return (
     <section>
-      <h1 className="text-2xl font-bold">Bản ghi không khả dụng trong dự án này</h1>
       <ButtonLink className="mt-5" href={href} variant="outline">Về danh sách</ButtonLink>
     </section>
   );

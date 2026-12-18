@@ -25,7 +25,6 @@ export default async function FeaturePoliciesPage() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Quản trị chức năng</h1>
         {permissions.includes(Permission.AuditReadSystem) && (
           <ButtonLink href="/audit-events" variant="outline">Lịch sử thao tác</ButtonLink>
         )}

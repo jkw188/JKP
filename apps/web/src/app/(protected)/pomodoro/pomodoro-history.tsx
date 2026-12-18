@@ -8,7 +8,24 @@ import { api, ApiError, apiMessage } from '@/lib/api';
 import { pomodoroTypeLabels, ungroupedLabel } from './pomodoro-labels';
 
 type DayResult = { selection: string } & ({ day: PomodoroDay } | { error: unknown });
+type DayItem = PomodoroDay['items'][number];
 const numberFormat = new Intl.NumberFormat('vi-VN');
+
+/** Legacy completed rows have no elapsed value, but always ran their full duration. */
+function focusedMilliseconds(item: DayItem) {
+  if (item.type !== 'FOCUS') return null;
+  return item.elapsedMilliseconds ?? (item.status === 'COMPLETED' ? item.durationSeconds * 1_000 : null);
+}
+
+function formatDuration(milliseconds: number) {
+  const totalSeconds = Math.floor(milliseconds / 1_000);
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor(totalSeconds / 60) % 60;
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours} giờ ${minutes} phút`;
+  if (minutes > 0) return seconds > 0 ? `${minutes} phút ${seconds} giây` : `${minutes} phút`;
+  return `${seconds} giây`;
+}
 
 export function PomodoroHistory({ revision }: { revision: number }) {
   const router = useRouter();
@@ -33,6 +50,7 @@ export function PomodoroHistory({ revision }: { revision: number }) {
   const current = result?.selection === selection ? result : undefined;
   const day = current && 'day' in current ? current.day : undefined;
   const formatTime = day ? new Intl.DateTimeFormat('vi-VN', { timeZone: day.timeZone, timeStyle: 'medium' }) : null;
+  const totalFocused = day?.items.reduce((sum, item) => sum + (focusedMilliseconds(item) ?? 0), 0) ?? 0;
 
   return (
     <section aria-labelledby="pomodoro-history-title" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
@@ -67,7 +85,7 @@ export function PomodoroHistory({ revision }: { revision: number }) {
       )}
       {day && formatTime && (
         <>
-          <dl className="grid gap-3 sm:grid-cols-2">
+          <dl className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-lg bg-teal-50 p-3">
               <dt className="text-sm text-slate-700">Phiên tập trung hoàn tất</dt>
               <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{numberFormat.format(day.focusCount)}</dd>
@@ -75,6 +93,10 @@ export function PomodoroHistory({ revision }: { revision: number }) {
             <div className="rounded-lg bg-teal-50 p-3">
               <dt className="text-sm text-slate-700">Phút tập trung hoàn tất</dt>
               <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{numberFormat.format(day.focusMinutes)}</dd>
+            </div>
+            <div className="rounded-lg bg-teal-50 p-3">
+              <dt className="text-sm text-slate-700">Tổng thời gian tập trung (gồm dừng sớm)</dt>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{formatDuration(totalFocused)}</dd>
             </div>
           </dl>
           {day.byCategory.length > 0 && (
@@ -99,20 +121,25 @@ export function PomodoroHistory({ revision }: { revision: number }) {
                     <th scope="col" className="py-2 pr-4 font-medium">Kết thúc</th>
                     <th scope="col" className="py-2 pr-4 font-medium">Loại phiên</th>
                     <th scope="col" className="py-2 pr-4 font-medium">Nhóm</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Thời gian tập trung</th>
                     <th scope="col" className="py-2 font-medium">Kết quả</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {day.items.map(item => (
-                    <tr key={item.id}>
-                      <td className="py-3 pr-4 tabular-nums"><time dateTime={item.endedAt}>{formatTime.format(new Date(item.endedAt))}</time></td>
-                      <td className="py-3 pr-4">{pomodoroTypeLabels[item.type]}</td>
-                      <td className="py-3 pr-4">{item.type === 'FOCUS' ? item.category ?? ungroupedLabel : '—'}</td>
-                      <td className={item.status === 'COMPLETED' ? 'py-3 text-teal-800' : 'py-3 text-slate-600'}>
-                        {item.status === 'COMPLETED' ? 'Hoàn tất' : 'Đã dừng'}
-                      </td>
-                    </tr>
-                  ))}
+                  {day.items.map(item => {
+                    const focused = focusedMilliseconds(item);
+                    return (
+                      <tr key={item.id}>
+                        <td className="py-3 pr-4 tabular-nums"><time dateTime={item.endedAt}>{formatTime.format(new Date(item.endedAt))}</time></td>
+                        <td className="py-3 pr-4">{pomodoroTypeLabels[item.type]}</td>
+                        <td className="py-3 pr-4">{item.type === 'FOCUS' ? item.category ?? ungroupedLabel : '—'}</td>
+                        <td className="py-3 pr-4 tabular-nums">{focused === null ? '—' : formatDuration(focused)}</td>
+                        <td className={item.status === 'COMPLETED' ? 'py-3 text-teal-800' : 'py-3 text-amber-700'}>
+                          {item.status === 'COMPLETED' ? 'Hoàn tất' : 'Dừng sớm'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

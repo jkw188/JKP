@@ -16,7 +16,6 @@ import { QuarterlyPlanningModule } from './quarterly-planning/quarterly-planning
 import { ReportingModule } from './reporting/reporting.module';
 import { BlockingModule } from './time-management/blocking/blocking.module';
 import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
-import { TimetableModule } from './time-management/timetable/timetable.module';
 
 @Module({
   imports: [
@@ -40,7 +39,6 @@ import { TimetableModule } from './time-management/timetable/timetable.module';
     PersonalReflectionModule,
     BlockingModule,
     PomodoroModule,
-    TimetableModule,
     DashboardModule,
     ReportingModule,
   ],

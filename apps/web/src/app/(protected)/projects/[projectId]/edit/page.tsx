@@ -7,7 +7,6 @@ export default async function EditProjectPage({ params }: { params: Promise<{ pr
   const { project } = await getProjectDetail(projectId);
   return (
     <section>
-      <h1 className="text-3xl font-bold tracking-tight">Sửa dự án</h1>
       <ProjectForm key={project.id} project={project} />
     </section>
   );

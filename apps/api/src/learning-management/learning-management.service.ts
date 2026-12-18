@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 type LessonCounts = Pick<LearningProgressDto, 'completedLessons' | 'totalLessons'>;
 const emptyCounts: LessonCounts = { completedLessons: 0, totalLessons: 0 };
 const positionOrder = [{ position: 'asc' }, { id: 'asc' }] as const;
+const roadmapFields = { id: true, accountId: true, title: true, description: true } as const;
 
 function progress({ completedLessons, totalLessons }: LessonCounts): LearningProgressDto {
   return {
@@ -57,7 +58,7 @@ export class LearningManagementService {
       const roadmaps = await tx.learningRoadmap.findMany({
         where: { accountId },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
-        include: { subjects: { select: { id: true } } },
+        select: { ...roadmapFields, subjects: { select: { id: true } } },
       });
       const counts = await readSubjectCounts(tx, { subject: { roadmap: { accountId } } });
       return { items: roadmaps.map(({ subjects, ...roadmap }) => ({ ...roadmap, progress: roadmapProgress(subjects, counts) })) };
@@ -65,14 +66,14 @@ export class LearningManagementService {
   }
 
   createRoadmap(accountId: string, input: RoadmapCreate): Promise<RoadmapDto> {
-    return this.prisma.learningRoadmap.create({ data: { ...input, accountId } });
+    return this.prisma.learningRoadmap.create({ data: { ...input, accountId }, select: roadmapFields });
   }
 
   getRoadmap(accountId: string, id: string): Promise<RoadmapDetailDto> {
     return this.prisma.$transaction(async tx => {
       const roadmap = await tx.learningRoadmap.findUnique({
         where: { id, accountId },
-        include: { subjects: { orderBy: [...positionOrder] } },
+        select: { ...roadmapFields, subjects: { orderBy: [...positionOrder] } },
       });
       if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
       const counts = await readSubjectCounts(tx, { subject: { roadmapId: id } });
@@ -85,7 +86,7 @@ export class LearningManagementService {
   }
 
   async updateRoadmap(accountId: string, id: string, data: RoadmapUpdate): Promise<RoadmapDto> {
-    const [roadmap] = await this.prisma.learningRoadmap.updateManyAndReturn({ where: { id, accountId }, data });
+    const [roadmap] = await this.prisma.learningRoadmap.updateManyAndReturn({ where: { id, accountId }, data, select: roadmapFields });
     if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
     return roadmap;
   }

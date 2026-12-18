@@ -106,7 +106,7 @@ export function PreferencesForm({ preferences, timeZones }: {
         {errors.root && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
         {restoreDefaults && <p role="status" className="text-sm text-slate-600">Bấm Lưu để áp dụng giá trị mặc định.</p>}
         {saved && !isDirty && !restoreDefaults && <p role="status" className="text-sm text-teal-900">Đã lưu tùy chọn cá nhân.</p>}
-        <div className="flex flex-wrap gap-2">
+        <div className="workspace-form-actions">
           <Button type="submit" disabled={!isDirty && !restoreDefaults}>{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>
           <Button type="button" variant="outline" onClick={() => {
             reset(defaultPreferences);

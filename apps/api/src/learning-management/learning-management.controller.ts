@@ -1,9 +1,11 @@
-import { BadRequestException, Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
-  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
+  ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
+  ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
+  learningReviewResultSchema, learningReviewSchema, learningScheduleSchema, learningScheduleSettingsSchema,
+  learningSessionCreateSchema, learningSessionSchema, learningSessionUpdateSchema,
   lessonCreateSchema, lessonDtoSchema, lessonUpdateSchema, Permission, roadmapCreateSchema, roadmapDetailSchema,
   roadmapDtoSchema, roadmapListSchema, roadmapUpdateSchema, subjectCreateSchema, subjectDetailSchema,
   subjectDtoSchema, subjectUpdateSchema, type SessionUser,
@@ -12,6 +14,7 @@ import { z, type ZodType } from 'zod';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiSchema } from '../http/openapi-schema';
 import { LearningManagementService } from './learning-management.service';
+import { LearningScheduleService } from './learning-schedule.service';
 
 const idPipe = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
 const uuid = { type: 'string', format: 'uuid' } as const;
@@ -35,7 +38,7 @@ function validateInput<T>(schema: ZodType<T>, input: unknown): T {
 @RequirePermissions(Permission.LearningRead)
 @Controller('learning')
 export class LearningManagementController {
-  constructor(private readonly learning: LearningManagementService) {}
+  constructor(private readonly learning: LearningManagementService, private readonly schedule: LearningScheduleService) {}
 
   @Get('roadmaps')
   @ApiOkResponse({ schema: openApiSchema(roadmapListSchema) })
@@ -69,6 +72,92 @@ export class LearningManagementController {
   @ApiNotFoundResponse(missingItem)
   updateRoadmap(@Param('roadmapId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.learning.updateRoadmap(user.userId, id, validateInput(roadmapUpdateSchema, body));
+  }
+
+  @Get('roadmaps/:roadmapId/sessions')
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(learningScheduleSchema) })
+  @ApiNotFoundResponse(missingItem)
+  getSchedule(@Param('roadmapId', idPipe) roadmapId: string, @CurrentUser() user: SessionUser) {
+    return this.schedule.getSchedule(user.userId, roadmapId);
+  }
+
+  @Patch('roadmaps/:roadmapId/schedule-settings')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(learningScheduleSettingsSchema) })
+  @ApiOkResponse({ schema: openApiSchema(learningScheduleSettingsSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  updateScheduleSettings(@Param('roadmapId', idPipe) roadmapId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.schedule.updateSettings(user.userId, roadmapId, validateInput(learningScheduleSettingsSchema, body));
+  }
+
+  @Post('roadmaps/:roadmapId/sessions')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(learningSessionCreateSchema) })
+  @ApiCreatedResponse({ schema: openApiSchema(learningSessionSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  @ApiConflictResponse()
+  createSession(@Param('roadmapId', idPipe) roadmapId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.schedule.createSession(user.userId, roadmapId, validateInput(learningSessionCreateSchema, body));
+  }
+
+  @Patch('roadmaps/:roadmapId/sessions/:sessionId')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'sessionId', schema: uuid })
+  @ApiBody({ schema: { ...openApiSchema(learningSessionUpdateSchema), minProperties: 1 } })
+  @ApiOkResponse({ schema: openApiSchema(learningSessionSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  @ApiConflictResponse()
+  updateSession(@Param('roadmapId', idPipe) roadmapId: string, @Param('sessionId', idPipe) id: string,
+    @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.schedule.updateSession(user.userId, roadmapId, id, validateInput(learningSessionUpdateSchema, body));
+  }
+
+  @Post('roadmaps/:roadmapId/sessions/:sessionId/review')
+  @RequirePermissions(Permission.LearningWrite)
+  @HttpCode(HttpStatus.OK)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'sessionId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(learningReviewSchema) })
+  @ApiOkResponse({ schema: openApiSchema(learningReviewResultSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  @ApiConflictResponse()
+  rateSession(@Param('roadmapId', idPipe) roadmapId: string, @Param('sessionId', idPipe) id: string,
+    @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.schedule.rateSession(user.userId, roadmapId, id, validateInput(learningReviewSchema, body));
+  }
+
+  @Post('roadmaps/:roadmapId/sessions/:sessionId/review-preview')
+  @RequirePermissions(Permission.LearningWrite)
+  @HttpCode(HttpStatus.OK)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'sessionId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(learningReviewSchema) })
+  @ApiOkResponse({ schema: openApiSchema(learningReviewResultSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  @ApiConflictResponse()
+  previewReview(@Param('roadmapId', idPipe) roadmapId: string, @Param('sessionId', idPipe) id: string,
+    @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.schedule.previewReview(user.userId, roadmapId, id, validateInput(learningReviewSchema, body));
+  }
+
+  @Delete('roadmaps/:roadmapId/sessions/:sessionId')
+  @RequirePermissions(Permission.LearningWrite)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'sessionId', schema: uuid })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse(missingItem)
+  deleteSession(@Param('roadmapId', idPipe) roadmapId: string, @Param('sessionId', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.schedule.deleteSession(user.userId, roadmapId, id);
   }
 
   @Post('roadmaps/:roadmapId/subjects')

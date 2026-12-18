@@ -197,12 +197,19 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
 
   const data = current?.data;
   return (
-    <section className="finance-overview-page space-y-5">
+    <section className="finance-overview-page workspace-page">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Tổng quan tài chính</h1>
         <Link href="/finance/transactions" className="text-sm font-semibold text-teal-800 hover:underline">Nhật ký thu chi</Link>
       </header>
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3">
+        <nav aria-label="Mục tài chính" className="flex flex-wrap gap-1.5">
+          {(Object.keys(tabs) as FinanceTab[]).map(item => (
+            <Button key={item} className="min-h-9 px-3" variant={tab === item ? 'primary' : 'outline'}
+              aria-pressed={item === tab} disabled={saving}
+              onClick={() => { setTab(item); setStatus(''); }}>{tabs[item]}</Button>
+          ))}
+        </nav>
+        <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1.5 text-sm font-semibold">
           <span className="block">Tháng</span>
           <input type="month" required value={month} className="form-input" aria-invalid={!validMonth} disabled={saving}
@@ -211,18 +218,14 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
         <Button variant="outline" disabled={saving || !validMonth} onClick={() => { setStatus(''); setRevision(value => value + 1); }}>
           <RefreshCw size={16} aria-hidden="true" /> Tải lại
         </Button>
+        </div>
       </div>
-      <nav aria-label="Mục tài chính" className="flex flex-wrap gap-2">
-        {(Object.keys(tabs) as FinanceTab[]).map(item => (
-          <Button key={item} variant={tab === item ? 'primary' : 'outline'} aria-pressed={item === tab} disabled={saving}
-            onClick={() => { setTab(item); setStatus(''); }}>{tabs[item]}</Button>
-        ))}
-      </nav>
       {status && <p role="status" className="text-sm font-medium text-teal-800">{status}</p>}
       {!validMonth && <p role="alert" className="text-sm text-red-700">Chọn tháng hợp lệ để xem số liệu.</p>}
       {validMonth && !current && <p role="status" className="text-sm text-slate-600">Đang tải số liệu…</p>}
       {current?.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
-      {data && <div key={key}>
+      {data && <div key={`${key}:${tab}`} className="workspace-panel"
+        role="region" aria-label={tabs[tab]} tabIndex={0}>
         {tab === 'overview' && <div className="space-y-5">
           <section className="space-y-3">
             <h2 className="text-lg font-semibold">Thực tế tháng</h2>

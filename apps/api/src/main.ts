@@ -22,7 +22,7 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swagger));
   }
 
-  await app.listen(Number(process.env.PORT ?? 4000), process.env.API_HOST ?? '127.0.0.1');
+  await app.listen(Number(process.env.PORT ?? 24000), process.env.API_HOST ?? '127.0.0.1');
 }
 
 void bootstrap();

@@ -1,17 +1,30 @@
 import { Injectable } from '@nestjs/common';
-import { blockingWeekdays, calendarDateFormatter, type DashboardBlockingDto } from '@jkp/contracts';
-import { BlockingService } from '../time-management/blocking/blocking.service';
-import { UserPreferencesService } from '../user-preferences/user-preferences.service';
+import { type DashboardBlockingDto, type DashboardCurrentBlockingDto } from '@jkp/contracts';
+import { TodayBlockingService } from '../time-management/blocking/today-blocking.service';
+
+const upcomingCount = 2;
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly blocking: BlockingService, private readonly preferences: UserPreferencesService) {}
+  constructor(private readonly today: TodayBlockingService) {}
 
-  async readBlocking(accountId: string, selectedDate?: string, now = new Date()): Promise<DashboardBlockingDto> {
-    const { timeZone } = await this.preferences.getEffective(accountId);
-    const date = selectedDate ?? calendarDateFormatter(timeZone)(now);
-    const weekday = blockingWeekdays[(new Date(date).getUTCDay() + 6) % blockingWeekdays.length];
-    const { slots } = await this.blocking.readDay(accountId, weekday);
-    return { date, weekday, timeZone, slots };
+  /** Today's effective blocking: the today override when present, otherwise the weekday default. */
+  readBlocking(accountId: string, selectedDate?: string, now = new Date()): Promise<DashboardBlockingDto> {
+    return this.today.readLabelled(accountId, selectedDate, now);
+  }
+
+  async readCurrentBlocking(accountId: string, now = new Date()): Promise<DashboardCurrentBlockingDto> {
+    const { timeZone, slots } = await this.readBlocking(accountId, undefined, now);
+    const formatter = new Intl.DateTimeFormat('en', {
+      timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    const { hour, minute } = Object.fromEntries(
+      formatter.formatToParts(now).map(({ type, value }) => [type, value]),
+    );
+    const currentMinute = Number(hour) * 60 + Number(minute);
+    const slot = slots.find(({ startMinute, endMinute }) =>
+      startMinute <= currentMinute && currentMinute < endMinute) ?? null;
+    const upcoming = slots.filter(({ startMinute }) => startMinute > currentMinute).slice(0, upcomingCount);
+    return { slot, upcoming };
   }
 }

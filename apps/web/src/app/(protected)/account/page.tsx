@@ -14,7 +14,6 @@ export default async function AccountPage() {
 
   return (
     <section>
-      <h1 className="text-3xl font-bold tracking-tight">Tài khoản</h1>
       <div className="mt-6 max-w-lg rounded-xl border border-slate-200 bg-white p-6">
         <AccountForm account={account} canWrite={user.permissions.includes(Permission.AccountWrite)} />
       </div>

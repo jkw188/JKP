@@ -10,6 +10,7 @@ import { useId, useState, useTransition, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { lessonStatusLabels } from './learning-display';
 
@@ -20,7 +21,7 @@ const editorSchema = lessonCreateSchema.extend({
 type EditorInput = z.infer<typeof editorSchema>;
 type LearningItem = RoadmapDto | SubjectDto | LessonDto;
 const editFields = ['title', 'description', 'position', 'status', 'progressNote'] as const;
-const blankToNull = (value: string) => value.trim() === '' ? null : value;
+const blankToNull = (value: unknown) => typeof value === 'string' && value.trim() !== '' ? value : null;
 
 function formValues(item?: LearningItem): EditorInput {
   return {
@@ -84,9 +85,16 @@ export function LearningEditor({ kind, path, item }: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
+      if (!item && kind !== 'bài học') {
+        startRefresh(() => {
+          router.push(`${path}/${result.id}`);
+          router.refresh();
+        });
+        return;
+      }
       reset(formValues(item ? result : undefined));
       setSaved(true);
-      if (!item) setOpen(false);
+      if (!hasProgress) setOpen(false);
       startRefresh(() => router.refresh());
     } catch (error) {
       if (error instanceof ApiError) {
@@ -103,58 +111,67 @@ export function LearningEditor({ kind, path, item }: {
     }
   }, () => setSaved(false));
 
+  function close() {
+    setOpen(false);
+    setSaved(false);
+  }
+
+  const form = (
+    <form onSubmit={submit} noValidate className={hasProgress ? 'rounded-xl border border-slate-200 bg-white p-5' : undefined}>
+      <fieldset disabled={busy} className="space-y-4">
+        {hasProgress && <legend className="pb-4 font-semibold">{heading}</legend>}
+        <div className={kind !== 'lộ trình' ? 'grid gap-4 sm:grid-cols-2' : undefined}>
+          <LearningField label={`Tên ${kind}`} error={errors.title?.message}>
+            {attributes => <input {...attributes} {...register('title')} required />}
+          </LearningField>
+          {kind !== 'lộ trình' && (
+            <LearningField label="Thứ tự" error={errors.position?.message}
+              help={item ? undefined : 'Để trống để thêm vào cuối danh sách.'}>
+              {attributes => (
+                <input {...attributes} {...register('position', {
+                  setValueAs: (value: unknown) => value === '' || value == null ? undefined : Number(value),
+                })} type="number" min={1} max={maxLearningPosition} step={1} required={!!item} />
+              )}
+            </LearningField>
+          )}
+        </div>
+        <LearningField label="Mô tả" error={errors.description?.message}>
+          {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })} rows={3} />}
+        </LearningField>
+        {hasProgress && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <LearningField label="Trạng thái" error={errors.status?.message}>
+              {attributes => (
+                <select {...attributes} {...register('status')}>
+                  {lessonStatusSchema.options.map(status => <option key={status} value={status}>{lessonStatusLabels[status]}</option>)}
+                </select>
+              )}
+            </LearningField>
+            <LearningField label="Ghi chú tiến độ" error={errors.progressNote?.message}>
+              {attributes => <textarea {...attributes} {...register('progressNote', { setValueAs: blankToNull })} rows={3} />}
+            </LearningField>
+          </div>
+        )}
+        {errors.root?.message && <p className="text-sm text-red-700" role="alert">{errors.root.message}</p>}
+        <div className="workspace-form-actions">
+          <Button type="submit" disabled={!!item && !isDirty}>{busy ? 'Đang lưu…' : 'Lưu'}</Button>
+          <Button type="button" variant="outline" onClick={close}>Hủy</Button>
+          {missing && <ButtonLink href="/learning/roadmaps" variant="outline">Tải lại danh sách</ButtonLink>}
+        </div>
+      </fieldset>
+    </form>
+  );
+
   return (
     <div>
-      {!open && (
-        <Button type="button" variant={item ? 'outline' : 'primary'} disabled={busy} onClick={() => {
+      {(!open || !hasProgress) && (
+        <Button type="button" variant={item ? 'outline' : 'primary'} disabled={busy || open} onClick={() => {
           reset(formValues(item));
           setSaved(false);
           setOpen(true);
         }}>{heading}</Button>
       )}
-      {open && (
-        <form onSubmit={submit} noValidate className="rounded-xl border border-slate-200 bg-white p-5">
-          <fieldset disabled={busy} className="space-y-4">
-            <legend className="pb-4 font-semibold">{heading}</legend>
-            <LearningField label={`Tên ${kind}`} error={errors.title?.message}>
-              {attributes => <input {...attributes} {...register('title')} required />}
-            </LearningField>
-            <LearningField label="Mô tả" error={errors.description?.message}>
-              {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })} rows={3} />}
-            </LearningField>
-            {kind !== 'lộ trình' && (
-              <LearningField label="Thứ tự" error={errors.position?.message}
-                help={item ? undefined : 'Để trống để thêm vào cuối danh sách.'}>
-                {attributes => (
-                  <input {...attributes} {...register('position', {
-                    setValueAs: (value: string) => value === '' ? undefined : Number(value),
-                  })} type="number" min={1} max={maxLearningPosition} step={1} required={!!item} />
-                )}
-              </LearningField>
-            )}
-            {hasProgress && (
-              <>
-                <LearningField label="Trạng thái" error={errors.status?.message}>
-                  {attributes => (
-                    <select {...attributes} {...register('status')}>
-                      {lessonStatusSchema.options.map(status => <option key={status} value={status}>{lessonStatusLabels[status]}</option>)}
-                    </select>
-                  )}
-                </LearningField>
-                <LearningField label="Ghi chú tiến độ" error={errors.progressNote?.message}>
-                  {attributes => <textarea {...attributes} {...register('progressNote', { setValueAs: blankToNull })} rows={4} />}
-                </LearningField>
-              </>
-            )}
-            {errors.root?.message && <p className="text-sm text-red-700" role="alert">{errors.root.message}</p>}
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={!!item && !isDirty}>{busy ? 'Đang lưu…' : 'Lưu'}</Button>
-              <Button type="button" variant="outline" onClick={() => { setOpen(false); setSaved(false); }}>Hủy</Button>
-              {missing && <ButtonLink href="/learning/roadmaps" variant="outline">Tải lại danh sách</ButtonLink>}
-            </div>
-          </fieldset>
-        </form>
-      )}
+      {open && (hasProgress ? form : <WorkspaceDialog title={heading} onClose={close}>{form}</WorkspaceDialog>)}
       {saved && <p className="mt-2 text-sm font-medium text-teal-800" role="status">{item ? 'Đã lưu thay đổi.' : 'Đã thêm vào danh sách.'}</p>}
     </div>
   );

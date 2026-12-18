@@ -5,10 +5,10 @@ import {
   calendarDateFormatter, calendarDateSchema, reflectionMonthSchema, reflectionRatingLabels, reflectionRatings, reflectionSaveSchema,
   type DailyReflection, type ReflectionDay, type ReflectionMonthDto, type ReflectionSave,
 } from '@jkp/contracts';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 
 const reflectionsPath = '/reflections';
@@ -31,12 +31,12 @@ function formValues(entry: DailyReflection | null): ReflectionSave {
 
 function ErrorNotice({ error }: { error: unknown }) {
   return (
-    <p role="alert" className="text-sm text-red-700">
-      {apiMessage(error)}
+    <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-700">
+      <span>{apiMessage(error)}</span>
       {error instanceof ApiError && error.status === 401 && (
-        <> <Link href="/login" className="font-semibold underline">Đăng nhập lại</Link></>
+        <ButtonLink href="/login" variant="outline" className="min-h-8 px-3 py-1 text-xs">Đăng nhập lại</ButtonLink>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -81,6 +81,7 @@ export function ReflectionJournal({ initialToday, timeZone, canWrite }: {
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState<ReflectionDay | null>();
   const [reviewing, setReviewing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const {
     register, reset, setError, handleSubmit, formState: { errors, isDirty, isSubmitting },
   } = useForm<ReflectionSave>({ resolver: zodResolver(reflectionSaveSchema), defaultValues: formValues(null) });
@@ -205,114 +206,118 @@ export function ReflectionJournal({ initialToday, timeZone, canWrite }: {
 
   const busy = isSubmitting || reviewing;
   return (
-    <section className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Nhật ký cá nhân</h1>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2.3fr)]">
-        <aside className="space-y-5 rounded-xl border border-slate-200 bg-white p-5" aria-label="Chọn ngày nhật ký">
-          <div>
-            <label htmlFor="reflection-date" className="mb-2 block text-sm font-semibold">Ngày nhật ký</label>
-            <input id="reflection-date" type="date" value={pendingDate ?? entryDate} min="0001-01-01" max={today}
-              disabled={busy} onChange={event => selectDay(event.target.value)} className="form-input"
-              aria-invalid={!!dateError} aria-describedby={dateError ? 'reflection-date-error' : undefined} />
-            {dateError && <p id="reflection-date-error" role="alert" className="mt-2 text-sm text-red-700">{dateError}</p>}
-            <Button type="button" variant="outline" className="mt-2 min-h-9 px-3" disabled={busy}
-              onClick={() => selectDay(today)}>Hôm nay</Button>
-          </div>
-          <div>
-            <label htmlFor="reflection-month" className="mb-2 block text-sm font-semibold">Ngày đã ghi trong tháng</label>
-            <input id="reflection-month" type="month" value={month} min="0001-01" max={today.slice(0, 7)}
-              disabled={busy} onChange={event => openMonth(event.target.value)} className="form-input" />
-            {monthError ? (
-              <div className="mt-3 space-y-2"><ErrorNotice error={monthError} />
-                <Button type="button" variant="outline" className="min-h-9 px-3" onClick={refreshMonth}>Thử lại</Button>
-              </div>
-            ) : monthDays?.entryDates.length ? (
-              <ul className="mt-3 space-y-1">
-                {monthDays.entryDates.map(date => (
-                  <li key={date}>
-                    <Button type="button" variant="outline"
-                      className="min-h-9 w-full justify-start border-transparent px-3 aria-[current=date]:bg-teal-50 aria-[current=date]:text-teal-900"
-                      aria-current={date === entryDate ? 'date' : undefined}
-                      disabled={busy || date > today} onClick={() => selectDay(date)}>{dayLabel(date)}</Button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p role="status" className="mt-3 text-sm text-slate-600">{monthDays ? 'Tháng này chưa có nhật ký.' : 'Đang tải danh sách ngày…'}</p>}
-          </div>
-        </aside>
-
-        <div className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-          <h2 className="text-xl font-semibold">{dayLabel(entryDate)}</h2>
-          {pendingDate && (
-            <section role="alert" className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm">Ngày đang mở có thay đổi chưa lưu. Bạn có muốn bỏ bản nháp để mở ngày {dayLabel(pendingDate)}?</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" className="min-h-9 px-3" onClick={() => setPendingDate(undefined)}>Quay lại sửa</Button>
-                <Button type="button" className="min-h-9 px-3" onClick={() => openDay(pendingDate)}>Bỏ bản nháp</Button>
-              </div>
-            </section>
-          )}
-          {dayError ? (
-            <div className="space-y-3"><ErrorNotice error={dayError} />
-              <Button type="button" variant="outline" onClick={() => {
-                setDayError(undefined);
-                setDayRequest(request => request + 1);
-              }}>Thử lại</Button>
+    <section className="workspace-page">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3"
+        role="group" aria-label="Chọn ngày nhật ký">
+        <label htmlFor="reflection-date" className="text-sm font-semibold">Ngày nhật ký</label>
+        <input id="reflection-date" type="date" value={pendingDate ?? entryDate} min="0001-01-01" max={today}
+          disabled={busy} onChange={event => selectDay(event.target.value)} className="form-input w-auto max-w-full"
+          aria-invalid={!!dateError} aria-describedby={dateError ? 'reflection-date-error' : undefined} />
+        <Button type="button" variant="outline" className="min-h-9 px-3" disabled={busy}
+          onClick={() => selectDay(today)}>Hôm nay</Button>
+        <Button type="button" variant="outline" className="min-h-9 px-3" disabled={busy}
+          onClick={() => setShowHistory(true)}>Lịch sử theo tháng</Button>
+        {dateError && <p id="reflection-date-error" role="alert" className="w-full text-sm text-red-700">{dateError}</p>}
+      </div>
+      {showHistory && <WorkspaceDialog title="Lịch sử nhật ký" onClose={() => setShowHistory(false)}>
+        <div>
+          <label htmlFor="reflection-month" className="mb-2 block text-sm font-semibold">Ngày đã ghi trong tháng</label>
+          <input id="reflection-month" type="month" value={month} min="0001-01" max={today.slice(0, 7)}
+            disabled={busy} onChange={event => openMonth(event.target.value)} className="form-input" />
+          {monthError ? (
+            <div className="mt-3 space-y-2"><ErrorNotice error={monthError} />
+              <Button type="button" variant="outline" className="min-h-9 px-3" onClick={refreshMonth}>Thử lại</Button>
             </div>
-          ) : day ? (
-            <form noValidate onSubmit={submit} className="space-y-4">
-              {!day.entry && <p className="text-sm text-slate-600">Ngày này chưa có nhật ký.</p>}
-              <fieldset disabled={busy || !!pendingDate} className="space-y-5">
-                {textFields.map(({ name, label }) => (
-                  <div key={name}>
-                    <label htmlFor={`reflection-${name}`} className="mb-2 block text-sm font-semibold">{label}</label>
-                    <textarea id={`reflection-${name}`} className="form-input resize-y" rows={4} readOnly={!canWrite}
-                      aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `reflection-${name}-error` : undefined}
-                      {...register(name)} />
-                    {errors[name] && <p id={`reflection-${name}-error`} className="mt-1 text-sm text-red-700">{errors[name]?.message}</p>}
-                  </div>
-                ))}
-                <div>
-                  <label htmlFor="reflection-rating" className="mb-2 block text-sm font-semibold">Điểm tự đánh giá (tùy chọn)</label>
-                  <select id="reflection-rating" className="form-input max-w-xs" disabled={!canWrite}
-                    aria-invalid={!!errors.rating} aria-describedby={errors.rating ? 'reflection-rating-error' : undefined}
-                    {...register('rating', { setValueAs: value => value === '' || value == null ? null : Number(value) })}>
-                    <option value="">Không chấm điểm</option>
-                    {reflectionRatings.map(rating => <option key={rating} value={rating}>{rating} · {reflectionRatingLabels[rating]}</option>)}
-                  </select>
-                  {errors.rating && <p id="reflection-rating-error" className="mt-1 text-sm text-red-700">{errors.rating.message}</p>}
-                </div>
-              </fieldset>
-
-              {errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
-              {errors.revision && <p role="alert" className="text-sm text-red-700">{errors.revision.message}</p>}
-              {saveError !== undefined && <ErrorNotice error={saveError} />}
-              {conflict !== undefined && (
-                <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
-                  <p role="alert" className="text-sm">Nhật ký đã thay đổi ở nơi khác. Bản nháp của bạn vẫn còn trong biểu mẫu.</p>
-                  {conflict ? (
-                    <>
-                      <SavedVersion entry={conflict.entry} />
-                      <p className="text-sm">Chọn Lưu bản nháp để cập nhật nhật ký bằng nội dung trong biểu mẫu.</p>
-                    </>
-                  ) : (
-                    <Button type="button" variant="outline" disabled={busy || !!pendingDate} onClick={reviewSavedVersion}>
-                      {reviewing ? 'Đang tải…' : 'Xem bản đã lưu'}
-                    </Button>
-                  )}
-                </div>
-              )}
-              {canWrite && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button type="submit" disabled={busy || !!pendingDate || conflict === null}>
-                    {isSubmitting ? 'Đang lưu…' : conflict ? 'Lưu bản nháp' : 'Lưu'}
-                  </Button>
-                  {saved && !isDirty && <p role="status" className="text-sm text-teal-800">Đã lưu nhật ký.</p>}
-                </div>
-              )}
-            </form>
-          ) : <p role="status" className="text-sm text-slate-600">Đang tải nhật ký…</p>}
+          ) : monthDays?.entryDates.length ? (
+            <ul className="mt-4 grid max-h-[65vh] gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
+              {monthDays.entryDates.map(date => (
+                <li key={date}>
+                  <Button type="button" variant="outline"
+                    className="min-h-10 w-full justify-start px-3.5 aria-[current=date]:border-teal-600 aria-[current=date]:bg-teal-50 aria-[current=date]:text-teal-950 aria-[current=date]:ring-1 aria-[current=date]:ring-teal-200"
+                    aria-current={date === entryDate ? 'date' : undefined}
+                    disabled={busy || date > today} onClick={() => {
+                      setShowHistory(false);
+                      selectDay(date);
+                    }}>{dayLabel(date)}</Button>
+                </li>
+              ))}
+            </ul>
+          ) : <p role="status" className="mt-3 text-sm text-slate-600">{monthDays ? 'Tháng này chưa có nhật ký.' : 'Đang tải danh sách ngày…'}</p>}
         </div>
+      </WorkspaceDialog>}
+
+      <div className="workspace-panel space-y-4 rounded-xl border border-slate-200 bg-white px-4 pt-4"
+        role="region" aria-label="Nội dung nhật ký" tabIndex={0}>
+        <h2 className="text-xl font-semibold">{dayLabel(entryDate)}</h2>
+        {pendingDate && (
+          <section role="alert" className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm">Ngày đang mở có thay đổi chưa lưu. Bạn có muốn bỏ bản nháp để mở ngày {dayLabel(pendingDate)}?</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="min-h-9 px-3" onClick={() => setPendingDate(undefined)}>Quay lại sửa</Button>
+              <Button type="button" className="min-h-9 px-3" onClick={() => openDay(pendingDate)}>Bỏ bản nháp</Button>
+            </div>
+          </section>
+        )}
+        {dayError ? (
+          <div className="space-y-3"><ErrorNotice error={dayError} />
+            <Button type="button" variant="outline" onClick={() => {
+              setDayError(undefined);
+              setDayRequest(request => request + 1);
+            }}>Thử lại</Button>
+          </div>
+        ) : day ? (
+          <form noValidate onSubmit={submit} className="space-y-4">
+            {!day.entry && <p className="text-sm text-slate-600">Ngày này chưa có nhật ký.</p>}
+            <fieldset disabled={busy || !!pendingDate} className="space-y-5">
+              {textFields.map(({ name, label }) => (
+                <div key={name}>
+                  <label htmlFor={`reflection-${name}`} className="mb-2 block text-sm font-semibold">{label}</label>
+                  <textarea id={`reflection-${name}`} className="form-input resize-y" rows={4} readOnly={!canWrite}
+                    aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `reflection-${name}-error` : undefined}
+                    {...register(name)} />
+                  {errors[name] && <p id={`reflection-${name}-error`} className="mt-1 text-sm text-red-700">{errors[name]?.message}</p>}
+                </div>
+              ))}
+              <div>
+                <label htmlFor="reflection-rating" className="mb-2 block text-sm font-semibold">Điểm tự đánh giá (tùy chọn)</label>
+                <select id="reflection-rating" className="form-input max-w-xs" disabled={!canWrite}
+                  aria-invalid={!!errors.rating} aria-describedby={errors.rating ? 'reflection-rating-error' : undefined}
+                  {...register('rating', { setValueAs: value => value === '' || value == null ? null : Number(value) })}>
+                  <option value="">Không chấm điểm</option>
+                  {reflectionRatings.map(rating => <option key={rating} value={rating}>{rating} · {reflectionRatingLabels[rating]}</option>)}
+                </select>
+                {errors.rating && <p id="reflection-rating-error" className="mt-1 text-sm text-red-700">{errors.rating.message}</p>}
+              </div>
+            </fieldset>
+
+            {errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
+            {errors.revision && <p role="alert" className="text-sm text-red-700">{errors.revision.message}</p>}
+            {saveError !== undefined && <ErrorNotice error={saveError} />}
+            {conflict !== undefined && (
+              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p role="alert" className="text-sm">Nhật ký đã thay đổi ở nơi khác. Bản nháp của bạn vẫn còn trong biểu mẫu.</p>
+                {conflict ? (
+                  <>
+                    <SavedVersion entry={conflict.entry} />
+                    <p className="text-sm">Chọn Lưu bản nháp để cập nhật nhật ký bằng nội dung trong biểu mẫu.</p>
+                  </>
+                ) : (
+                  <Button type="button" variant="outline" disabled={busy || !!pendingDate} onClick={reviewSavedVersion}>
+                    {reviewing ? 'Đang tải…' : 'Xem bản đã lưu'}
+                  </Button>
+                )}
+              </div>
+            )}
+            {canWrite && (
+              <div className="workspace-form-actions">
+                <Button type="submit" disabled={busy || !!pendingDate || conflict === null}>
+                  {isSubmitting ? 'Đang lưu…' : conflict ? 'Lưu bản nháp' : 'Lưu'}
+                </Button>
+                {saved && !isDirty && <p role="status" className="text-sm text-teal-800">Đã lưu nhật ký.</p>}
+              </div>
+            )}
+          </form>
+        ) : <p role="status" className="text-sm text-slate-600">Đang tải nhật ký…</p>}
       </div>
     </section>
   );

@@ -8,7 +8,6 @@ export default async function NewKnowledgeItemPage() {
   return (
     <section className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Tạo mục kiến thức</h1>
         <ButtonLink href="/knowledge" variant="outline">Về Backlog</ButtonLink>
       </header>
       {items.length > 0 ? <KnowledgeItemForm mappings={items} /> : (

@@ -9,7 +9,7 @@ export function configureApp(app: INestApplication) {
   if (process.env.NODE_ENV === 'production' && !configuredOrigin) {
     throw new Error('WEB_ORIGIN là bắt buộc ở production.');
   }
-  const webOrigin = new URL(configuredOrigin ?? 'http://localhost:3000');
+  const webOrigin = new URL(configuredOrigin ?? 'http://localhost:23000');
   if (process.env.NODE_ENV === 'production' && webOrigin.protocol !== 'https:') {
     throw new Error('WEB_ORIGIN phải dùng HTTPS ở production.');
   }

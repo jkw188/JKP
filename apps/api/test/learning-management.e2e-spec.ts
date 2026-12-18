@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { Permission, type LessonDto, type RoadmapDto, type SubjectDto } from '@jkp/contracts';
+import { learningScheduleSchema, Permission, type LessonDto, type RoadmapDto, type SubjectDto } from '@jkp/contracts';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
@@ -229,6 +229,132 @@ describe('US-08 Learning Management', () => {
     await createLesson(subjectId, 'Bài đầu', 4);
     const lessons = await Promise.all(['D', 'E', 'F'].map(title => createLesson(subjectId, title)));
     expect(lessons.map(lesson => lesson.position).sort()).toEqual([5, 6, 7]);
+  });
+
+  it('schedules, reschedules and completes individual study sessions within the owning roadmap', async () => {
+    const roadmap = await createRoadmap('Lịch học');
+    const subject = await createSubject(roadmap.id, 'NestJS');
+    const lesson = await createLesson(subject.id, 'Dependency injection');
+    const otherRoadmap = await createRoadmap('Lộ trình khác');
+    const schedulePath = `${roadmaps}/${roadmap.id}/sessions`;
+    const otherSchedulePath = `${roadmaps}/${otherRoadmap.id}/sessions`;
+    const input = { lessonId: lesson.id, date: '2026-12-17' };
+    const postSession = (data = input) => client().post(schedulePath).set('Cookie', ownerCookie).send(data);
+
+    await client().get(schedulePath).set('Cookie', otherCookie).expect(404);
+    await client().post(schedulePath).set('Cookie', viewerCookie).send(input).expect(403);
+    await client().post(otherSchedulePath).set('Cookie', ownerCookie).send(input).expect(404);
+    await postSession({ ...input, date: '2026-02-30' }).expect(400);
+    const responses = await Promise.all([postSession(), postSession()]);
+    expect(responses.map(response => response.status).sort()).toEqual([201, 409]);
+    const session = responses.find(response => response.status === 201)!.body;
+    expect(session).toMatchObject({ ...input, completed: false });
+    const review = (await postSession({ ...input, date: '2026-12-20' }).expect(201)).body;
+    const sessionPath = `${schedulePath}/${session.id}`;
+
+    await client().patch(sessionPath).set('Cookie', otherCookie).send({ completed: true }).expect(404);
+    await client().patch(`${otherSchedulePath}/${session.id}`).set('Cookie', ownerCookie)
+      .send({ completed: true }).expect(404);
+    await client().patch(sessionPath).set('Cookie', ownerCookie).send({ date: review.date }).expect(409);
+    const updated = { ...session, date: '2026-12-18', completed: true };
+    await client().patch(sessionPath).set('Cookie', ownerCookie)
+      .send({ date: updated.date, completed: true }).expect(200, updated);
+
+    const schedule = (await client().get(schedulePath).set('Cookie', ownerCookie).expect(200)).body;
+    expect(learningScheduleSchema.parse(schedule)).toEqual({
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      settings: { startDate: null },
+      subjects: [{ id: subject.id, title: subject.title, lessons: [{ id: lesson.id, title: lesson.title }] }],
+      sessions: [updated, review].map(item => ({ ...item, automatic: false, reviewedOn: null, reviewQuality: null })),
+    });
+    const detail = await client().get(subjectPath(subject.id)).set('Cookie', ownerCookie).expect(200);
+    expect(detail.body.lessons[0].status).toBe('NOT_STARTED');
+
+    await client().patch(sessionPath).set('Cookie', ownerCookie).send({ completed: false })
+      .expect(200, { ...updated, completed: false });
+    await client().delete(sessionPath).set('Cookie', otherCookie).expect(404);
+    await client().delete(sessionPath).set('Cookie', ownerCookie).expect(204);
+    expect((await client().get(schedulePath).set('Cookie', ownerCookie).expect(200)).body.sessions)
+      .toEqual([{ ...review, automatic: false, reviewedOn: null, reviewQuality: null }]);
+  });
+
+  it('previews SM-2, shifts duplicate lesson review dates and reschedules from actual review dates', async () => {
+    const roadmap = await createRoadmap('Pathway ôn tập');
+    const subject = await createSubject(roadmap.id, 'Ôn kiến thức');
+    const lesson = await createLesson(subject.id, 'Bài ôn');
+    const otherLesson = await createLesson(subject.id, 'Bài học cùng ngày');
+    const path = `${roadmaps}/${roadmap.id}`;
+    const sessions = `${path}/sessions`;
+    const settings = { startDate: '2025-03-01' };
+    await client().patch(`${path}/schedule-settings`).set('Cookie', otherCookie).send(settings).expect(404);
+    await client().patch(`${path}/schedule-settings`).set('Cookie', ownerCookie).send(settings).expect(200, settings);
+    const addSession = (lessonId: string, date: string) =>
+      client().post(sessions).set('Cookie', ownerCookie).send({ lessonId, date });
+    await addSession(otherLesson.id, '2025-03-03').expect(201);
+    await addSession(lesson.id, '2025-03-03').expect(201);
+    const first = (await addSession(lesson.id, '2025-03-01').expect(201)).body;
+    const input = { quality: 4, reviewedOn: '2025-03-02' };
+    const expected = { reviewedOn: input.reviewedOn, dueOn: '2025-03-03', scheduledOn: '2025-03-04' };
+    const read = async () => learningScheduleSchema.parse((await client().get(sessions).set('Cookie', ownerCookie).expect(200)).body);
+    const rate = (id: string, quality: number, reviewedOn: string) =>
+      client().post(`${sessions}/${id}/review`).set('Cookie', ownerCookie).send({ quality, reviewedOn });
+    const next = async (date: string) => {
+      const schedule = await read();
+      const pending = schedule.sessions.filter(session => session.automatic && !session.completed);
+      expect(pending).toHaveLength(1);
+      expect(pending[0].date).toBe(date);
+      return pending[0];
+    };
+
+    await client().post(`${sessions}/${first.id}/review-preview`).set('Cookie', ownerCookie).send(input).expect(200, expected);
+    expect((await read()).sessions.filter(session => session.automatic)).toHaveLength(0);
+    await client().post(`${sessions}/${first.id}/review`).set('Cookie', otherCookie).send(input).expect(404);
+    await rate(first.id, 4, '9999-12-31').expect(400);
+    await Promise.all([rate(first.id, 4, input.reviewedOn).expect(200, expected), rate(first.id, 4, input.reviewedOn).expect(200, expected)]);
+
+    const second = await next('2025-03-04');
+    await rate(second.id, 4, '2025-03-03').expect(200, { reviewedOn: '2025-03-03', dueOn: '2025-03-09', scheduledOn: '2025-03-09' });
+    const third = await next('2025-03-09');
+    await rate(third.id, 4, '2025-03-09').expect(200, { reviewedOn: '2025-03-09', dueOn: '2025-03-24', scheduledOn: '2025-03-24' });
+    const fourth = await next('2025-03-24');
+    await rate(fourth.id, 1, '2025-03-24').expect(200, { reviewedOn: '2025-03-24', dueOn: '2025-03-25', scheduledOn: '2025-03-25' });
+    const retry = await next('2025-03-25');
+    await rate(retry.id, 4, '2025-03-25').expect(200, { reviewedOn: '2025-03-25', dueOn: '2025-03-26', scheduledOn: '2025-03-26' });
+
+    await client().patch(`${sessions}/${fourth.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(409);
+    await client().patch(`${sessions}/${retry.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
+    expect((await next('2025-03-25')).id).toBe(retry.id);
+    expect((await read()).settings).toEqual(settings);
+  });
+
+  it('allows unlimited lessons on the same day and restores a superseded review when a manual grade is undone', async () => {
+    const roadmap = await createRoadmap('Xếp buổi ôn bổ sung');
+    const subject = await createSubject(roadmap.id, 'Chủ đề');
+    const lesson = await createLesson(subject.id, 'Bài học');
+    const otherLesson = await createLesson(subject.id, 'Bài khác');
+    const path = `${roadmaps}/${roadmap.id}`;
+    const sessions = `${path}/sessions`;
+    const add = (lessonId: string, date: string) => client().post(sessions).set('Cookie', ownerCookie).send({ lessonId, date });
+    await client().patch(`${path}/schedule-settings`).set('Cookie', ownerCookie)
+      .send({ startDate: null }).expect(200);
+    const responses = await Promise.all([add(lesson.id, '2025-05-01'), add(otherLesson.id, '2025-05-01')]);
+    expect(responses.map(response => response.status).sort()).toEqual([201, 201]);
+
+    const first = (await add(lesson.id, '2025-04-01').expect(201)).body;
+    const extra = (await add(lesson.id, '2025-04-05').expect(201)).body;
+    const rate = (id: string, reviewedOn: string) => client().post(`${sessions}/${id}/review`).set('Cookie', ownerCookie)
+      .send({ quality: 4, reviewedOn });
+    await rate(first.id, '2025-04-01').expect(200);
+    const pending = async () => {
+      const schedule = learningScheduleSchema.parse((await client().get(sessions).set('Cookie', ownerCookie).expect(200)).body);
+      return schedule.sessions.filter(session => session.automatic && !session.completed);
+    };
+    const [original] = await pending();
+    await client().patch(`${sessions}/${original.id}`).set('Cookie', ownerCookie).send({ date: '2025-04-03' }).expect(200);
+    await rate(extra.id, '2025-04-04').expect(200);
+    expect((await pending()).map(session => session.date)).toEqual(['2025-04-10']);
+    await client().patch(`${sessions}/${extra.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
+    expect((await pending()).map(session => session.date)).toEqual(['2025-04-03']);
   });
 
   it('documents response contracts, session and validation in OpenAPI', () => {
