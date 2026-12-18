@@ -20,24 +20,31 @@ function progress({ completedLessons, totalLessons }: LessonCounts): LearningPro
   };
 }
 
-function roadmapProgress(subjects: { id: string }[], counts: Map<string, LessonCounts>): LearningProgressDto {
-  return progress(subjects.reduce((total, { id }) => {
-    const subject = counts.get(id) ?? emptyCounts;
-    return {
-      completedLessons: total.completedLessons + subject.completedLessons,
-      totalLessons: total.totalLessons + subject.totalLessons,
-    };
-  }, emptyCounts));
-}
-
 async function readSubjectCounts(db: Prisma.TransactionClient, where: Prisma.LearningLessonWhereInput) {
-  const groups = await db.learningLesson.groupBy({ by: ['subjectId', 'status'], where, _count: { _all: true } });
+  const groups = await db.learningLesson.groupBy({
+    by: ['subjectId', 'status'],
+    where: { ...where, subjectId: { not: null } },
+    _count: { _all: true },
+  });
   const counts = new Map<string, LessonCounts>();
   for (const { subjectId, status, _count } of groups) {
+    if (!subjectId) continue;
     const subject = counts.get(subjectId) ?? { ...emptyCounts };
     subject.totalLessons += _count._all;
     if (status === 'COMPLETED') subject.completedLessons += _count._all;
     counts.set(subjectId, subject);
+  }
+  return counts;
+}
+
+async function readRoadmapCounts(db: Prisma.TransactionClient, where: Prisma.LearningLessonWhereInput) {
+  const groups = await db.learningLesson.groupBy({ by: ['roadmapId', 'status'], where, _count: { _all: true } });
+  const counts = new Map<string, LessonCounts>();
+  for (const { roadmapId, status, _count } of groups) {
+    const roadmap = counts.get(roadmapId) ?? { ...emptyCounts };
+    roadmap.totalLessons += _count._all;
+    if (status === 'COMPLETED') roadmap.completedLessons += _count._all;
+    counts.set(roadmapId, roadmap);
   }
   return counts;
 }
@@ -58,10 +65,10 @@ export class LearningManagementService {
       const roadmaps = await tx.learningRoadmap.findMany({
         where: { accountId },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
-        select: { ...roadmapFields, subjects: { select: { id: true } } },
+        select: roadmapFields,
       });
-      const counts = await readSubjectCounts(tx, { subject: { roadmap: { accountId } } });
-      return { items: roadmaps.map(({ subjects, ...roadmap }) => ({ ...roadmap, progress: roadmapProgress(subjects, counts) })) };
+      const counts = await readRoadmapCounts(tx, { roadmap: { accountId } });
+      return { items: roadmaps.map(roadmap => ({ ...roadmap, progress: progress(counts.get(roadmap.id) ?? emptyCounts) })) };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
@@ -76,11 +83,14 @@ export class LearningManagementService {
         select: { ...roadmapFields, subjects: { orderBy: [...positionOrder] } },
       });
       if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
-      const counts = await readSubjectCounts(tx, { subject: { roadmapId: id } });
+      const [roadmapCounts, subjectCounts] = await Promise.all([
+        readRoadmapCounts(tx, { roadmapId: id }),
+        readSubjectCounts(tx, { roadmapId: id }),
+      ]);
       return {
         ...roadmap,
-        progress: roadmapProgress(roadmap.subjects, counts),
-        subjects: roadmap.subjects.map(subject => ({ ...subject, progress: progress(counts.get(subject.id) ?? emptyCounts) })),
+        progress: progress(roadmapCounts.get(id) ?? emptyCounts),
+        subjects: roadmap.subjects.map(subject => ({ ...subject, progress: progress(subjectCounts.get(subject.id) ?? emptyCounts) })),
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
@@ -127,10 +137,24 @@ export class LearningManagementService {
     return subject;
   }
 
+  createRoadmapLesson(accountId: string, roadmapId: string, { position, ...input }: LessonCreate): Promise<LessonDto> {
+    return this.prisma.$transaction(async tx => {
+      const [roadmap] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "LearningRoadmap"
+        WHERE "id" = ${roadmapId}::uuid AND "accountId" = ${accountId}::uuid
+        FOR NO KEY UPDATE`;
+      if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
+      const assigned = position ?? nextPosition(await tx.learningLesson.findFirst({
+        where: { roadmapId, subjectId: null }, orderBy: { position: 'desc' }, select: { position: true },
+      }));
+      return tx.learningLesson.create({ data: { ...input, position: assigned, roadmapId, subjectId: null } });
+    });
+  }
+
   createLesson(accountId: string, subjectId: string, { position, ...input }: LessonCreate): Promise<LessonDto> {
     return this.prisma.$transaction(async tx => {
-      const [subject] = await tx.$queryRaw<{ id: string }[]>`
-        SELECT subject."id" FROM "LearningSubject" subject
+      const [subject] = await tx.$queryRaw<{ id: string; roadmapId: string }[]>`
+        SELECT subject."id", subject."roadmapId" FROM "LearningSubject" subject
         JOIN "LearningRoadmap" roadmap ON roadmap."id" = subject."roadmapId"
         WHERE subject."id" = ${subjectId}::uuid AND roadmap."accountId" = ${accountId}::uuid
         FOR NO KEY UPDATE OF subject`;
@@ -138,15 +162,40 @@ export class LearningManagementService {
       const assigned = position ?? nextPosition(await tx.learningLesson.findFirst({
         where: { subjectId }, orderBy: { position: 'desc' }, select: { position: true },
       }));
-      return tx.learningLesson.create({ data: { ...input, position: assigned, subjectId } });
+      return tx.learningLesson.create({ data: { ...input, position: assigned, roadmapId: subject.roadmapId, subjectId } });
     });
   }
 
-  async updateLesson(accountId: string, id: string, data: LessonUpdate): Promise<LessonDto> {
-    const [lesson] = await this.prisma.learningLesson.updateManyAndReturn({
-      where: { id, subject: { roadmap: { accountId } } }, data,
+  updateLesson(accountId: string, id: string, data: LessonUpdate): Promise<LessonDto> {
+    return this.prisma.$transaction(async tx => {
+      const lesson = await tx.learningLesson.findUnique({
+        where: { id, roadmap: { accountId } },
+        select: { id: true, roadmapId: true, subjectId: true },
+      });
+      if (!lesson) throw new NotFoundException('Bài học không khả dụng.');
+      let nextPos = data.position;
+      if (data.subjectId !== undefined && data.subjectId !== lesson.subjectId) {
+        if (data.subjectId !== null) {
+          const [target] = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "LearningSubject"
+            WHERE "id" = ${data.subjectId}::uuid AND "roadmapId" = ${lesson.roadmapId}::uuid
+            FOR NO KEY UPDATE`;
+          if (!target) {
+            throw new BadRequestException({ statusCode: 400, field: 'subjectId', message: 'Môn học không thuộc lộ trình này.' });
+          }
+        }
+        if (nextPos === undefined) {
+          nextPos = nextPosition(await tx.learningLesson.findFirst({
+            where: { roadmapId: lesson.roadmapId, subjectId: data.subjectId },
+            orderBy: { position: 'desc' },
+            select: { position: true },
+          }));
+        }
+      }
+      return tx.learningLesson.update({
+        where: { id },
+        data: { ...data, ...(nextPos !== undefined ? { position: nextPos } : {}) },
+      });
     });
-    if (!lesson) throw new NotFoundException('Bài học không khả dụng.');
-    return lesson;
   }
 }

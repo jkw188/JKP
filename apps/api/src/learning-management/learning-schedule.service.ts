@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Prisma, type LearningSession } from '@prisma/client';
 import {
   type LearningReview, type LearningReviewQuality, type LearningReviewResult, type LearningScheduleDto,
-  type LearningScheduleSettings, type LearningSessionCreate, type LearningSessionDto, type LearningSessionUpdate,
+  type LearningSessionCreate, type LearningSessionDto, type LearningSessionUpdate,
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
@@ -32,7 +32,7 @@ function stateFrom(session: LearningSession | null) {
 }
 
 async function getSession(tx: Tx, roadmapId: string, id: string) {
-  const session = await tx.learningSession.findUnique({ where: { id, lesson: { subject: { roadmapId } } } });
+  const session = await tx.learningSession.findUnique({ where: { id, lesson: { roadmapId } } });
   if (!session) throw new NotFoundException('Buổi học không khả dụng.');
   return session;
 }
@@ -74,7 +74,11 @@ export class LearningScheduleService {
       const roadmap = await tx.learningRoadmap.findUnique({
         where: { id: roadmapId, accountId },
         select: {
-          scheduleStartDate: true,
+          lessons: {
+            where: { subjectId: null },
+            orderBy: [...positionOrder],
+            select: { id: true, title: true, sessions: true },
+          },
           subjects: {
             orderBy: [...positionOrder],
             select: { id: true, title: true, lessons: {
@@ -86,45 +90,41 @@ export class LearningScheduleService {
       });
       if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
       const sessions: LearningScheduleDto['sessions'] = [];
+      const collectSessions = (lessonSessions: LearningSession[]) => {
+        for (const session of lessonSessions) {
+          sessions.push({
+            ...sessionDto(session), automatic: session.generatedFromId !== null,
+            reviewedOn: session.reviewedOn && dateKey(session.reviewedOn),
+            reviewQuality: session.reviewQuality as LearningReviewQuality | null,
+          });
+        }
+      };
+      const unassignedLessons = roadmap.lessons.map(({ sessions: lessonSessions, ...lesson }) => {
+        collectSessions(lessonSessions);
+        return lesson;
+      });
       const subjects = roadmap.subjects.map(({ lessons, ...subject }) => ({
         ...subject,
         lessons: lessons.map(({ sessions: lessonSessions, ...lesson }) => {
-          for (const session of lessonSessions) {
-            sessions.push({
-              ...sessionDto(session), automatic: session.generatedFromId !== null,
-              reviewedOn: session.reviewedOn && dateKey(session.reviewedOn),
-              reviewQuality: session.reviewQuality as LearningReviewQuality | null,
-            });
-          }
+          collectSessions(lessonSessions);
           return lesson;
         }),
       }));
       sessions.sort((a, b) => a.date.localeCompare(b.date));
       return {
         today: await this.preferences.getToday(accountId, new Date(), tx),
-        settings: {
-          startDate: roadmap.scheduleStartDate && dateKey(roadmap.scheduleStartDate),
-        },
-        subjects, sessions,
+        unassignedLessons,
+        subjects,
+        sessions,
       };
     }, { isolationLevel: 'RepeatableRead' });
-  }
-
-  updateSettings(accountId: string, roadmapId: string, settings: LearningScheduleSettings) {
-    return this.modify(accountId, roadmapId, async tx => {
-      await tx.learningRoadmap.update({
-        where: { id: roadmapId },
-        data: { scheduleStartDate: settings.startDate && new Date(settings.startDate) },
-      });
-      return settings;
-    });
   }
 
   createSession(accountId: string, roadmapId: string, input: LearningSessionCreate): Promise<LearningSessionDto> {
     return this.modify(accountId, roadmapId, async tx => {
       const { lessonId } = input;
       const lesson = await tx.learningLesson.findUnique({
-        where: { id: lessonId, subject: { roadmapId } }, select: { id: true },
+        where: { id: lessonId, roadmapId }, select: { id: true },
       });
       if (!lesson) throw new NotFoundException('Bài học không khả dụng trong lộ trình này.');
       const date = new Date(input.date);

@@ -20,6 +20,7 @@ export const subjectCreateSchema = roadmapCreateSchema.extend({ position: positi
 export const subjectUpdateSchema = subjectCreateSchema.partial().refine(hasUpdates, updateMessage);
 export const lessonCreateSchema = subjectCreateSchema;
 export const lessonUpdateSchema = lessonCreateSchema.extend({
+  subjectId: z.uuid('Chọn môn học hợp lệ.').nullable(),
   status: lessonStatusSchema,
   progressNote: progressNote.nullish(),
 }).partial().refine(hasUpdates, updateMessage);
@@ -37,7 +38,8 @@ const namedItem = z.strictObject({
 export const roadmapDtoSchema = namedItem.extend({ accountId: z.uuid() });
 export const subjectDtoSchema = namedItem.extend({ roadmapId: z.uuid(), position });
 export const lessonDtoSchema = namedItem.extend({
-  subjectId: z.uuid(),
+  roadmapId: z.uuid(),
+  subjectId: z.uuid().nullable(),
   position,
   status: lessonStatusSchema,
   progressNote: progressNote.nullable(),
@@ -57,9 +59,6 @@ export const learningSessionSchema = sessionFields.extend({ id: z.uuid(), lesson
 export const learningReviewQualitySchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
 export const learningReviewSchema = z.strictObject({ quality: learningReviewQualitySchema, reviewedOn: sessionDate.optional() });
 export const learningReviewResultSchema = z.strictObject({ reviewedOn: sessionDate, dueOn: sessionDate, scheduledOn: sessionDate.nullable() });
-export const learningScheduleSettingsSchema = z.strictObject({
-  startDate: sessionDate.nullable(),
-});
 const pathwaySessionSchema = learningSessionSchema.extend({
   automatic: z.boolean(),
   reviewedOn: sessionDate.nullable(),
@@ -67,7 +66,7 @@ const pathwaySessionSchema = learningSessionSchema.extend({
 });
 export const learningScheduleSchema = z.strictObject({
   today: sessionDate,
-  settings: learningScheduleSettingsSchema,
+  unassignedLessons: z.array(lessonDtoSchema.pick({ id: true, title: true })),
   subjects: z.array(z.strictObject({
     ...subjectDtoSchema.pick({ id: true, title: true }).shape,
     lessons: z.array(lessonDtoSchema.pick({ id: true, title: true })),
@@ -93,7 +92,6 @@ export type LearningSessionCreate = z.infer<typeof learningSessionCreateSchema>;
 export type LearningSessionUpdate = z.infer<typeof learningSessionUpdateSchema>;
 export type LearningSessionDto = z.infer<typeof learningSessionSchema>;
 export type LearningScheduleDto = z.infer<typeof learningScheduleSchema>;
-export type LearningScheduleSettings = z.infer<typeof learningScheduleSettingsSchema>;
 export type LearningReviewQuality = z.infer<typeof learningReviewQualitySchema>;
 export type LearningReview = z.infer<typeof learningReviewSchema>;
 export type LearningReviewResult = z.infer<typeof learningReviewResultSchema>;

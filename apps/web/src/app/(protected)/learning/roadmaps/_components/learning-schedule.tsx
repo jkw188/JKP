@@ -1,7 +1,7 @@
 'use client';
 
 import type { LearningReviewResult, LearningScheduleDto } from '@jkp/contracts';
-import { ArrowLeft, ArrowRight, CalendarDays, GripVertical, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, GripVertical, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type DragEvent, type FormEvent } from 'react';
@@ -10,19 +10,43 @@ import { api, ApiError, apiMessage } from '@/lib/api';
 import { PathwayDialog, type PathwayAction } from './pathway-dialog';
 
 type Session = LearningScheduleDto['sessions'][number];
-const pageDays = 28;
-const dayMs = 86_400_000;
+type YearMonth = { year: number; month: number };
 const lessonDragType = 'application/x-jkp-lesson';
-const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+const weekdays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 
-function shiftDate(date: string, days: number) {
-  const time = new Date(date).getTime() + days * dayMs;
-  return new Date(Math.max(Date.parse('0001-01-01'), Math.min(time, Date.parse('9999-12-31')))).toISOString().slice(0, 10);
+function utcDate(year: number, month: number, day: number) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  return date;
 }
 
-const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / dayMs;
-const minDate = (a: string, b: string) => a < b ? a : b;
-const maxDate = (a: string, b: string) => a > b ? a : b;
+function parseMonth(date: string): YearMonth {
+  return { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) - 1 };
+}
+
+function shiftMonth({ year, month }: YearMonth, delta: number): YearMonth {
+  const total = Math.max(0, Math.min(9998 * 12 + 11, (year - 1) * 12 + month + delta));
+  return { year: Math.floor(total / 12) + 1, month: total % 12 };
+}
+
+function monthGrid({ year, month }: YearMonth) {
+  const first = utcDate(year, month, 1);
+  const leading = (first.getUTCDay() + 6) % 7;
+  const daysInMonth = utcDate(year, month + 1, 0).getUTCDate();
+  const trailing = (7 - ((leading + daysInMonth) % 7)) % 7;
+  const total = leading + daysInMonth + trailing;
+  return Array.from({ length: total }, (_, index) => {
+    const current = utcDate(year, month, 1 - leading + index);
+    const inMonth = current.getUTCFullYear() === year && current.getUTCMonth() === month;
+    const day = current.getUTCDate();
+    return {
+      date: current.toISOString().slice(0, 10),
+      label: day === 1 || !inMonth ? `${day}/${current.getUTCMonth() + 1}` : String(day),
+      inMonth,
+    };
+  });
+}
+
 const shortDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}`;
 const fullDate = (date: string) => `${shortDate(date)}/${date.slice(0, 4)}`;
 
@@ -41,8 +65,12 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
   const [query, setQuery] = useState('');
   const [selectedLesson, setSelectedLesson] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
+  const [draggingLesson, setDraggingLesson] = useState<{ id: string; subjectId: string | null }>();
+  const [subjectDropTarget, setSubjectDropTarget] = useState<string>();
+  const [creatingLesson, setCreatingLesson] = useState(false);
+  const [newLessonTitle, setNewLessonTitle] = useState('');
   const [menu, setMenu] = useState<{ session: Session; title: string; x: number; y: number; item: HTMLLIElement }>();
-  const [focusDay, setFocusDay] = useState(() => schedule.sessions.find(item => !item.completed)?.date ?? schedule.today);
+  const [viewMonth, setViewMonth] = useState<YearMonth>(() => parseMonth(schedule.sessions.find(item => !item.completed)?.date ?? schedule.today));
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,19 +89,20 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
       window.removeEventListener('scroll', close, true);
     };
   }, [menu]);
-  const { settings, today, sessions } = schedule;
+  const { today, sessions } = schedule;
   const path = `${roadmapPath}/sessions`;
   const busy = saving || refreshing;
-  const lessons = new Map(schedule.subjects.flatMap(subject => subject.lessons.map(lesson => [lesson.id, {
-    title: lesson.title, subject: subject.title, href: `${roadmapPath}/subjects/${subject.id}/lessons/${lesson.id}`,
-  }] as const)));
+  const lessons = new Map<string, { title: string; subject: string; href?: string; subjectId: string | null }>([
+    ...schedule.unassignedLessons.map(lesson => [lesson.id, {
+      title: lesson.title, subject: 'Chưa gán môn', subjectId: null,
+    }] as const),
+    ...schedule.subjects.flatMap(subject => subject.lessons.map(lesson => [lesson.id, {
+      title: lesson.title, subject: subject.title, href: `${roadmapPath}/subjects/${subject.id}/lessons/${lesson.id}`, subjectId: subject.id,
+    }] as const)),
+  ]);
   const byDate = Map.groupBy(sessions, session => session.date);
-  const anchor = settings.startDate ?? minDate(today, sessions[0]?.date ?? today);
-  const first = minDate(today, minDate(anchor, sessions[0]?.date ?? anchor));
-  const focused = maxDate(first, focusDay);
-  const pageStart = shiftDate(first, Math.floor(daysBetween(first, focused) / pageDays) * pageDays);
-  const pageEnd = shiftDate(pageStart, pageDays - 1);
-  const dates = Array.from({ length: daysBetween(pageStart, pageEnd) + 1 }, (_, index) => shiftDate(pageStart, index));
+  const cells = monthGrid(viewMonth);
+  const monthInputValue = `${String(viewMonth.year).padStart(4, '0')}-${String(viewMonth.month + 1).padStart(2, '0')}`;
   const search = query.trim().toLocaleLowerCase('vi');
 
   function showAction(value?: PathwayAction) {
@@ -104,7 +133,7 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
         method,
         ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
       });
-      if (dateToShow) setFocusDay(dateToShow);
+      if (dateToShow) setViewMonth(parseMonth(dateToShow));
       setAction(undefined);
       setNotice(typeof message === 'string' ? message : message(result));
       startRefresh(() => router.refresh());
@@ -137,12 +166,6 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
     event.preventDefault();
     if (!action) return;
     const data = new FormData(event.currentTarget);
-    if (action.mode === 'settings') {
-      void save(`${roadmapPath}/schedule-settings`, 'PATCH', 'Đã lưu cài đặt lịch.', {
-        startDate: data.get('startDate') || null,
-      });
-      return;
-    }
     const target = `${path}/${action.session.id}`;
     if (action.mode === 'remove') {
       void save(target, 'DELETE', 'Đã gỡ buổi học khỏi lịch.');
@@ -166,9 +189,50 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
   function dropLesson(event: DragEvent, date: string) {
     event.preventDefault();
     setDropTarget(undefined);
+    setDraggingLesson(undefined);
     const lessonId = event.dataTransfer.getData(lessonDragType);
     if (!canWrite || !lessons.has(lessonId)) return;
     void save(path, 'POST', 'Đã xếp buổi học.', { lessonId, date });
+  }
+
+  function dropLessonToSubject(event: DragEvent, targetSubjectId: string | null) {
+    event.preventDefault();
+    setSubjectDropTarget(undefined);
+    setDraggingLesson(undefined);
+    const lessonId = event.dataTransfer.getData(lessonDragType);
+    const current = lessons.get(lessonId);
+    if (!canWrite || busy || !current || current.subjectId === targetSubjectId) return;
+    const targetTitle = targetSubjectId ? schedule.subjects.find(item => item.id === targetSubjectId)?.title : null;
+    void save(
+      `/learning/lessons/${lessonId}`,
+      'PATCH',
+      targetTitle ? `Đã chuyển bài sang môn ${targetTitle}.` : 'Đã gỡ bài khỏi môn học.',
+      { subjectId: targetSubjectId },
+    );
+  }
+
+  async function createInlineLesson(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = newLessonTitle.trim();
+    if (!title || busy) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await api(`${roadmapPath}/lessons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title }),
+      });
+      setNewLessonTitle('');
+      setCreatingLesson(false);
+      setNotice('Đã thêm bài học mới.');
+      startRefresh(() => router.refresh());
+    } catch (caught) {
+      showError(caught);
+    } finally {
+      setSaving(false);
+    }
   }
 
   function toggleCompletion(session: Session) {
@@ -178,45 +242,47 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
 
   return (
     <section className="workspace-panel space-y-4" aria-labelledby="roadmap-schedule" tabIndex={0}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="roadmap-schedule" className="text-xl font-semibold">Lịch học và ôn tập</h2>
-          <p className="mt-1 text-sm text-slate-700">{sessions.filter(session => session.completed).length}/{sessions.length} buổi đã hoàn thành</p>
-        </div>
-        {canWrite && (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => showAction({ mode: 'settings' })}>
-              <Settings2 size={16} aria-hidden="true" /> Cài đặt lịch
-            </Button>
-          </div>
-        )}
+      <div>
+        <h2 id="roadmap-schedule" className="text-xl font-semibold">Lịch học và ôn tập</h2>
+        <p className="mt-1 text-sm text-slate-700">{sessions.filter(session => session.completed).length}/{sessions.length} buổi đã hoàn thành</p>
       </div>
       {!action && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {notice && <p role="status" className="text-sm font-medium text-teal-800">{notice}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="order-2 min-w-0 space-y-3 lg:order-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" className="px-2" aria-label="Bốn tuần trước" disabled={pageStart <= first}
-              onClick={() => setFocusDay(shiftDate(pageStart, -pageDays))}><ArrowLeft size={18} aria-hidden="true" /></Button>
-            <Button type="button" variant="outline" className="px-2" aria-label="Bốn tuần sau" disabled={pageEnd >= '9999-12-31'}
-              onClick={() => setFocusDay(shiftDate(pageStart, pageDays))}><ArrowRight size={18} aria-hidden="true" /></Button>
-            <Button type="button" variant="outline" onClick={() => setFocusDay(today)}>Hôm nay</Button>
+            <Button type="button" variant="outline" className="px-2" aria-label="Tháng trước" disabled={viewMonth.year <= 1 && viewMonth.month === 0}
+              onClick={() => setViewMonth(current => shiftMonth(current, -1))}><ArrowLeft size={18} aria-hidden="true" /></Button>
+            <h3 className="min-w-32 text-center text-base font-semibold text-slate-900">
+              Tháng {viewMonth.month + 1}, {viewMonth.year}
+            </h3>
+            <Button type="button" variant="outline" className="px-2" aria-label="Tháng sau" disabled={viewMonth.year >= 9999 && viewMonth.month === 11}
+              onClick={() => setViewMonth(current => shiftMonth(current, 1))}><ArrowRight size={18} aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" onClick={() => setViewMonth(parseMonth(today))}>Hôm nay</Button>
             <label className="ml-auto flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
-              Đến ngày
-              <input className="form-input w-auto" type="date" min={first} max="9999-12-31" value={focused}
-                onChange={event => { if (event.target.validity.valid && event.target.value) setFocusDay(event.target.value); }} />
+              Đến tháng
+              <input className="form-input w-auto" type="month" min="0001-01" max="9999-12" value={monthInputValue}
+                onChange={event => {
+                  if (event.target.validity.valid && /^\d{4}-\d{2}$/.test(event.target.value)) {
+                    setViewMonth({ year: Number(event.target.value.slice(0, 4)), month: Number(event.target.value.slice(5, 7)) - 1 });
+                  }
+                }} />
             </label>
           </div>
-          <div className="overflow-x-auto rounded-xl border border-slate-200" role="region" aria-label="Lưới lịch học theo ngày" tabIndex={0}>
+          <div className="overflow-x-auto rounded-xl border border-slate-200" role="region" aria-label="Lưới lịch học theo tháng" tabIndex={0}>
             <div className="grid grid-cols-[repeat(7,minmax(7.75rem,1fr))] gap-px bg-slate-200">
-              {dates.map(date => {
+              {weekdays.map(weekday => (
+                <div key={weekday} className="bg-slate-100 px-2.5 py-2 text-center text-xs font-semibold text-slate-700">
+                  {weekday}
+                </div>
+              ))}
+              {cells.map(({ date, label, inMonth }) => {
                 const entries = byDate.get(date) ?? [];
                 const done = entries.length > 0 && entries.every(entry => entry.completed);
-                const day = daysBetween(anchor, date) + 1;
                 const isToday = date === today;
                 return (
                   <section key={date} aria-label={`Ngày ${fullDate(date)}`}
-                    className={`min-h-44 min-w-0 ${dropTarget === date ? 'bg-teal-100' : done ? 'bg-teal-50/80' : 'bg-white'}`}
+                    className={`min-h-36 min-w-0 ${dropTarget === date ? 'bg-teal-100' : !inMonth ? 'bg-slate-50/75 opacity-65' : done ? 'bg-teal-50/80' : 'bg-white'}`}
                     onDragOver={event => {
                       if (!canWrite || busy || !event.dataTransfer.types.includes(lessonDragType)) return;
                       event.preventDefault();
@@ -227,11 +293,8 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
                       if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(undefined);
                     }}
                     onDrop={event => { if (!busy) dropLesson(event, date); }}>
-                    <header className={`flex items-center justify-between gap-1 border-b border-slate-200 px-2.5 py-2 ${isToday ? 'bg-teal-800 text-white' : 'bg-slate-50 text-slate-800'}`}>
-                      <div className="min-w-0">
-                        <time dateTime={date} className="block text-xs font-semibold">{weekdays[new Date(date).getUTCDay()]} {shortDate(date)}</time>
-                        {day > 0 && <span className="text-[11px]">Ngày {day}</span>}
-                      </div>
+                    <header className={`flex items-center justify-between gap-1 border-b border-slate-200 px-2.5 py-1.5 ${isToday ? 'bg-teal-800 text-white' : inMonth ? 'bg-slate-50 text-slate-800' : 'bg-slate-100/70 text-slate-500'}`}>
+                      <time dateTime={date} className="text-xs font-semibold">{label}</time>
                       {entries.length > 0 && (
                         <span className="text-xs tabular-nums" aria-label={`${entries.length} buổi`}>
                           {entries.length} buổi
@@ -266,7 +329,11 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
                               <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-teal-800" checked={session.completed}
                                 disabled={!canWrite || busy} aria-label={`${session.completed ? 'Bỏ hoàn thành' : 'Hoàn thành'} buổi ${lesson.title}`}
                                 onChange={() => toggleCompletion(session)} />
-                              <Link href={lesson.href} className="min-w-0 wrap-break-word text-xs font-semibold text-slate-900 hover:underline">{lesson.title}</Link>
+                              {lesson.href ? (
+                                <Link href={lesson.href} className="min-w-0 wrap-break-word text-xs font-semibold text-slate-900 hover:underline">{lesson.title}</Link>
+                              ) : (
+                                <span className="min-w-0 wrap-break-word text-xs font-semibold text-slate-900">{lesson.title}</span>
+                              )}
                             </div>
                             <p className="text-[11px] text-slate-600">{session.automatic ? 'Ôn tự động' : lesson.subject}</p>
                             {session.reviewedOn && <p className="text-[11px] text-teal-800">
@@ -288,41 +355,150 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
             </div>
           </div>
         </div>
-        <aside className="order-1 space-y-3 rounded-xl border border-slate-200 bg-white p-3 lg:order-2" aria-label="Danh sách bài học">
+        <aside
+          className="order-1 space-y-3 rounded-xl border border-slate-200 bg-white p-3 lg:order-2"
+          aria-label="Danh sách bài học"
+          onDoubleClick={() => {
+            if (!canWrite || busy) return;
+            setCreatingLesson(true);
+          }}>
           <h3 className="font-semibold">Danh sách bài học</h3>
-          {lessons.size > 0 ? (
-            <>
-              <input aria-label="Tìm bài học" placeholder="Tìm bài học" className="form-input" value={query} onChange={event => setQuery(event.target.value)} />
-              {canWrite && <p className="text-xs text-slate-600">Kéo thả bài vào ngày học để xếp lịch.</p>}
-              <div className="max-h-56 space-y-4 overflow-auto lg:max-h-[60vh]">
+          {(lessons.size > 0 || schedule.subjects.length > 0) && (
+            <input aria-label="Tìm bài học" placeholder="Tìm bài học" className="form-input" value={query}
+              onDoubleClick={event => event.stopPropagation()}
+              onChange={event => setQuery(event.target.value)} />
+          )}
+          {canWrite && (
+            <p className="text-xs text-slate-600">
+              Nhấp đúp để thêm bài mới, kéo vào lịch để xếp buổi hoặc kéo sang môn khác để chuyển môn.
+            </p>
+          )}
+          {(() => {
+            const matchingUnassigned = schedule.unassignedLessons.filter(lesson =>
+              `${lesson.title} chưa thuộc môn học`.toLocaleLowerCase('vi').includes(search));
+            const showUnassigned = creatingLesson || matchingUnassigned.length > 0
+              || (draggingLesson !== undefined && draggingLesson.subjectId !== null);
+            const canDropUnassigned = Boolean(canWrite && !busy && draggingLesson && draggingLesson.subjectId !== null);
+
+            const renderLessonItem = (lesson: { id: string; title: string }, subjectId: string | null) => (
+              <li key={lesson.id}>
+                <button type="button" aria-pressed={selectedLesson === lesson.id} draggable={canWrite && !busy}
+                  onDoubleClick={event => event.stopPropagation()}
+                  onDragStart={event => {
+                    event.dataTransfer.setData(lessonDragType, lesson.id);
+                    event.dataTransfer.effectAllowed = 'copyMove';
+                    setDraggingLesson({ id: lesson.id, subjectId });
+                  }}
+                  onDragEnd={() => {
+                    setDropTarget(undefined);
+                    setSubjectDropTarget(undefined);
+                    setDraggingLesson(undefined);
+                  }}
+                  className={`flex w-full items-start gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-left text-sm font-medium hover:bg-teal-50 aria-pressed:border-teal-600 aria-pressed:bg-teal-100 ${draggingLesson?.id === lesson.id ? 'opacity-50' : ''}`}
+                  onClick={() => setSelectedLesson(selectedLesson === lesson.id ? undefined : lesson.id)}>
+                  {canWrite && <GripVertical size={16} className="shrink-0 text-slate-500" aria-hidden="true" />}
+                  <span className="min-w-0 wrap-break-word">{lesson.title}</span>
+                </button>
+              </li>
+            );
+
+            return (
+              <div className="max-h-56 space-y-3 overflow-auto lg:max-h-[60vh]">
+                {showUnassigned && (
+                  <section
+                    aria-label="Chưa thuộc môn học"
+                    className={`space-y-1.5 rounded-lg p-1.5 transition-colors ${subjectDropTarget === 'unassigned' ? 'border border-dashed border-teal-600 bg-teal-50/90' : 'border border-transparent'}`}
+                    onDragOver={event => {
+                      if (!canDropUnassigned || !event.dataTransfer.types.includes(lessonDragType)) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      setSubjectDropTarget('unassigned');
+                    }}
+                    onDragLeave={event => {
+                      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                        setSubjectDropTarget(current => current === 'unassigned' ? undefined : current);
+                      }
+                    }}
+                    onDrop={event => dropLessonToSubject(event, null)}>
+                    <h4 className="wrap-break-word text-xs font-semibold text-slate-600">Chưa thuộc môn học</h4>
+                    {creatingLesson && (
+                      <form onSubmit={createInlineLesson} onDoubleClick={event => event.stopPropagation()} className="space-y-1.5">
+                        <input
+                          autoFocus
+                          aria-label="Tên bài học mới"
+                          placeholder="Nhập tên bài học mới…"
+                          className="form-input py-1.5 text-sm"
+                          value={newLessonTitle}
+                          disabled={busy}
+                          onChange={event => setNewLessonTitle(event.target.value)}
+                          onKeyDown={event => {
+                            if (event.key === 'Escape') {
+                              event.preventDefault();
+                              setCreatingLesson(false);
+                              setNewLessonTitle('');
+                            }
+                          }}
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <Button type="button" variant="outline" className="min-h-7 px-2 py-0.5 text-xs" disabled={busy}
+                            onClick={() => { setCreatingLesson(false); setNewLessonTitle(''); }}>Hủy</Button>
+                          <Button type="submit" className="min-h-7 px-2 py-0.5 text-xs" disabled={busy || !newLessonTitle.trim()}>
+                            {saving ? 'Đang lưu…' : 'Thêm'}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                    {matchingUnassigned.length > 0 ? (
+                      <ul className="space-y-1">
+                        {matchingUnassigned.map(lesson => renderLessonItem(lesson, null))}
+                      </ul>
+                    ) : !creatingLesson && (
+                      <p className="px-2 py-1 text-xs text-slate-400">Thả bài vào đây để gỡ khỏi môn</p>
+                    )}
+                  </section>
+                )}
                 {schedule.subjects.map(subject => {
                   const matching = subject.lessons.filter(lesson => `${lesson.title} ${subject.title}`.toLocaleLowerCase('vi').includes(search));
-                  if (!matching.length) return null;
+                  const subjectMatches = !search || subject.title.toLocaleLowerCase('vi').includes(search);
+                  if (!matching.length && !subjectMatches) return null;
+                  const canDropHere = Boolean(canWrite && !busy && draggingLesson && draggingLesson.subjectId !== subject.id);
                   return (
-                    <section key={subject.id} className="space-y-1">
+                    <section key={subject.id}
+                      aria-label={`Môn học ${subject.title}`}
+                      className={`space-y-1 rounded-lg p-1.5 transition-colors ${subjectDropTarget === subject.id ? 'border border-dashed border-teal-600 bg-teal-50/90' : 'border border-transparent'}`}
+                      onDragOver={event => {
+                        if (!canDropHere || !event.dataTransfer.types.includes(lessonDragType)) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
+                        setSubjectDropTarget(subject.id);
+                      }}
+                      onDragLeave={event => {
+                        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                          setSubjectDropTarget(current => current === subject.id ? undefined : current);
+                        }
+                      }}
+                      onDrop={event => dropLessonToSubject(event, subject.id)}>
                       <h4 className="wrap-break-word text-xs font-semibold text-slate-600">{subject.title}</h4>
-                      <ul className="space-y-1">
-                        {matching.map(lesson => (
-                          <li key={lesson.id}>
-                            <button type="button" aria-pressed={selectedLesson === lesson.id} draggable={canWrite && !busy}
-                              onDragStart={event => {
-                                event.dataTransfer.setData(lessonDragType, lesson.id);
-                                event.dataTransfer.effectAllowed = 'copy';
-                              }} onDragEnd={() => setDropTarget(undefined)}
-                              className="flex w-full items-start gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-left text-sm font-medium hover:bg-teal-50 aria-pressed:border-teal-600 aria-pressed:bg-teal-100"
-                              onClick={() => setSelectedLesson(selectedLesson === lesson.id ? undefined : lesson.id)}>
-                              {canWrite && <GripVertical size={16} className="shrink-0 text-slate-500" aria-hidden="true" />}
-                              <span className="min-w-0 wrap-break-word">{lesson.title}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
+                      {matching.length > 0 ? (
+                        <ul className="space-y-1">
+                          {matching.map(lesson => renderLessonItem(lesson, subject.id))}
+                        </ul>
+                      ) : (
+                        <p className="px-2 py-1 text-xs text-slate-400">
+                          {canWrite ? 'Kéo bài vào đây' : 'Chưa có bài học'}
+                        </p>
+                      )}
                     </section>
                   );
                 })}
+                {!showUnassigned && schedule.subjects.length === 0 && (
+                  <p className="text-sm text-slate-600">
+                    {canWrite ? 'Nhấp đúp vào khung này để thêm bài học đầu tiên.' : 'Chưa có bài học nào.'}
+                  </p>
+                )}
               </div>
-            </>
-          ) : <p className="text-sm text-slate-600">Thêm bài trong mục Môn học để xếp lịch.</p>}
+            );
+          })()}
         </aside>
       </div>
       {menu && (

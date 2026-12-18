@@ -202,7 +202,7 @@ describe('US-08 Learning Management', () => {
   it('requires a session and separates read and write permissions on all routes', async () => {
     const roadmap = await prisma.learningRoadmap.create({ data: { accountId: accounts[2].id, title: 'Chỉ đọc' } });
     const subject = await prisma.learningSubject.create({ data: { roadmapId: roadmap.id, title: 'Chỉ đọc', position: 1 } });
-    const lesson = await prisma.learningLesson.create({ data: { subjectId: subject.id, title: 'Chỉ đọc', position: 1 } });
+    const lesson = await prisma.learningLesson.create({ data: { roadmapId: roadmap.id, subjectId: subject.id, title: 'Chỉ đọc', position: 1 } });
     const detail = `${roadmaps}/${roadmap.id}`;
     const actions = [
       () => client().get(roadmaps), () => client().get(detail), () => client().get(subjectPath(subject.id)),
@@ -263,7 +263,7 @@ describe('US-08 Learning Management', () => {
     const schedule = (await client().get(schedulePath).set('Cookie', ownerCookie).expect(200)).body;
     expect(learningScheduleSchema.parse(schedule)).toEqual({
       today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      settings: { startDate: null },
+      unassignedLessons: [],
       subjects: [{ id: subject.id, title: subject.title, lessons: [{ id: lesson.id, title: lesson.title }] }],
       sessions: [updated, review].map(item => ({ ...item, automatic: false, reviewedOn: null, reviewQuality: null })),
     });
@@ -285,9 +285,6 @@ describe('US-08 Learning Management', () => {
     const otherLesson = await createLesson(subject.id, 'Bài học cùng ngày');
     const path = `${roadmaps}/${roadmap.id}`;
     const sessions = `${path}/sessions`;
-    const settings = { startDate: '2025-03-01' };
-    await client().patch(`${path}/schedule-settings`).set('Cookie', otherCookie).send(settings).expect(404);
-    await client().patch(`${path}/schedule-settings`).set('Cookie', ownerCookie).send(settings).expect(200, settings);
     const addSession = (lessonId: string, date: string) =>
       client().post(sessions).set('Cookie', ownerCookie).send({ lessonId, date });
     await addSession(otherLesson.id, '2025-03-03').expect(201);
@@ -324,7 +321,6 @@ describe('US-08 Learning Management', () => {
     await client().patch(`${sessions}/${fourth.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(409);
     await client().patch(`${sessions}/${retry.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
     expect((await next('2025-03-25')).id).toBe(retry.id);
-    expect((await read()).settings).toEqual(settings);
   });
 
   it('allows unlimited lessons on the same day and restores a superseded review when a manual grade is undone', async () => {
@@ -335,8 +331,6 @@ describe('US-08 Learning Management', () => {
     const path = `${roadmaps}/${roadmap.id}`;
     const sessions = `${path}/sessions`;
     const add = (lessonId: string, date: string) => client().post(sessions).set('Cookie', ownerCookie).send({ lessonId, date });
-    await client().patch(`${path}/schedule-settings`).set('Cookie', ownerCookie)
-      .send({ startDate: null }).expect(200);
     const responses = await Promise.all([add(lesson.id, '2025-05-01'), add(otherLesson.id, '2025-05-01')]);
     expect(responses.map(response => response.status).sort()).toEqual([201, 201]);
 
@@ -355,6 +349,50 @@ describe('US-08 Learning Management', () => {
     expect((await pending()).map(session => session.date)).toEqual(['2025-04-10']);
     await client().patch(`${sessions}/${extra.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
     expect((await pending()).map(session => session.date)).toEqual(['2025-04-03']);
+  });
+
+  it('creates unassigned roadmap lessons and moves lessons between subjects in the same roadmap', async () => {
+    const roadmap = await createRoadmap('Lộ trình linh hoạt');
+    const otherRoadmap = await createRoadmap('Lộ trình khác');
+    const subjectA = await createSubject(roadmap.id, 'Môn A');
+    const subjectB = await createSubject(roadmap.id, 'Môn B');
+    const foreignSubject = await createSubject(otherRoadmap.id, 'Môn ngoài lộ trình');
+
+    const { body: unassigned } = await client()
+      .post(`${roadmaps}/${roadmap.id}/lessons`)
+      .set('Cookie', ownerCookie)
+      .send({ title: 'Bài tự do' })
+      .expect(201);
+    expect(unassigned).toMatchObject({ roadmapId: roadmap.id, subjectId: null, title: 'Bài tự do', position: 1 });
+
+    const beforeMove = learningScheduleSchema.parse(
+      (await client().get(`${roadmaps}/${roadmap.id}/sessions`).set('Cookie', ownerCookie).expect(200)).body,
+    );
+    expect(beforeMove.unassignedLessons).toEqual([{ id: unassigned.id, title: 'Bài tự do' }]);
+
+    await client()
+      .patch(lessonPath(unassigned.id))
+      .set('Cookie', ownerCookie)
+      .send({ subjectId: foreignSubject.id })
+      .expect(400);
+
+    await client()
+      .patch(lessonPath(unassigned.id))
+      .set('Cookie', ownerCookie)
+      .send({ subjectId: subjectA.id })
+      .expect(200);
+
+    await client()
+      .patch(lessonPath(unassigned.id))
+      .set('Cookie', ownerCookie)
+      .send({ subjectId: subjectB.id })
+      .expect(200);
+
+    const afterMove = learningScheduleSchema.parse(
+      (await client().get(`${roadmaps}/${roadmap.id}/sessions`).set('Cookie', ownerCookie).expect(200)).body,
+    );
+    expect(afterMove.unassignedLessons).toEqual([]);
+    expect(afterMove.subjects.find(item => item.id === subjectB.id)?.lessons).toEqual([{ id: unassigned.id, title: 'Bài tự do' }]);
   });
 
   it('documents response contracts, session and validation in OpenAPI', () => {

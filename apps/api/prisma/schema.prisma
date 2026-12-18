@@ -277,7 +277,7 @@ model LearningRoadmap {
   title       String
   description String?
   subjects    LearningSubject[]
-  scheduleStartDate DateTime? @db.Date
+  lessons     LearningLesson[]
 
   @@index([accountId, title, id])
 }
@@ -301,17 +301,20 @@ enum LessonStatus {
 }
 
 model LearningLesson {
-  id           String          @id @default(uuid()) @db.Uuid
-  subjectId    String          @db.Uuid
-  subject      LearningSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  id           String           @id @default(uuid()) @db.Uuid
+  roadmapId    String           @db.Uuid
+  roadmap      LearningRoadmap  @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  subjectId    String?          @db.Uuid
+  subject      LearningSubject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   title        String
   description  String?
   position     Int
-  status       LessonStatus    @default(NOT_STARTED)
+  status       LessonStatus     @default(NOT_STARTED)
   progressNote String?
   sessions     LearningSession[]
 
   @@index([subjectId, position, id])
+  @@index([roadmapId, subjectId, position, id])
 }
 
 model LearningSession {

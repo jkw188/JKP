@@ -4,7 +4,7 @@ import {
   ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  learningReviewResultSchema, learningReviewSchema, learningScheduleSchema, learningScheduleSettingsSchema,
+  learningReviewResultSchema, learningReviewSchema, learningScheduleSchema,
   learningSessionCreateSchema, learningSessionSchema, learningSessionUpdateSchema,
   lessonCreateSchema, lessonDtoSchema, lessonUpdateSchema, Permission, roadmapCreateSchema, roadmapDetailSchema,
   roadmapDtoSchema, roadmapListSchema, roadmapUpdateSchema, subjectCreateSchema, subjectDetailSchema,
@@ -80,17 +80,6 @@ export class LearningManagementController {
   @ApiNotFoundResponse(missingItem)
   getSchedule(@Param('roadmapId', idPipe) roadmapId: string, @CurrentUser() user: SessionUser) {
     return this.schedule.getSchedule(user.userId, roadmapId);
-  }
-
-  @Patch('roadmaps/:roadmapId/schedule-settings')
-  @RequirePermissions(Permission.LearningWrite)
-  @ApiParam({ name: 'roadmapId', schema: uuid })
-  @ApiBody({ schema: openApiSchema(learningScheduleSettingsSchema) })
-  @ApiOkResponse({ schema: openApiSchema(learningScheduleSettingsSchema) })
-  @ApiBadRequestResponse({ schema: invalidInput })
-  @ApiNotFoundResponse(missingItem)
-  updateScheduleSettings(@Param('roadmapId', idPipe) roadmapId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
-    return this.schedule.updateSettings(user.userId, roadmapId, validateInput(learningScheduleSettingsSchema, body));
   }
 
   @Post('roadmaps/:roadmapId/sessions')
@@ -169,6 +158,17 @@ export class LearningManagementController {
   @ApiNotFoundResponse(missingItem)
   createSubject(@Param('roadmapId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.learning.createSubject(user.userId, id, validateInput(subjectCreateSchema, body));
+  }
+
+  @Post('roadmaps/:roadmapId/lessons')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiBody({ schema: openApiSchema(lessonCreateSchema) })
+  @ApiCreatedResponse({ schema: openApiSchema(lessonDtoSchema) })
+  @ApiBadRequestResponse({ schema: invalidInput })
+  @ApiNotFoundResponse(missingItem)
+  createRoadmapLesson(@Param('roadmapId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.learning.createRoadmapLesson(user.userId, id, validateInput(lessonCreateSchema, body));
   }
 
   @Get('subjects/:subjectId')

@@ -4,12 +4,11 @@ import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 
 export type PathwayAction =
-  | { mode: 'settings' }
   | { mode: 'move' | 'remove' | 'review'; session: LearningScheduleDto['sessions'][number] };
 
 const titles = {
   move: 'Đổi ngày học', remove: 'Gỡ buổi học khỏi lịch',
-  review: 'Đánh giá mức độ nhớ', settings: 'Cài đặt lịch học',
+  review: 'Đánh giá mức độ nhớ',
 };
 
 const ratings = [
@@ -36,13 +35,6 @@ export function PathwayDialog({ action, schedule, lessonTitle, busy, saving, err
     <WorkspaceDialog size="md" title={titles[action.mode]} onClose={onClose}>
       <form onSubmit={onSubmit} onChange={action.mode === 'review' ? onReviewChange : undefined}>
         <fieldset disabled={busy} className="space-y-4">
-          {action.mode === 'settings' && (
-            <label className="block space-y-1 text-sm font-semibold">
-              <span>Ngày bắt đầu (Ngày 1)</span>
-              <input className="form-input" type="date" name="startDate" max="9999-12-31" defaultValue={schedule.settings.startDate ?? ''} />
-              <span className="block text-xs font-normal text-slate-600">Mốc để đánh số ngày. Nếu để trống, JKP dùng ngày đầu tiên trong lịch.</span>
-            </label>
-          )}
           {action.mode === 'move' && (
             <label className="block space-y-1 text-sm font-semibold">
               <span>Ngày học</span>
