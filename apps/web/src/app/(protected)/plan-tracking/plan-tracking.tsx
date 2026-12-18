@@ -42,10 +42,12 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   );
 }
 
-export function PlanTracking({ canWrite, requestedDate }: { canWrite: boolean; requestedDate?: string }) {
-  const [periodType, setPeriodType] = useState<PeriodType>(requestedDate ? 'DAY' : 'WEEK');
+export function PlanTracking({ canWrite, requestedDate, requestedPeriod }: {
+  canWrite: boolean; requestedDate?: string; requestedPeriod?: { type: PeriodType; id: string };
+}) {
+  const [periodType, setPeriodType] = useState<PeriodType>(requestedPeriod?.type ?? (requestedDate ? 'DAY' : 'WEEK'));
   return (
-    <div className="mt-6">
+    <>
       <div className="max-w-xs">
         <label htmlFor="tracking-type" className="mb-2 block text-sm font-semibold">Loại kỳ</label>
         <select id="tracking-type" className="form-input" value={periodType}
@@ -54,44 +56,49 @@ export function PlanTracking({ canWrite, requestedDate }: { canWrite: boolean; r
         </select>
       </div>
       <PeriodSelection key={periodType} type={periodType} canWrite={canWrite}
+        requestedPeriodId={requestedPeriod?.type === periodType ? requestedPeriod.id : undefined}
         requestedDate={periodType === 'DAY' ? requestedDate : undefined} />
-    </div>
+    </>
   );
 }
 
-function PeriodSelection({ type, canWrite, requestedDate }: {
-  type: PeriodType; canWrite: boolean; requestedDate?: string;
+function PeriodSelection({ type, canWrite, requestedDate, requestedPeriodId }: {
+  type: PeriodType; canWrite: boolean; requestedDate?: string; requestedPeriodId?: string;
 }) {
   const { result, retry } = usePlanData<{ items: PlanPeriodDto[] }>(`/plan-periods?type=${type}`);
-  const [periodId, setPeriodId] = useState('');
+  const [periodId, setPeriodId] = useState(requestedPeriodId ?? '');
   if (result.status === 'loading') return <p role="status" className="mt-5 text-sm text-slate-600">Đang tải lịch…</p>;
   if (result.status === 'error') return <div className="mt-5"><LoadError message={result.message} retry={retry} /></div>;
   const { items } = result.data;
   if (!items.length) return <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ thuộc loại này.</p>;
 
   const date = requestedDate ?? applicationDate();
-  const activePeriod = items.find(item => item.id === periodId)
-    ?? items.find(item => item.startDate <= date && item.endDate >= date)
-    ?? (requestedDate ? undefined : items[0]);
+  const activePeriod = periodId
+    ? items.find(item => item.id === periodId)
+    : items.find(item => item.startDate <= date && item.endDate >= date) ?? (requestedDate ? undefined : items[0]);
   return (
     <>
-      <div className="mt-4 max-w-xs">
+      <div className="max-w-xs">
         <label htmlFor="tracking-period" className="mb-2 block text-sm font-semibold">Kỳ kế hoạch</label>
         <select id="tracking-period" className="form-input" value={activePeriod?.id ?? ''}
           onChange={event => setPeriodId(event.target.value)}>
-          {!activePeriod && <option value="" disabled>Chọn kỳ ngày</option>}
+          {!activePeriod && <option value="" disabled>Chọn kỳ kế hoạch</option>}
           {items.map(item => <option key={item.id} value={item.id}>{item.label} ({item.startDate})</option>)}
         </select>
       </div>
       {activePeriod ? (
-        <section aria-labelledby="tracking-period-title" className="mt-6 space-y-3">
+        <section aria-labelledby="tracking-period-title" className="workspace-page min-h-0 flex-1">
           <div>
             <h2 id="tracking-period-title" className="text-xl font-semibold">{activePeriod.label}</h2>
             <p className="mt-1 text-sm text-slate-600"><PeriodDates {...activePeriod} /></p>
           </div>
           <TrackingGrid key={activePeriod.id} periodId={activePeriod.id} canWrite={canWrite} />
         </section>
-      ) : <p className="mt-5 text-sm text-slate-600">Lịch kế hoạch chưa có kỳ ngày cho {date}.</p>}
+      ) : (
+        <p className="mt-5 text-sm text-slate-600">
+          {periodId ? 'Kỳ kế hoạch này không còn khả dụng.' : `Lịch kế hoạch chưa có kỳ ngày cho ${date}.`}
+        </p>
+      )}
     </>
   );
 }
@@ -104,7 +111,8 @@ function TrackingGrid({ periodId, canWrite }: { periodId: string; canWrite: bool
   if (!result.data.items.length) return <p className="text-sm text-slate-600">Chưa có mục theo dõi trong kỳ này.</p>;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+    <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+      role="region" aria-label="Bảng theo dõi kế hoạch" tabIndex={0}>
       <table className="w-full min-w-120 text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50">
           <tr>

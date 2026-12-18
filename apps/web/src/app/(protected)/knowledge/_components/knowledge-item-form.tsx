@@ -189,7 +189,7 @@ export function KnowledgeItemForm({ mappings, item }: { mappings: TechnologyMapp
         </section>
         {errors.root?.message && <p className="text-sm text-red-700" role="alert">{errors.root.message}</p>}
         {sessionExpired && <Link href="/login" target="_blank" rel="noopener noreferrer" className="text-sm text-teal-800 underline">Đăng nhập lại trong tab mới</Link>}
-        <div className="flex flex-wrap gap-2">
+        <div className="workspace-form-actions">
           <Button type="submit" disabled={busy || (item !== undefined && !isDirty)}>{busy ? 'Đang lưu…' : 'Lưu mục'}</Button>
           {item ? (
             <Button type="button" variant="outline" onClick={() => {

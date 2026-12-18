@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type {
   ProductDto, QuarterProductCreate, QuarterProductProgress, QuarterProductProgressDto, QuarterProductUpdate,
+  QuarterReportProduct,
 } from '@jkp/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -16,6 +17,15 @@ export function quarterProductNotFound() {
 @Injectable()
 export class QuarterProductsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listForPeriodReport(accountId: string, quarterPeriodId: string): Promise<QuarterReportProduct[]> {
+    const products = await this.prisma.quarterProduct.findMany({
+      where: { quarterProject: { accountId, quarterPeriodId } },
+      orderBy: [{ field: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      include: { _count: { select: { actionLinks: { where: { action: { accountId, kind: 'ACTION' } } } } } },
+    });
+    return products.map(({ _count, ...product }) => ({ ...product, linkedActionCount: _count.actionLinks }));
+  }
 
   async list(accountId: string, projectId: string, field?: string): Promise<ProductDto[]> {
     const project = await this.prisma.quarterProject.findUnique({

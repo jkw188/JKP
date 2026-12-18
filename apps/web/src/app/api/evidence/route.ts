@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { evidenceFileLimit } from '@jkp/contracts';
 
-const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:24000').replace(/\/$/, '');
 const multipartLimit = evidenceFileLimit + 128 * 1024;
 const noStore = { 'Cache-Control': 'no-store' };
 

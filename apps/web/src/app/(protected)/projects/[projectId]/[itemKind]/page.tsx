@@ -24,13 +24,12 @@ export default async function ProjectItemsPage({ params, searchParams }: PagePro
   const hasFilters = Boolean(status || milestoneId || cursor);
 
   return (
-    <section>
+    <section className="workspace-page">
       <ProjectItemBackLink href={`/projects/${project.id}`}>{project.name}</ProjectItemBackLink>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">{paths.label}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
         {canWrite && <ButtonLink href={`${href}/new`}>Thêm {paths.singular}</ButtonLink>}
       </div>
-      <Form action={href} key={JSON.stringify([status, milestoneId])} className="mt-6 flex flex-wrap items-end gap-3">
+      <Form action={href} key={JSON.stringify([status, milestoneId])} className="flex flex-wrap items-end gap-2">
         <div>
           <label className="mb-2 block text-sm font-semibold" htmlFor="item-status">Trạng thái</label>
           <select className="form-input" id="item-status" name="status" defaultValue={filters.data?.status ?? ''}>
@@ -51,7 +50,8 @@ export default async function ProjectItemsPage({ params, searchParams }: PagePro
       {!filters.success && <p role="alert" className="mt-5 text-sm text-red-700">{filters.error.issues[0].message}</p>}
       {filters.success && !page && <p role="alert" className="mt-5 text-sm text-red-700">Bộ lọc hiện tại không còn khả dụng. Hãy chọn lại mốc hoặc xóa bộ lọc.</p>}
       {page && (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+          role="region" aria-label={paths.label} tabIndex={0}>
           {page.items.length === 0 ? (
             <p className="p-6 text-sm text-slate-700">
               {hasFilters ? `Không tìm thấy ${paths.singular} phù hợp.` : `Chưa có ${paths.singular} nào.`}
@@ -85,7 +85,7 @@ export default async function ProjectItemsPage({ params, searchParams }: PagePro
         </div>
       )}
       {page && filters.success && (cursor || page.nextCursor) && (
-        <nav className="mt-4 flex flex-wrap gap-3" aria-label="Phân trang">
+        <nav className="flex flex-wrap gap-2" aria-label="Phân trang">
           {cursor && (
             <ButtonLink variant="outline" href={projectItemHref(projectId, kind, { ...filters.data, cursor: undefined })}>Về trang đầu</ButtonLink>
           )}

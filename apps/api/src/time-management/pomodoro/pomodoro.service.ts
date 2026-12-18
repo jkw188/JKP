@@ -23,18 +23,25 @@ const minutesField = {
   FOCUS: 'focusMinutes', SHORT_BREAK: 'shortBreakMinutes', LONG_BREAK: 'longBreakMinutes',
 } as const satisfies Record<PomodoroType, keyof EffectivePreferences>;
 const dayMilliseconds = 86_400_000;
+// A tab that wakes up long after a phase ended (sleep, closed laptop) must not silently start the next one.
+const continueGraceMilliseconds = 3 * 60_000;
+/**
+ * Open tabs report presence every 30 s (hidden tabs may be throttled to once a minute). When no tab has
+ * reported for this long, every JKP tab is closed or the computer is asleep/off, so running focus pauses.
+ */
+export const presenceTimeoutMilliseconds = 150_000;
 
-function activeDto(session: PomodoroSession): ActivePomodoroSession {
+function activeDto({ heartbeatAt: _heartbeatAt, ...session }: PomodoroSession): ActivePomodoroSession {
   if (session.status === 'RUNNING' && session.deadlineAt) {
-    return { ...session, status: 'RUNNING', deadlineAt: session.deadlineAt.toISOString(), remainingMilliseconds: null, endedAt: null };
+    return { ...session, status: 'RUNNING', deadlineAt: session.deadlineAt.toISOString(), remainingMilliseconds: null, elapsedMilliseconds: null, endedAt: null };
   }
   if (session.status === 'PAUSED' && session.remainingMilliseconds !== null) {
-    return { ...session, status: 'PAUSED', deadlineAt: null, remainingMilliseconds: session.remainingMilliseconds, endedAt: null };
+    return { ...session, status: 'PAUSED', deadlineAt: null, remainingMilliseconds: session.remainingMilliseconds, elapsedMilliseconds: null, endedAt: null };
   }
   throw new Error('Invalid active Pomodoro session');
 }
 
-function endedDto(session: PomodoroSession): EndedPomodoroSession {
+function endedDto({ heartbeatAt: _heartbeatAt, ...session }: PomodoroSession): EndedPomodoroSession {
   const { status, endedAt } = session;
   if ((status === 'COMPLETED' || status === 'STOPPED') && endedAt) {
     return { ...session, status, deadlineAt: null, remainingMilliseconds: null, endedAt: endedAt.toISOString() };
@@ -47,6 +54,15 @@ function timerDto({ active, cycle, now }: TimerSnapshot): PomodoroTimerState {
   return active
     ? { ...fields, activeSession: activeDto(active), nextType: null }
     : { ...fields, activeSession: null, nextType: cycle.nextType };
+}
+
+function elapsedAt(session: PomodoroSession, status: 'COMPLETED' | 'STOPPED', endedAt: Date) {
+  const planned = session.durationSeconds * 1_000;
+  if (status === 'COMPLETED') return planned;
+  const remaining = session.status === 'PAUSED'
+    ? session.remainingMilliseconds ?? 0
+    : (session.deadlineAt?.getTime() ?? endedAt.getTime()) - endedAt.getTime();
+  return Math.min(planned, Math.max(0, planned - remaining));
 }
 
 @Injectable()
@@ -69,7 +85,10 @@ export class PomodoroService {
     }
     await tx.pomodoroSession.update({
       where: { id: session.id },
-      data: { status, endedAt, deadlineAt: null, remainingMilliseconds: null },
+      data: {
+        status, endedAt, deadlineAt: null, remainingMilliseconds: null, heartbeatAt: null,
+        elapsedMilliseconds: elapsedAt(session, status, endedAt),
+      },
     });
     await tx.pomodoroTimer.upsert({
       where: { accountId: session.accountId },
@@ -90,10 +109,22 @@ export class PomodoroService {
       `;
       if (accounts.length === 0) throw new UnauthorizedException('Phiên đăng nhập không hợp lệ.');
       const cycle = await tx.pomodoroTimer.findUnique({ where: { accountId } }) ?? initialCycle;
-      const active = await tx.pomodoroSession.findFirst({
+      let active = await tx.pomodoroSession.findFirst({
         where: { accountId, status: { in: ['RUNNING', 'PAUSED'] } },
       });
       const now = this.clock.now();
+      const { heartbeatAt, deadlineAt } = active ?? {};
+      if (active?.status === 'RUNNING' && active.type === 'FOCUS' && heartbeatAt && deadlineAt
+        && heartbeatAt < deadlineAt && now.getTime() - heartbeatAt.getTime() > presenceTimeoutMilliseconds) {
+        // Focus only counts while the app is open: pause at the last moment a tab was seen.
+        active = await tx.pomodoroSession.update({
+          where: { id: active.id },
+          data: {
+            status: 'PAUSED', deadlineAt: null, heartbeatAt: null,
+            remainingMilliseconds: deadlineAt.getTime() - heartbeatAt.getTime(),
+          },
+        });
+      }
       if (active?.status === 'RUNNING' && active.deadlineAt && active.deadlineAt <= now) {
         const nextCycle = await this.finish(tx, active, cycle, 'COMPLETED', active.deadlineAt);
         return operation(tx, { active: null, cycle: nextCycle, now });
@@ -109,28 +140,65 @@ export class PomodoroService {
     return this.withTimer<PomodoroTimerState>(accountId, (_tx, snapshot) => timerDto(snapshot));
   }
 
+  /** An open tab reports that the user can still see the app. Presence tracking starts with the first report. */
+  heartbeat(accountId: string) {
+    return this.withTimer<PomodoroTimerState>(accountId, async (tx, snapshot) => {
+      if (snapshot.active?.status !== 'RUNNING') return timerDto(snapshot);
+      const active = await tx.pomodoroSession.update({
+        where: { id: snapshot.active.id }, data: { heartbeatAt: snapshot.now },
+      });
+      return timerDto({ ...snapshot, active });
+    });
+  }
+
   start(accountId: string, input: PomodoroStart) {
     return this.withTimer<PomodoroTimerState>(accountId, async (tx, snapshot) => {
       if (snapshot.active || input.type !== snapshot.cycle.nextType) {
         return new ConflictException('Phiên hoặc pha Pomodoro đã thay đổi. Hãy tải lại đồng hồ.');
       }
-      const preferences = await this.preferences.getEffective(accountId, tx);
-      const durationSeconds = preferences[minutesField[input.type]] * 60;
-      const now = this.clock.now();
-      const active = await tx.pomodoroSession.create({
-        data: {
-          accountId, type: input.type, status: 'RUNNING', durationSeconds,
-          category: input.type === 'FOCUS' ? input.category : undefined,
-          deadlineAt: new Date(now.getTime() + durationSeconds * 1_000),
-        },
-      });
-      return timerDto({ ...snapshot, active, now });
+      return this.create(tx, accountId, snapshot, input);
     });
+  }
+
+  private async create(tx: Prisma.TransactionClient, accountId: string, snapshot: TimerSnapshot, input: PomodoroStart) {
+    const preferences = await this.preferences.getEffective(accountId, tx);
+    const durationSeconds = preferences[minutesField[input.type]] * 60;
+    const now = this.clock.now();
+    const active = await tx.pomodoroSession.create({
+      data: {
+        accountId, type: input.type, status: 'RUNNING', durationSeconds,
+        category: input.type === 'FOCUS' ? input.category : undefined,
+        deadlineAt: new Date(now.getTime() + durationSeconds * 1_000),
+      },
+    });
+    return timerDto({ ...snapshot, active, now });
+  }
+
+  /**
+   * Starts the next phase right after `id` completed on its own. Idempotent so several open tabs can
+   * all ask to continue: anything other than "`id` is the latest session and it completed" is a no-op.
+   */
+  private async continueAfter(tx: Prisma.TransactionClient, accountId: string, id: string, snapshot: TimerSnapshot) {
+    const session = await tx.pomodoroSession.findUnique({ where: { id, accountId }, select: { id: true } });
+    if (!session) return new NotFoundException('Không tìm thấy phiên Pomodoro.');
+    if (snapshot.active) return timerDto(snapshot);
+    const latest = await tx.pomodoroSession.findFirst({
+      where: { accountId, endedAt: { not: null } }, orderBy: [{ endedAt: 'desc' }, { id: 'desc' }],
+    });
+    const fresh = latest?.endedAt && snapshot.now.getTime() - latest.endedAt.getTime() <= continueGraceMilliseconds;
+    if (latest?.id !== id || latest.status !== 'COMPLETED' || !fresh) return timerDto(snapshot);
+    const { nextType } = snapshot.cycle;
+    if (nextType !== 'FOCUS') return this.create(tx, accountId, snapshot, { type: nextType });
+    const lastFocus = await tx.pomodoroSession.findFirst({
+      where: { accountId, type: 'FOCUS' }, orderBy: [{ endedAt: 'desc' }, { id: 'desc' }], select: { category: true },
+    });
+    return this.create(tx, accountId, snapshot, { type: 'FOCUS', ...(lastFocus?.category && { category: lastFocus.category }) });
   }
 
   command(accountId: string, id: string, command: PomodoroCommand) {
     return this.withTimer<PomodoroTimerState>(accountId, async (tx, snapshot) => {
       const { active, cycle, now } = snapshot;
+      if (command === 'continue') return this.continueAfter(tx, accountId, id, snapshot);
       if (active?.id !== id) {
         const session = await tx.pomodoroSession.findUnique({ where: { id, accountId }, select: { id: true } });
         return session
@@ -145,12 +213,12 @@ export class PomodoroService {
       let data: Prisma.PomodoroSessionUpdateInput;
       if (command === 'pause' && active.status === 'RUNNING' && active.deadlineAt) {
         data = {
-          status: 'PAUSED', deadlineAt: null,
+          status: 'PAUSED', deadlineAt: null, heartbeatAt: null,
           remainingMilliseconds: active.deadlineAt.getTime() - now.getTime(),
         };
       } else if (command === 'resume' && active.status === 'PAUSED' && active.remainingMilliseconds !== null) {
         data = {
-          status: 'RUNNING', remainingMilliseconds: null,
+          status: 'RUNNING', remainingMilliseconds: null, heartbeatAt: null,
           deadlineAt: new Date(now.getTime() + active.remainingMilliseconds),
         };
       } else {

@@ -48,8 +48,7 @@ export function ProductForm({
   });
 
   return (
-    <form onSubmit={submit} noValidate className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-      <h3 className="font-semibold">{product ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h3>
+    <form onSubmit={submit} noValidate className="space-y-4">
       <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="product-field" className="mb-2 block text-sm font-semibold">Lĩnh vực</label>
@@ -65,7 +64,7 @@ export function ProductForm({
         </div>
       </fieldset>
       {errors.root && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
-      <div className="flex flex-wrap gap-3">
+      <div className="workspace-form-actions">
         <Button type="submit" disabled={isSubmitting || (!!product && !isDirty)}>
           {isSubmitting ? 'Đang lưu…' : 'Lưu sản phẩm'}
         </Button>

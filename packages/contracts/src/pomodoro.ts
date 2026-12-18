@@ -3,7 +3,7 @@ import { calendarDateSchema } from './quarterly-planning';
 
 export const pomodoroTypeSchema = z.enum(['FOCUS', 'SHORT_BREAK', 'LONG_BREAK']);
 export const pomodoroCategorySchema = z.enum(['SAP', 'MERNN', 'MOBILE', 'ENG', 'KOR', 'HSK', 'ADMIN']);
-export const pomodoroCommandSchema = z.enum(['pause', 'resume', 'stop']);
+export const pomodoroCommandSchema = z.enum(['pause', 'resume', 'stop', 'continue']);
 export const pomodoroHistoryQuerySchema = z.strictObject({ date: calendarDateSchema.optional() });
 
 export const pomodoroStartSchema = z.discriminatedUnion('type', [
@@ -17,6 +17,8 @@ const sessionFields = z.object({
   type: pomodoroTypeSchema,
   category: pomodoroCategorySchema.nullable(),
   durationSeconds: z.number().int().positive(),
+  /** Actual time spent in the session; null while active and for sessions ended before it was tracked. */
+  elapsedMilliseconds: z.number().int().nonnegative().nullable(),
 });
 
 const activeSessionSchema = z.discriminatedUnion('status', [

@@ -1,15 +1,20 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  actionLogPageSize, type ActionLogCreate, type ActionLogDto, type ActionLogList,
+  actionLogPageSize, type ActionLogCreate, type ActionLogDto, type ActionLogList, type ActionLogReportSummary,
   type ActionLogQuery, type ActionLogUpdate,
 } from '@jkp/contracts';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { FeaturePolicyService } from '../feature-control/feature-policy.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 
 const includeActionName = { action: { select: { name: true } } } as const;
 type LogWithAction = Prisma.ActionLogGetPayload<{ include: typeof includeActionName }>;
+
+function logDateRange(from?: string, to?: string) {
+  return { gte: from ? new Date(from) : undefined, lte: to ? new Date(to) : undefined };
+}
 
 function toDto(log: LogWithAction): ActionLogDto {
   const { id, actionId, action, logDate, category, title, content, source, note } = log;
@@ -32,13 +37,18 @@ function logNotFound() {
 
 @Injectable()
 export class ActionLogsService {
-  constructor(private readonly prisma: PrismaService, private readonly preferences: UserPreferencesService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly preferences: UserPreferencesService,
+    private readonly features: FeaturePolicyService,
+  ) {}
 
   async list(accountId: string, { actionId, from, to, category, cursor }: ActionLogQuery): Promise<ActionLogList> {
-    if (actionId) await this.requireAction(accountId, actionId);
+    await this.features.assertActionLogReadable();
+    if (actionId) await this.requireAction(this.prisma, accountId, actionId);
     const where: Prisma.ActionLogWhereInput = { accountId, actionId, category };
     if (from || to) {
-      where.logDate = { gte: from ? new Date(from) : undefined, lte: to ? new Date(to) : undefined };
+      where.logDate = logDateRange(from, to);
     }
     if (cursor) {
       const [date, timestamp, id] = cursor.split('~');
@@ -62,7 +72,17 @@ export class ActionLogsService {
     return { items, nextCursor };
   }
 
+  async summarizePeriod(accountId: string, startDate: string, endDate: string): Promise<ActionLogReportSummary> {
+    const groups = await this.prisma.actionLog.groupBy({
+      by: ['actionId'],
+      where: { accountId, logDate: logDateRange(startDate, endDate) },
+      _count: { _all: true },
+    });
+    return { logCount: groups.reduce((total, group) => total + group._count._all, 0), actionsWithLogs: groups.length };
+  }
+
   async read(accountId: string, id: string): Promise<ActionLogDto> {
+    await this.features.assertActionLogReadable();
     const log = await this.prisma.actionLog.findUnique({ where: { id, accountId }, include: includeActionName });
     if (!log) throw logNotFound();
     return toDto(log);
@@ -75,49 +95,54 @@ export class ActionLogsService {
     const payloadHash = createHash('sha256')
       .update(JSON.stringify([actionId, logDate, category, title, content, source, note])).digest('hex');
 
-    if (logDate > await this.preferences.getToday(accountId)) {
-      // A time zone change can put an existing request's date ahead of today.
-      const replay = await this.replay(accountId, clientRequestId, payloadHash, { exactPayload: true });
-      if (replay) return replay;
-      throw futureLogDate();
-    }
-    await this.requireAction(accountId, actionId);
-
     try {
-      const log = await this.prisma.actionLog.create({
-        data: {
-          accountId, actionId, logDate: new Date(logDate), category, title, content, source, note,
-          request: { create: { accountId, clientRequestId, payloadHash } },
-        },
-        include: includeActionName,
+      return await this.features.withActionLogWrite(async tx => {
+        if (logDate > await this.preferences.getToday(accountId, new Date(), tx)) {
+          // A time zone change can put an existing request's date ahead of today.
+          const replay = await this.replay(tx, accountId, clientRequestId, payloadHash, { exactPayload: true });
+          if (replay) return replay;
+          throw futureLogDate();
+        }
+        await this.requireAction(tx, accountId, actionId);
+        const log = await tx.actionLog.create({
+          data: {
+            accountId, actionId, logDate: new Date(logDate), category, title, content, source, note,
+            request: { create: { accountId, clientRequestId, payloadHash } },
+          },
+          include: includeActionName,
+        });
+        return { log: toDto(log), created: true };
       });
-      return { log: toDto(log), created: true };
     } catch (error) {
       if (hasPrismaCode(error, 'P2003')) throw new NotFoundException('Không tìm thấy Action.');
       if (!hasPrismaCode(error, 'P2002')) throw error;
 
-      // The nested write rolls back the losing insert before reading the winning request.
-      const replay = await this.replay(accountId, clientRequestId, payloadHash);
-      if (!replay) throw error;
-      return replay;
+      // PostgreSQL rolls back the losing transaction before we read the winning request.
+      return this.features.withActionLogWrite(async tx => {
+        const replay = await this.replay(tx, accountId, clientRequestId, payloadHash);
+        if (!replay) throw error;
+        return replay;
+      });
     }
   }
 
   async update(accountId: string, id: string, input: ActionLogUpdate): Promise<ActionLogDto> {
     const { logDate, source, note, ...fields } = input;
-    if (logDate && logDate > await this.preferences.getToday(accountId)) throw futureLogDate();
     try {
-      const log = await this.prisma.actionLog.update({
-        where: { id, accountId },
-        data: {
-          ...fields,
-          logDate: logDate === undefined ? undefined : new Date(logDate),
-          source: source === '' ? null : source,
-          note: note === '' ? null : note,
-        },
-        include: includeActionName,
+      return await this.features.withActionLogWrite(async tx => {
+        if (logDate && logDate > await this.preferences.getToday(accountId, new Date(), tx)) throw futureLogDate();
+        const log = await tx.actionLog.update({
+          where: { id, accountId },
+          data: {
+            ...fields,
+            logDate: logDate === undefined ? undefined : new Date(logDate),
+            source: source === '' ? null : source,
+            note: note === '' ? null : note,
+          },
+          include: includeActionName,
+        });
+        return toDto(log);
       });
-      return toDto(log);
     } catch (error) {
       if (hasPrismaCode(error, 'P2025')) throw logNotFound();
       throw error;
@@ -125,14 +150,16 @@ export class ActionLogsService {
   }
 
   async remove(accountId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.actionLog.deleteMany({ where: { id, accountId } });
-    if (!count) throw logNotFound();
+    await this.features.withActionLogWrite(async tx => {
+      const { count } = await tx.actionLog.deleteMany({ where: { id, accountId } });
+      if (!count) throw logNotFound();
+    });
   }
 
   private async replay(
-    accountId: string, clientRequestId: string, payloadHash: string, { exactPayload = false } = {},
+    tx: Prisma.TransactionClient, accountId: string, clientRequestId: string, payloadHash: string, { exactPayload = false } = {},
   ) {
-    const request = await this.prisma.actionLogRequest.findUnique({
+    const request = await tx.actionLogRequest.findUnique({
       where: {
         accountId_clientRequestId: { accountId, clientRequestId },
         payloadHash: exactPayload ? payloadHash : undefined,
@@ -147,8 +174,8 @@ export class ActionLogsService {
     return { log: toDto(request.log), created: false };
   }
 
-  private async requireAction(accountId: string, id: string) {
-    const action = await this.prisma.action.findUnique({ where: { id, accountId, kind: 'ACTION' }, select: { id: true } });
+  private async requireAction(db: Prisma.TransactionClient, accountId: string, id: string) {
+    const action = await db.action.findUnique({ where: { id, accountId, kind: 'ACTION' }, select: { id: true } });
     if (!action) throw new NotFoundException('Không tìm thấy Action.');
   }
 }

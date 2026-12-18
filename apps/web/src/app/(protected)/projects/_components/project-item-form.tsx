@@ -102,7 +102,7 @@ export function ProjectItemForm({ projectId, kind, milestones, item }: {
         <Button type="button" className="mt-3" variant="outline" disabled={saving}
           onClick={() => startTransition(() => router.refresh())}>Tải lại dữ liệu</Button>
       )}
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="workspace-form-actions mt-4">
         <Button type="submit" disabled={saving || (!!item && !isDirty)}>
           {saving ? 'Đang lưu…' : item ? 'Lưu thay đổi' : `Thêm ${singular}`}
         </Button>

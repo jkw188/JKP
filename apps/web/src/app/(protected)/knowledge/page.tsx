@@ -20,9 +20,8 @@ export default async function KnowledgePage({ searchParams }: {
   ]);
   const filtered = Object.keys(query).length > 0;
   return (
-    <section className="knowledge-list-page space-y-6">
+    <section className="knowledge-list-page workspace-page">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Technical Knowledge Backlog</h1>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/knowledge/technologies" variant="outline">Danh mục công nghệ</ButtonLink>
           {canWrite && <ButtonLink href="/knowledge/new">Tạo mục</ButtonLink>}
@@ -32,7 +31,8 @@ export default async function KnowledgePage({ searchParams }: {
       {!filters.success && <p role="alert" className="text-sm text-red-700">{filters.error.issues[0].message}</p>}
       {filters.success && page && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+            role="region" aria-label="Danh sách mục kiến thức" tabIndex={0}>
             {page.items.length === 0 ? (
               <p className="p-5 text-sm text-slate-700">{filtered ? 'Không tìm thấy mục phù hợp.' : 'Chưa có mục kiến thức.'}</p>
             ) : (

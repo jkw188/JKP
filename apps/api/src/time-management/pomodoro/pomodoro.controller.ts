@@ -27,6 +27,17 @@ export class PomodoroController {
     return this.pomodoro.readTimer(user.userId);
   }
 
+  @Post('timer/heartbeat')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(Permission.PomodoroWrite)
+  @ApiOkResponse({
+    schema: openApiSchema(pomodoroTimerSchema),
+    description: 'Reports an open tab; running focus pauses when no tab has reported for a while',
+  })
+  heartbeat(@CurrentUser() user: SessionUser) {
+    return this.pomodoro.heartbeat(user.userId);
+  }
+
   @Get('sessions')
   @ApiQuery({ name: 'date', required: false, schema: openApiSchema(calendarDateSchema) })
   @ApiOkResponse({ schema: openApiSchema(pomodoroDaySchema) })

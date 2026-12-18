@@ -239,6 +239,76 @@ describe('Pomodoro (US-06)', () => {
     expect(await timer()).toMatchObject({ nextType: 'SHORT_BREAK', focusInCycle: 1 });
   });
 
+  it('records the actual focused time, including sessions stopped early', async () => {
+    const stopped = await start('FOCUS');
+    advance(4);
+    await command(stopped.id, 'pause').expect(200);
+    advance(30);
+    await command(stopped.id, 'resume').expect(200);
+    advance(3);
+    await command(stopped.id, 'stop').expect(200);
+    const completed = await start('FOCUS');
+    advance(25);
+    expect((await history()).items).toEqual([
+      expect.objectContaining({ id: completed.id, status: 'COMPLETED', elapsedMilliseconds: 1_500_000 }),
+      expect.objectContaining({ id: stopped.id, status: 'STOPPED', elapsedMilliseconds: 420_000 }),
+    ]);
+    expect((await timer()).activeSession).toBeNull();
+  });
+
+  it('continues into the next phase once, from any tab, only right after a phase completes', async () => {
+    const focus = await startRequest({ type: 'FOCUS', category: 'KOR' }).expect(201);
+    const focusId = pomodoroTimerSchema.parse(focus.body).activeSession?.id ?? '';
+    await command(focusId, 'continue').expect(200, (await client().get(timerPath).set('Cookie', ownerCookie)).body);
+    advance(25);
+    const [first, second] = await Promise.all([command(focusId, 'continue'), command(focusId, 'continue', secondTabCookie)]);
+    const rest = pomodoroTimerSchema.parse(first.body).activeSession;
+    expect(rest).toMatchObject({ type: 'SHORT_BREAK', status: 'RUNNING' });
+    expect(pomodoroTimerSchema.parse(second.body).activeSession).toEqual(rest);
+    advance(5);
+    const next = pomodoroTimerSchema.parse((await command(rest?.id ?? '', 'continue').expect(200)).body);
+    expect(next.activeSession).toMatchObject({ type: 'FOCUS', category: 'KOR', status: 'RUNNING' });
+
+    await command(next.activeSession?.id ?? '', 'stop').expect(200);
+    expect(await timer()).toMatchObject({ activeSession: null });
+    await command(next.activeSession?.id ?? '', 'continue').expect(200);
+    expect(await timer()).toMatchObject({ activeSession: null, nextType: 'FOCUS' });
+
+    const late = await start('FOCUS');
+    advance(40);
+    expect((await command(late.id, 'continue').expect(200)).body).toMatchObject({ activeSession: null, nextType: 'SHORT_BREAK' });
+    await command(randomUUID(), 'continue').expect(404);
+  });
+
+  it('pauses a running focus session when tabs stop sending heartbeats and allows resuming later', async () => {
+    const focus = await start('FOCUS');
+    await client().post(`${timerPath}/heartbeat`).set('Cookie', ownerCookie).expect(200);
+    advance(2);
+    // Still within the presence window: session remains running.
+    await client().post(`${timerPath}/heartbeat`).set('Cookie', ownerCookie).expect(200);
+    expect((await timer()).activeSession).toMatchObject({ id: focus.id, status: 'RUNNING' });
+
+    // No tab reports for 10 minutes (all tabs closed / computer off): pauses at the last heartbeat (2 min elapsed).
+    advance(10);
+    const paused = await timer();
+    expect(paused.activeSession).toMatchObject({
+      id: focus.id, status: 'PAUSED', remainingMilliseconds: 23 * 60_000,
+    });
+
+    // User returns and can resume the remaining 23 minutes.
+    const resumed = pomodoroTimerSchema.parse((await command(focus.id, 'resume').expect(200)).body);
+    expect(resumed.activeSession).toMatchObject({ id: focus.id, status: 'RUNNING' });
+    advance(23);
+    expect(await timer()).toMatchObject({ activeSession: null, nextType: 'SHORT_BREAK', focusInCycle: 1 });
+
+    // Break sessions are not paused when tabs go away.
+    const rest = await start('SHORT_BREAK');
+    await client().post(`${timerPath}/heartbeat`).set('Cookie', ownerCookie).expect(200);
+    advance(5);
+    expect(await timer()).toMatchObject({ activeSession: null, nextType: 'FOCUS', focusInCycle: 1 });
+    expect((await history()).items[0]).toMatchObject({ id: rest.id, status: 'COMPLETED' });
+  });
+
   it('rejects invalid state transitions, invalid input, and requests without account access', async () => {
     const session = await start('FOCUS');
     await client().get(timerPath).expect(401);

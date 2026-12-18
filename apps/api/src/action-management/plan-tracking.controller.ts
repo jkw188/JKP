@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiNotFoundResponse,
+  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse,
   ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
@@ -40,6 +40,7 @@ export class PlanTrackingController {
   @ApiParam({ name: 'itemId', schema: uuid })
   @ApiBody({ schema: openApiSchema(actionStatusInputSchema) })
   @ApiOkResponse({ schema: openApiSchema(actionStatusDtoSchema) })
+  @ApiInternalServerErrorResponse({ description: 'Unable to save the status and audit event' })
   setStatus(
     @Param('periodId', idPipe) periodId: string, @Param('itemId', idPipe) itemId: string,
     @Body() body: unknown, @CurrentUser() user: SessionUser,

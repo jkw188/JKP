@@ -14,7 +14,6 @@ export default async function NewProjectItemPage({ params }: PageProps<'/project
   return (
     <section>
       <ProjectItemBackLink href={href}>{project.name} / {label}</ProjectItemBackLink>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Thêm {singular}</h1>
       <ProjectItemForm projectId={projectId} kind={kind} milestones={milestones} />
     </section>
   );

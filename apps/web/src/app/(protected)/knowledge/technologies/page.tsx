@@ -7,16 +7,16 @@ export default async function TechnologiesPage() {
   const { canWrite } = await requireKnowledgeAccess();
   const { items } = await getTechnologyMappings();
   return (
-    <section className="space-y-6">
+    <section className="workspace-page">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Danh mục công nghệ</h1>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/knowledge" variant="outline">Về Backlog</ButtonLink>
           {canWrite && items.length > 0 && <ButtonLink href="/knowledge/new">Tạo mục</ButtonLink>}
         </div>
       </header>
       {canWrite && <TechnologyMappingForm existingFields={technologyFields(items)} />}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        role="region" aria-label="Danh sách ánh xạ công nghệ" tabIndex={0}>
         {items.length === 0 ? (
           <p className="p-5 text-sm text-slate-700">Chưa có ánh xạ công nghệ.</p>
         ) : (

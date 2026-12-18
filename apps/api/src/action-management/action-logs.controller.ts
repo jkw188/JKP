@@ -4,12 +4,12 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse,
-  ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiQuery, ApiTags,
+  ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiQuery, ApiResponse, ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   actionLogCreateSchema, actionLogDtoSchema, actionLogInputErrorSchema, actionLogListSchema, actionLogQuerySchema,
-  actionLogUpdateSchema, Permission, type SessionUser,
+  actionLogUpdateSchema, featureAccessErrorSchema, Permission, type SessionUser,
 } from '@jkp/contracts';
 import type { Response } from 'express';
 import type { ZodType } from 'zod';
@@ -19,6 +19,11 @@ import { ActionLogsService } from './action-logs.service';
 
 const idPipe = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
 const queryFields = actionLogQuerySchema.shape;
+const ApiFeatureLocked = () => ApiResponse({
+  status: HttpStatus.LOCKED,
+  description: 'FEATURE_LOCKED when Action Log is read-only',
+  schema: openApiSchema(featureAccessErrorSchema),
+});
 
 function validateLogInput<T>(schema: ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -33,7 +38,7 @@ function validateLogInput<T>(schema: ZodType<T>, input: unknown): T {
 @ApiTags('Action Log')
 @ApiCookieAuth('session')
 @ApiUnauthorizedResponse({ description: 'Invalid session' })
-@ApiForbiddenResponse({ description: 'Missing required permission' })
+@ApiForbiddenResponse({ description: 'Missing required permission or FEATURE_DISABLED when Action Log is disabled' })
 @ApiBadRequestResponse({ description: 'Invalid Action Log input', schema: openApiSchema(actionLogInputErrorSchema) })
 @ApiNotFoundResponse({ description: 'Action or log not found in the account' })
 @RequirePermissions(Permission.ActionPlanRead, Permission.ActionLogRead)
@@ -58,6 +63,7 @@ export class ActionLogsController {
   @ApiCreatedResponse({ schema: openApiSchema(actionLogDtoSchema) })
   @ApiOkResponse({ description: 'Idempotent replay of an existing log', schema: openApiSchema(actionLogDtoSchema) })
   @ApiConflictResponse({ description: 'Request ID already used with different input' })
+  @ApiFeatureLocked()
   async create(@Body() body: unknown, @CurrentUser() user: SessionUser, @Res({ passthrough: true }) response: Response) {
     const { log, created } = await this.logs.create(user.userId, validateLogInput(actionLogCreateSchema, body));
     response.status(created ? HttpStatus.CREATED : HttpStatus.OK);
@@ -74,6 +80,7 @@ export class ActionLogsController {
   @RequirePermissions(Permission.ActionLogWrite)
   @ApiBody({ schema: { ...openApiSchema(actionLogUpdateSchema), minProperties: 1 } })
   @ApiOkResponse({ schema: openApiSchema(actionLogDtoSchema) })
+  @ApiFeatureLocked()
   update(@Param('id', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.logs.update(user.userId, id, validateLogInput(actionLogUpdateSchema, body));
   }
@@ -82,6 +89,7 @@ export class ActionLogsController {
   @RequirePermissions(Permission.ActionLogWrite)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()
+  @ApiFeatureLocked()
   remove(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.logs.remove(user.userId, id);
   }

@@ -11,12 +11,12 @@ export default async function QuarterProjectsPage() {
   const { items: projects } = await getQuarterProjects();
 
   return (
-    <section>
+    <section className="workspace-page">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Dự án quý</h1>
         {canWrite && <ButtonLink href="/quarter-projects/new">Tạo dự án</ButtonLink>}
       </div>
-      <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        role="region" aria-label="Danh sách dự án quý" tabIndex={0}>
         {projects.length === 0 ? (
           <p className="p-6 text-sm text-slate-700">Chưa có dự án quý.</p>
         ) : (

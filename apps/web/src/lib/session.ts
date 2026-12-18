@@ -5,7 +5,7 @@ import { cache } from 'react';
 import type { Account, EffectivePreferences, SessionUser } from '@jkp/contracts';
 import { ApiError, readApiResponse } from './api';
 
-const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+const apiUrl = (process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:24000').replace(/\/$/, '');
 
 export async function authenticatedGet<T>(path: string): Promise<T> {
   const token = (await cookies()).get('jkp_session')?.value;
@@ -28,7 +28,7 @@ async function getAccountData<T>(path: string): Promise<T | null> {
   }
 }
 
-export const getSession = cache(() => getAccountData<SessionUser>('/auth/me'));
+export const getSession = cache(() => getAccountData<SessionUser>('/auth/session'));
 export const getAccount = () => getAccountData<Account>('/account');
 
 export async function getEffectivePreferences() {

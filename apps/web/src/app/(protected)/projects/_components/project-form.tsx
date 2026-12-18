@@ -79,7 +79,7 @@ export function ProjectForm({ project }: { project?: ProjectDto }) {
         </div>
       </fieldset>
       {errors.root && <p role="alert" className="mt-4 text-sm text-red-700">{errors.root.message}</p>}
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="workspace-form-actions mt-4">
         <Button type="submit" disabled={saving || (!!project && !isDirty)}>
           {saving ? 'Đang lưu…' : project ? 'Lưu thay đổi' : 'Tạo dự án'}
         </Button>

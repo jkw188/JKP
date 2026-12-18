@@ -20,6 +20,7 @@ export const subjectCreateSchema = roadmapCreateSchema.extend({ position: positi
 export const subjectUpdateSchema = subjectCreateSchema.partial().refine(hasUpdates, updateMessage);
 export const lessonCreateSchema = subjectCreateSchema;
 export const lessonUpdateSchema = lessonCreateSchema.extend({
+  subjectId: z.uuid('Chọn môn học hợp lệ.').nullable(),
   status: lessonStatusSchema,
   progressNote: progressNote.nullish(),
 }).partial().refine(hasUpdates, updateMessage);
@@ -37,7 +38,8 @@ const namedItem = z.strictObject({
 export const roadmapDtoSchema = namedItem.extend({ accountId: z.uuid() });
 export const subjectDtoSchema = namedItem.extend({ roadmapId: z.uuid(), position });
 export const lessonDtoSchema = namedItem.extend({
-  subjectId: z.uuid(),
+  roadmapId: z.uuid(),
+  subjectId: z.uuid().nullable(),
   position,
   status: lessonStatusSchema,
   progressNote: progressNote.nullable(),
@@ -47,6 +49,30 @@ const subjectSummarySchema = subjectDtoSchema.extend({ progress: learningProgres
 export const roadmapListSchema = z.strictObject({ items: z.array(roadmapSummarySchema) });
 export const roadmapDetailSchema = roadmapSummarySchema.extend({ subjects: z.array(subjectSummarySchema) });
 export const subjectDetailSchema = subjectSummarySchema.extend({ lessons: z.array(lessonDtoSchema) });
+
+const sessionDate = z.iso.date('Chọn ngày học hợp lệ.')
+  .refine(value => !value.startsWith('0000-'), 'Chọn ngày học hợp lệ.');
+const sessionFields = z.strictObject({ date: sessionDate, completed: z.boolean() });
+export const learningSessionCreateSchema = sessionFields.pick({ date: true }).extend({ lessonId: z.uuid() });
+export const learningSessionUpdateSchema = sessionFields.partial().refine(hasUpdates, updateMessage);
+export const learningSessionSchema = sessionFields.extend({ id: z.uuid(), lessonId: z.uuid() });
+export const learningReviewQualitySchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
+export const learningReviewSchema = z.strictObject({ quality: learningReviewQualitySchema, reviewedOn: sessionDate.optional() });
+export const learningReviewResultSchema = z.strictObject({ reviewedOn: sessionDate, dueOn: sessionDate, scheduledOn: sessionDate.nullable() });
+const pathwaySessionSchema = learningSessionSchema.extend({
+  automatic: z.boolean(),
+  reviewedOn: sessionDate.nullable(),
+  reviewQuality: learningReviewQualitySchema.nullable(),
+});
+export const learningScheduleSchema = z.strictObject({
+  today: sessionDate,
+  unassignedLessons: z.array(lessonDtoSchema.pick({ id: true, title: true })),
+  subjects: z.array(z.strictObject({
+    ...subjectDtoSchema.pick({ id: true, title: true }).shape,
+    lessons: z.array(lessonDtoSchema.pick({ id: true, title: true })),
+  })),
+  sessions: z.array(pathwaySessionSchema),
+});
 
 export type RoadmapCreate = z.infer<typeof roadmapCreateSchema>;
 export type RoadmapUpdate = z.infer<typeof roadmapUpdateSchema>;
@@ -62,3 +88,10 @@ export type LessonDto = z.infer<typeof lessonDtoSchema>;
 export type RoadmapList = z.infer<typeof roadmapListSchema>;
 export type RoadmapDetailDto = z.infer<typeof roadmapDetailSchema>;
 export type SubjectDetailDto = z.infer<typeof subjectDetailSchema>;
+export type LearningSessionCreate = z.infer<typeof learningSessionCreateSchema>;
+export type LearningSessionUpdate = z.infer<typeof learningSessionUpdateSchema>;
+export type LearningSessionDto = z.infer<typeof learningSessionSchema>;
+export type LearningScheduleDto = z.infer<typeof learningScheduleSchema>;
+export type LearningReviewQuality = z.infer<typeof learningReviewQualitySchema>;
+export type LearningReview = z.infer<typeof learningReviewSchema>;
+export type LearningReviewResult = z.infer<typeof learningReviewResultSchema>;

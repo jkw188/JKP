@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { ProductForm } from './product-form';
 
 export function ProductsPanel({ projectId, products, canWrite }: {
@@ -28,7 +29,7 @@ export function ProductsPanel({ projectId, products, canWrite }: {
   }
 
   return (
-    <section className="mt-9" aria-labelledby="products-heading">
+    <section className="workspace-page" aria-labelledby="products-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="products-heading" className="text-xl font-bold">Sản phẩm</h2>
         {canWrite && (
@@ -39,9 +40,11 @@ export function ProductsPanel({ projectId, products, canWrite }: {
         )}
       </div>
       {editor && (
-        <ProductForm key={editor === 'new' ? 'new' : editor.id} projectId={projectId}
-          product={editor === 'new' ? undefined : editor} initialField={field}
-          onSaved={onSaved} onCancel={() => setEditor(null)} />
+        <WorkspaceDialog title={editor === 'new' ? 'Thêm sản phẩm' : 'Sửa sản phẩm'} onClose={() => setEditor(null)}>
+          <ProductForm key={editor === 'new' ? 'new' : editor.id} projectId={projectId}
+            product={editor === 'new' ? undefined : editor} initialField={field}
+            onSaved={onSaved} onCancel={() => setEditor(null)} />
+        </WorkspaceDialog>
       )}
       {savedMessage && <p role="status" className="mt-4 text-sm text-teal-900">{savedMessage}</p>}
       {fields.length > 0 && (
@@ -55,7 +58,8 @@ export function ProductsPanel({ projectId, products, canWrite }: {
           {field && <Button type="button" variant="outline" onClick={() => setField('')}>Bỏ lọc</Button>}
         </div>
       )}
-      <div aria-busy={refreshing} className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div aria-busy={refreshing} className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        role="region" aria-label="Danh sách sản phẩm" tabIndex={0}>
         {visibleProducts.length === 0 ? (
           <p className="p-5 text-sm text-slate-700">
             {field ? 'Không có sản phẩm trong lĩnh vực đã chọn.' : 'Dự án chưa có sản phẩm.'}
