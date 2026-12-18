@@ -14,7 +14,12 @@ import { TaskAssignmentForm, TaskCreateRow, taskGroupLabels, type TaskEditor } f
 const taskPath = '/task-assignments';
 const itemHeight = 68;
 type GroupPage = TaskAssignmentPage & { priorityGroup: TaskPriorityGroup };
-type Board = { summary: TaskAssignmentSummary; groups: GroupPage[]; completed: CompletedTaskAssignmentPage };
+type Board = {
+  summary: TaskAssignmentSummary;
+  groups: GroupPage[];
+  completed: CompletedTaskAssignmentPage;
+  selectedTask?: TaskAssignmentDto;
+};
 type Pending = 'board' | 'write' | 'completed' | TaskPriorityGroup | null;
 type BoardTab = 'tasks' | 'stats' | 'completed';
 type LayoutMode = 'quadrants' | 'columns';
@@ -55,7 +60,16 @@ function getCompleted(cursor?: string, signal?: AbortSignal) {
   return api<CompletedTaskAssignmentPage>(`${taskPath}/completed${qs ? `?${qs}` : ''}`, { signal });
 }
 
-export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
+async function getSelectedTask(taskId?: string, signal?: AbortSignal) {
+  if (!taskId) return;
+  try {
+    return await api<TaskAssignmentDto>(`${taskPath}/${taskId}`, { signal });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 404) throw error;
+  }
+}
+
+export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; taskId?: string }) {
   const [board, setBoard] = useState<Board>();
   const [pending, setPending] = useState<Pending>('board');
   const [loadError, setLoadError] = useState('');
@@ -72,23 +86,27 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
   const [dragging, setDragging] = useState<TaskAssignmentDto | null>(null);
   const [dropTarget, setDropTarget] = useState<TaskPriorityGroup | null>(null);
   const editorTrigger = useRef<HTMLElement | null>(null);
+  const selectedRow = useRef<HTMLLIElement>(null);
+  const missingTaskStatus = useRef<HTMLParagraphElement>(null);
+  const appliedFocus = useRef(false);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [summary, groups, completed] = await Promise.all([
+      const [summary, groups, completed, selectedTask] = await Promise.all([
         api<TaskAssignmentSummary>(`${taskPath}/summary`, { signal }),
         Promise.all(taskPriorityGroupSchema.options.map(async priorityGroup => ({
           priorityGroup, ...await getGroup(priorityGroup, undefined, signal),
         }))),
         getCompleted(undefined, signal),
+        getSelectedTask(taskId, signal),
       ]);
       if (signal?.aborted) return;
-      setBoard({ summary, groups, completed });
+      setBoard({ summary, groups, completed, selectedTask });
       setLoadError('');
     } catch (error) {
       if (!signal?.aborted) setLoadError(`Không tải được bảng. ${apiMessage(error)}`);
     }
-  }, []);
+  }, [taskId]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -97,6 +115,15 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
     });
     return () => request.abort();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!taskId || appliedFocus.current) return;
+    const target = selectedRow.current ?? missingTaskStatus.current;
+    if (!target) return;
+    appliedFocus.current = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest' });
+  }, [activeTab, board, taskId]);
 
   async function reload() {
     setPending('board');
@@ -225,8 +252,7 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
     }
   }
 
-  async function nextPage(group: GroupPage) {
-    const current = pages[group.priorityGroup] ?? 0;
+  async function nextPage(group: GroupPage, current: number) {
     if ((current + 1) * pageSize >= group.items.length) await loadMore(group);
     setPages(value => ({ ...value, [group.priorityGroup]: current + 1 }));
   }
@@ -259,6 +285,7 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
 
   const locked = pending !== null || Boolean(loadError);
   const busy = locked || Boolean(editor);
+  const selectedTask = board?.selectedTask;
 
   const onTimeOpen = board ? Math.max(0, board.summary.totalOpen - board.summary.overdueOpen) : 0;
   const overdueRate = board && board.summary.totalOpen > 0
@@ -269,6 +296,11 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
     <section className="workspace-page task-board-page relative">
       <div className="workspace-panel flex flex-col gap-3 overflow-hidden! pb-16">
         {pending === 'board' && <p role="status" className="text-sm text-slate-600">Đang tải bảng…</p>}
+        {taskId && board && !selectedTask && !notice && (
+          <p ref={missingTaskStatus} role="status" tabIndex={-1} className="text-sm text-slate-600">
+            Task không còn trong bảng đang mở.
+          </p>
+        )}
         {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
         {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
         {loadError && (
@@ -293,9 +325,12 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
             }`}
           >
             {board.groups.map(group => {
-              const page = Math.min(pages[group.priorityGroup] ?? 0, Math.max(0, Math.ceil(group.items.length / pageSize) - 1));
-              const visible = group.items.slice(page * pageSize, (page + 1) * pageSize);
-              const hasNext = (page + 1) * pageSize < group.items.length || Boolean(group.nextCursor);
+              const items = selectedTask?.priorityGroup === group.priorityGroup
+                ? [selectedTask, ...group.items.filter(task => task.id !== selectedTask.id)]
+                : group.items;
+              const page = Math.min(pages[group.priorityGroup] ?? 0, Math.max(0, Math.ceil(items.length / pageSize) - 1));
+              const visible = items.slice(page * pageSize, (page + 1) * pageSize);
+              const hasNext = (page + 1) * pageSize < items.length || Boolean(group.nextCursor);
               const isCreating = creating === group.priorityGroup;
               return (
                 <section key={group.priorityGroup} aria-labelledby={`tasks-${group.priorityGroup}`}
@@ -325,27 +360,31 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
                       </p>
                     ) : (
                       <ul className="divide-y divide-slate-100">
-                        {visible.map(task => (
-                          <li key={task.id} tabIndex={canWrite ? 0 : undefined}
-                            draggable={canWrite && !busy}
-                            onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; setDragging(task); }}
-                            onDragEnd={() => { setDragging(null); setDropTarget(null); }}
-                            onDoubleClick={event => event.stopPropagation()}
-                            onContextMenu={event => {
-                              if (!canWrite) return;
-                              event.preventDefault();
-                              setMenu({ task, x: event.clientX, y: event.clientY });
-                            }}
-                            className={`space-y-1 px-4 py-3 ${canWrite ? 'cursor-grab' : ''} ${dragging?.id === task.id ? 'opacity-50' : ''}`}>
-                            <p className="line-clamp-1 whitespace-pre-wrap wrap-anywhere text-sm font-semibold">{task.title}</p>
-                            {task.dueDate && (
-                              <p className="text-xs text-slate-600">
-                                Hạn <time dateTime={task.dueDate}>{formatDate(task.dueDate)}</time>
-                                {task.dueDate < board.summary.asOfDate && <span className="ml-2 font-semibold text-red-700">Quá hạn</span>}
-                              </p>
-                            )}
-                          </li>
-                        ))}
+                        {visible.map(task => {
+                          const isSelected = task.id === selectedTask?.id;
+                          return (
+                            <li key={task.id} ref={isSelected ? selectedRow : undefined}
+                              tabIndex={canWrite ? 0 : isSelected ? -1 : undefined}
+                              draggable={canWrite && !busy}
+                              onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; setDragging(task); }}
+                              onDragEnd={() => { setDragging(null); setDropTarget(null); }}
+                              onDoubleClick={event => event.stopPropagation()}
+                              onContextMenu={event => {
+                                if (!canWrite) return;
+                                event.preventDefault();
+                                setMenu({ task, x: event.clientX, y: event.clientY });
+                              }}
+                              className={`space-y-1 px-4 py-3 ${canWrite ? 'cursor-grab' : ''} ${dragging?.id === task.id ? 'opacity-50' : ''} ${isSelected ? 'bg-teal-50 ring-2 ring-inset ring-teal-700' : ''}`}>
+                              <p className="line-clamp-1 whitespace-pre-wrap wrap-anywhere text-sm font-semibold">{task.title}</p>
+                              {task.dueDate && (
+                                <p className="text-xs text-slate-600">
+                                  Hạn <time dateTime={task.dueDate}>{formatDate(task.dueDate)}</time>
+                                  {task.dueDate < board.summary.asOfDate && <span className="ml-2 font-semibold text-red-700">Quá hạn</span>}
+                                </p>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                   </div>
@@ -356,7 +395,7 @@ export function TaskAssignmentBoard({ canWrite }: { canWrite: boolean }) {
                       {pending === group.priorityGroup ? 'Đang tải…' : `Trang ${page + 1}`}
                     </span>
                     <Button type="button" variant="outline" className="px-2.5" disabled={locked || !hasNext}
-                      onClick={() => void nextPage(group)}>Sau</Button>
+                      onClick={() => void nextPage({ ...group, items }, page)}>Sau</Button>
                   </div>
                 </section>
               );

@@ -10,6 +10,7 @@ import { requireSession } from '@/lib/session';
 import { ActionLogMenu } from './action-log-menu';
 import { LogoutButton } from './logout-button';
 import { MenuLink } from './menu-link';
+import { NotificationInbox } from './notification-inbox';
 import { PageSearch, type SearchPage } from './page-search';
 import { PomodoroProvider } from './pomodoro/pomodoro-provider';
 import { WorkspaceContent } from './workspace-content';
@@ -90,10 +91,11 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       <WorkspaceNavigation groups={groups}
         home={<MenuLink href="/dashboard"><LayoutDashboard size={17} aria-hidden="true" /> Tổng quan</MenuLink>} />
       <div className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex min-h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
+        <header className="relative flex min-h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
           <div className="w-full min-w-0 max-w-xs flex-1"><PageSearch pages={searchPages} /></div>
           <div className="ml-auto flex min-w-0 shrink-0 items-center gap-3">
             <span className="hidden max-w-44 truncate text-sm font-semibold sm:block" title={user.displayName}>{user.displayName}</span>
+            {has(Permission.TaskAssignmentRead) && <NotificationInbox key={user.userId} />}
             <LogoutButton />
           </div>
         </header>
