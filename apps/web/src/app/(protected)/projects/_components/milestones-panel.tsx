@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { ProjectDate, projectStatusLabels, StatusLabel } from './project-display';
 import { blankToNull, ProjectField } from './project-field';
@@ -51,31 +52,31 @@ function MilestoneForm({ projectId, milestone, onCancel, onSaved, onUnavailable 
   });
 
   return (
-    <form onSubmit={submit} noValidate className="mt-4 rounded-xl border border-slate-200 bg-white p-5"
-      aria-labelledby="milestone-form-heading">
-      <h3 id="milestone-form-heading" className="text-base font-semibold">{milestone ? 'Sửa mốc' : 'Thêm mốc'}</h3>
-      <fieldset disabled={isSubmitting} className="mt-4 space-y-5">
-        <ProjectField label="Tên mốc" error={errors.name?.message}>
-          {attributes => <input {...attributes} {...register('name')} required autoFocus />}
-        </ProjectField>
-        <ProjectField label="Mô tả" error={errors.description?.message}>
-          {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })} rows={3} />}
-        </ProjectField>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <ProjectField label="Trạng thái" error={errors.status?.message}>
-            {attributes => (
-              <select {...attributes} {...register('status')}>
-                {milestoneStatusSchema.options.map(status => <option key={status} value={status}>{projectStatusLabels[status]}</option>)}
-              </select>
-            )}
+    <form onSubmit={submit} noValidate>
+      <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <ProjectField label="Tên mốc" error={errors.name?.message}>
+            {attributes => <input {...attributes} {...register('name')} required autoFocus />}
           </ProjectField>
-          <ProjectField label="Hạn" error={errors.dueDate?.message}>
-            {attributes => <input {...attributes} {...register('dueDate', { setValueAs: blankToNull })} type="date" />}
+        </div>
+        <ProjectField label="Trạng thái" error={errors.status?.message}>
+          {attributes => (
+            <select {...attributes} {...register('status')}>
+              {milestoneStatusSchema.options.map(status => <option key={status} value={status}>{projectStatusLabels[status]}</option>)}
+            </select>
+          )}
+        </ProjectField>
+        <ProjectField label="Hạn" error={errors.dueDate?.message}>
+          {attributes => <input {...attributes} {...register('dueDate', { setValueAs: blankToNull })} type="date" />}
+        </ProjectField>
+        <div className="sm:col-span-2">
+          <ProjectField label="Mô tả" error={errors.description?.message}>
+            {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })} rows={2} />}
           </ProjectField>
         </div>
       </fieldset>
       {errors.root && <p role="alert" className="mt-4 text-sm text-red-700">{errors.root.message}</p>}
-      <div className="mt-5 flex flex-wrap gap-3">
+      <div className="workspace-form-actions mt-4">
         <Button type="submit" disabled={isSubmitting || (!!milestone && !isDirty)}>{isSubmitting ? 'Đang lưu…' : 'Lưu mốc'}</Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>Hủy</Button>
       </div>
@@ -105,22 +106,25 @@ export function MilestonesPanel({ projectId, milestones, canWrite }: {
   }
 
   return (
-    <section className="mt-9" aria-labelledby="milestones-heading">
+    <section className="workspace-page" aria-labelledby="milestones-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="milestones-heading" className="text-xl font-semibold">Các mốc</h2>
         {canWrite && <Button type="button" onClick={() => openForm('new')} disabled={!!form || refreshing}>Thêm mốc</Button>}
       </div>
       {canWrite && form && (
-        <MilestoneForm projectId={projectId} milestone={form === 'new' ? undefined : form}
-          onCancel={() => setForm(null)} onSaved={() => refreshList('Đã lưu mốc.')}
-          onUnavailable={message => refreshList(message, true)} />
+        <WorkspaceDialog title={form === 'new' ? 'Thêm mốc' : 'Sửa mốc'} onClose={() => setForm(null)}>
+          <MilestoneForm projectId={projectId} milestone={form === 'new' ? undefined : form}
+            onCancel={() => setForm(null)} onSaved={() => refreshList('Đã lưu mốc.')}
+            onUnavailable={message => refreshList(message, true)} />
+        </WorkspaceDialog>
       )}
       {notice && (
         <p className={`mt-4 text-sm ${notice.error ? 'text-red-700' : 'text-teal-800'}`} role={notice.error ? 'alert' : 'status'}>
           {notice.message}
         </p>
       )}
-      <div aria-busy={refreshing} className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      <div aria-busy={refreshing} className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        role="region" aria-label="Danh sách mốc" tabIndex={0}>
         {milestones.length === 0 ? (
           <p className="p-5 text-sm text-slate-700">Dự án chưa có mốc.</p>
         ) : (

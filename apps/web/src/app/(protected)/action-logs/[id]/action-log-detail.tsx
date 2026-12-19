@@ -47,7 +47,6 @@ export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today 
   if (editing) {
     return (
       <div className="space-y-6">
-        <h1 className="text-3xl font-bold tracking-tight">{locked ? 'Bản nháp Action Log' : 'Sửa Action Log'}</h1>
         {locked && <><ActionLogNotice /><Button type="button" variant="outline" onClick={() => setEditing(false)}>Về chi tiết</Button></>}
         <ActionLogForm log={log} timeZone={timeZone} today={today} canWrite={canWrite} onCancel={() => setEditing(false)} onSave={saved => {
           setSavedLog(saved);

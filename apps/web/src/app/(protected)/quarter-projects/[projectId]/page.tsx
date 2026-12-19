@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ButtonLink } from '@/components/ui/button';
+import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
 import { getQuarterProducts, getQuarterProject, requireQuarterProjectAccess } from '@/lib/quarterly-planning';
 import { PeriodDates } from '../_components/period-dates';
 import { ProductsPanel } from '../_components/products-panel';
@@ -10,7 +11,7 @@ export default async function QuarterProjectPage({ params }: { params: Promise<{
   const [project, { items: products }] = await Promise.all([getQuarterProject(projectId), getQuarterProducts(projectId)]);
 
   return (
-    <>
+    <section className="workspace-page">
       <section aria-labelledby="quarter-project-heading">
         <Link href="/quarter-projects" className="text-sm font-semibold text-teal-900 underline-offset-4 hover:underline">
           Về danh sách dự án quý
@@ -22,7 +23,10 @@ export default async function QuarterProjectPage({ params }: { params: Promise<{
           </div>
           {canWrite && <ButtonLink href={`/quarter-projects/${project.id}/edit`} variant="outline">Sửa dự án</ButtonLink>}
         </div>
-        <dl className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+      </section>
+      <WorkspaceTabs key={project.id} label="Mục dự án quý" tabs={[
+        { id: 'overview', label: 'Thông tin', content: (
+        <dl className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-sm">
           <div>
             <dt className="font-semibold">Kỳ quý</dt>
             <dd className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
@@ -34,8 +38,10 @@ export default async function QuarterProjectPage({ params }: { params: Promise<{
             <dd className="mt-1 whitespace-pre-wrap break-words">{project.objective}</dd>
           </div>
         </dl>
-      </section>
-      <ProductsPanel key={project.id} projectId={project.id} products={products} canWrite={canWrite} />
-    </>
+        ) },
+        { id: 'products', label: 'Sản phẩm', scroll: false,
+          content: <ProductsPanel projectId={project.id} products={products} canWrite={canWrite} /> },
+      ]} />
+    </section>
   );
 }

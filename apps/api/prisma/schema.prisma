@@ -8,37 +8,37 @@ datasource db {
 }
 
 model User {
-  id           String      @id @default(uuid()) @db.Uuid
-  email        String      @unique
-  displayName  String      @db.VarChar(80)
-  passwordHash String
-  permissions  String[]    @default([])
-  active       Boolean     @default(true)
-  createdAt    DateTime    @default(now())
-  sessions     Session[]
-  planPeriods  PlanPeriod[]
-  quarterProjects QuarterProject[]
-  projects        Project[]
-  evidence        Evidence[]
-  roadmaps        LearningRoadmap[]
-  technologyMappings TechnologyMapping[]
-  actionFields ActionField[]
-  taskAssignments TaskAssignment[]
-  notifications   Notification[]
-  blockingDays    BlockingDay[]
-  timetableItems  TimetableItem[]
-  timetableRequests TimetableRequest[]
-  actionLogRequests ActionLogRequest[]
-  actionLogs        ActionLog[]
-  preferences      UserPreferences?
-  pomodoroTimer     PomodoroTimer?
-  pomodoroSessions  PomodoroSession[]
-  financeCategories FinanceCategory[]
+  id                  String                   @id @default(uuid()) @db.Uuid
+  email               String                   @unique
+  displayName         String                   @db.VarChar(80)
+  passwordHash        String
+  permissions         String[]                 @default([])
+  active              Boolean                  @default(true)
+  createdAt           DateTime                 @default(now())
+  sessions            Session[]
+  planPeriods         PlanPeriod[]
+  quarterProjects     QuarterProject[]
+  projects            Project[]
+  evidence            Evidence[]
+  roadmaps            LearningRoadmap[]
+  technologyMappings  TechnologyMapping[]
+  actionFields        ActionField[]
+  taskAssignments     TaskAssignment[]
+  notifications       Notification[]
+  blockingDays        BlockingDay[]
+  todayBlockingDays   TodayBlockingDay[]
+  blocks              Block[]
+  actionLogRequests   ActionLogRequest[]
+  actionLogs          ActionLog[]
+  preferences         UserPreferences?
+  pomodoroTimer       PomodoroTimer?
+  pomodoroSessions    PomodoroSession[]
+  financeCategories   FinanceCategory[]
   financeTransactions FinanceTransaction[]
-  financeTracking   FinanceTracking?
-  financeBudgets    FinanceMonthlyBudget[]
-  financeSnapshots  FinanceBalanceSnapshot[]
-  dailyReflections  DailyReflection[]
+  financeTracking     FinanceTracking?
+  financeBudgets      FinanceMonthlyBudget[]
+  financeSnapshots    FinanceBalanceSnapshot[]
+  dailyReflections    DailyReflection[]
 }
 
 enum FeatureCode {
@@ -117,11 +117,11 @@ enum FinanceTransactionType {
 }
 
 model FinanceCategory {
-  id           String               @id @default(uuid()) @db.Uuid
-  accountId    String               @db.Uuid
-  account      User                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  code         String               @db.VarChar(40)
-  label        String               @db.VarChar(80)
+  id           String                    @id @default(uuid()) @db.Uuid
+  accountId    String                    @db.Uuid
+  account      User                      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  code         String                    @db.VarChar(40)
+  label        String                    @db.VarChar(80)
   group        FinanceCategoryGroup
   position     Int
   transactions FinanceTransaction[]
@@ -133,10 +133,10 @@ model FinanceCategory {
 }
 
 model FinanceTracking {
-  accountId String   @id @db.Uuid
-  account   User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  startDate DateTime @db.Date
-  outsideOpeningVnd BigInt @default(0)
+  accountId         String   @id @db.Uuid
+  account           User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  startDate         DateTime @db.Date
+  outsideOpeningVnd BigInt   @default(0)
 }
 
 model FinanceFund {
@@ -206,17 +206,17 @@ model FinanceTransaction {
 }
 
 model TechnologyMapping {
-  id           String          @id @default(uuid()) @db.Uuid
-  accountId    String          @db.Uuid
-  account      User            @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  field        String
-  technology   String
-  prefix       String
-  fieldKey     String
+  id            String          @id @default(uuid()) @db.Uuid
+  accountId     String          @db.Uuid
+  account       User            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  field         String
+  technology    String
+  prefix        String
+  fieldKey      String
   technologyKey String
-  prefixKey    String
-  lastSequence Int             @default(0)
-  items        KnowledgeItem[]
+  prefixKey     String
+  lastSequence  Int             @default(0)
+  items         KnowledgeItem[]
 
   @@unique([accountId, id])
   @@unique([accountId, fieldKey, technologyKey])
@@ -278,14 +278,15 @@ model LearningRoadmap {
   title       String
   description String?
   subjects    LearningSubject[]
+  lessons     LearningLesson[]
 
   @@index([accountId, title, id])
 }
 
 model LearningSubject {
-  id          String          @id @default(uuid()) @db.Uuid
-  roadmapId   String          @db.Uuid
-  roadmap     LearningRoadmap @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  id          String           @id @default(uuid()) @db.Uuid
+  roadmapId   String           @db.Uuid
+  roadmap     LearningRoadmap  @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
   title       String
   description String?
   position    Int
@@ -301,16 +302,40 @@ enum LessonStatus {
 }
 
 model LearningLesson {
-  id           String          @id @default(uuid()) @db.Uuid
-  subjectId    String          @db.Uuid
-  subject      LearningSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  id           String           @id @default(uuid()) @db.Uuid
+  roadmapId    String           @db.Uuid
+  roadmap      LearningRoadmap  @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  subjectId    String?          @db.Uuid
+  subject      LearningSubject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   title        String
   description  String?
   position     Int
-  status       LessonStatus    @default(NOT_STARTED)
+  status       LessonStatus     @default(NOT_STARTED)
   progressNote String?
+  sessions     LearningSession[]
 
   @@index([subjectId, position, id])
+  @@index([roadmapId, subjectId, position, id])
+}
+
+model LearningSession {
+  id              String           @id @default(uuid()) @db.Uuid
+  lessonId        String           @db.Uuid
+  lesson          LearningLesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  date            DateTime         @db.Date
+  completed       Boolean          @default(false)
+  generatedFromId String?          @unique @db.Uuid
+  generatedFrom   LearningSession? @relation("LearningReviewChain", fields: [generatedFromId], references: [id], onDelete: SetNull)
+  nextReview      LearningSession? @relation("LearningReviewChain")
+  reviewedOn      DateTime?        @db.Date
+  reviewQuality   Int?
+  reviewEase      Int?
+  reviewStreak    Int?
+  reviewInterval  Int?
+  replacedReviewDate DateTime? @db.Date
+
+  @@unique([lessonId, date])
+  @@index([lessonId, reviewedOn])
 }
 
 enum ProjectStatus {
@@ -327,31 +352,31 @@ enum MilestoneStatus {
 }
 
 model Project {
-  id          String        @id @default(uuid()) @db.Uuid
-  accountId   String        @db.Uuid
-  account     User          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  status      ProjectStatus @default(PLANNED)
-  startDate   DateTime?     @db.Date
-  targetDate  DateTime?     @db.Date
-  createdAt   DateTime      @default(now())
-  milestones  Milestone[]
-  tasks       ProjectTask[]
+  id           String        @id @default(uuid()) @db.Uuid
+  accountId    String        @db.Uuid
+  account      User          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  status       ProjectStatus @default(PLANNED)
+  startDate    DateTime?     @db.Date
+  targetDate   DateTime?     @db.Date
+  createdAt    DateTime      @default(now())
+  milestones   Milestone[]
+  tasks        ProjectTask[]
   deliverables Deliverable[]
 
   @@index([accountId, createdAt, id])
 }
 
 model Milestone {
-  id          String          @id @default(uuid()) @db.Uuid
-  projectId   String          @db.Uuid
-  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  status      MilestoneStatus @default(PLANNED)
-  dueDate     DateTime?       @db.Date
-  tasks       ProjectTask[]
+  id           String          @id @default(uuid()) @db.Uuid
+  projectId    String          @db.Uuid
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  status       MilestoneStatus @default(PLANNED)
+  dueDate      DateTime?       @db.Date
+  tasks        ProjectTask[]
   deliverables Deliverable[]
 
   @@unique([projectId, id])
@@ -407,21 +432,21 @@ enum EvidenceKind {
 }
 
 model Evidence {
-  id              String       @id @default(uuid()) @db.Uuid
-  accountId       String       @db.Uuid
-  account         User         @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  deliverableId   String       @db.Uuid
-  deliverable     Deliverable  @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid()) @db.Uuid
+  accountId       String        @db.Uuid
+  account         User          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deliverableId   String        @db.Uuid
+  deliverable     Deliverable   @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
   kind            EvidenceKind
-  title           String?      @db.VarChar(255)
+  title           String?       @db.VarChar(255)
   url             String?
-  fileName        String?      @db.VarChar(255)
+  fileName        String?       @db.VarChar(255)
   mimeType        String?
   sizeBytes       Int?
   file            EvidenceFile?
-  clientRequestId String       @db.VarChar(128)
-  requestHash     String       @db.Char(64)
-  createdAt       DateTime     @default(now())
+  clientRequestId String        @db.VarChar(128)
+  requestHash     String        @db.Char(64)
+  createdAt       DateTime      @default(now())
   removedAt       DateTime?
 
   @@unique([accountId, deliverableId, clientRequestId])
@@ -483,57 +508,52 @@ model PomodoroSession {
   durationSeconds       Int
   deadlineAt            DateTime?         @db.Timestamptz(3)
   remainingMilliseconds Int?
+  elapsedMilliseconds   Int?
+  heartbeatAt           DateTime?         @db.Timestamptz(3)
   endedAt               DateTime?         @db.Timestamptz(3)
 
   @@index([accountId, endedAt, id], map: "PomodoroSession_history_idx")
 }
 
 model BlockingDay {
-  accountId String         @db.Uuid
+  accountId String      @db.Uuid
   weekday   Int
   revision  Int
-  account   User           @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  slots     BlockingSlot[]
+  account   User        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  slots     BlockTime[]
 
   @@id([accountId, weekday])
 }
 
-model BlockingSlot {
+model Block {
+  id          String           @id @default(uuid()) @db.Uuid
+  accountId   String           @db.Uuid
+  code        String
+  name        String
+  description String?
+  account     User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  times       BlockTime[]
+  todayTimes  TodayBlockTime[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, code])
+  @@unique([accountId, name])
+  @@map("BLOCK")
+}
+
+model BlockTime {
   accountId   String      @db.Uuid
   weekday     Int
   startMinute Int
   endMinute   Int
-  label       String
+  blockId     String      @db.Uuid
   note        String?
-  day         BlockingDay @relation(fields: [accountId, weekday], references: [accountId, weekday], onDelete: Cascade, map: "BlockingSlot_day_fkey")
+  day         BlockingDay @relation(fields: [accountId, weekday], references: [accountId, weekday], onDelete: Cascade)
+  block       Block       @relation(fields: [accountId, blockId], references: [accountId, id], onDelete: NoAction)
 
   @@id([accountId, weekday, startMinute])
-}
-
-model TimetableItem {
-  id          String            @id @default(uuid()) @db.Uuid
-  accountId   String            @db.Uuid
-  account     User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  date        DateTime          @db.Date
-  title       String
-  startMinute Int
-  endMinute   Int
-  location    String?
-  note        String?
-  request     TimetableRequest?
-
-  @@index([accountId, date, startMinute, id], map: "TimetableItem_week_idx")
-}
-
-model TimetableRequest {
-  accountId       String         @db.Uuid
-  clientRequestId String         @db.VarChar(128)
-  payloadHash     String         @db.Char(64)
-  itemId          String?        @unique @db.Uuid
-  account         User           @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  item            TimetableItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
-
-  @@id([accountId, clientRequestId])
+  @@index([accountId, blockId])
+  @@map("BLOCK_TIME")
 }
 
 enum TaskPriorityGroup {
@@ -587,13 +607,13 @@ enum PeriodType {
 }
 
 model PlanPeriod {
-  id              String           @id @default(uuid()) @db.Uuid
-  accountId       String           @db.Uuid
-  account         User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id              String               @id @default(uuid()) @db.Uuid
+  accountId       String               @db.Uuid
+  account         User                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
   periodType      PeriodType
   label           String
-  startDate       DateTime         @db.Date
-  endDate         DateTime         @db.Date
+  startDate       DateTime             @db.Date
+  endDate         DateTime             @db.Date
   quarterProjects QuarterProject[]
   actionStatuses  ActionPeriodStatus[]
 
@@ -618,9 +638,9 @@ model QuarterProject {
 }
 
 model QuarterProduct {
-  id               String         @id @default(uuid()) @db.Uuid
-  quarterProjectId String         @db.Uuid
-  quarterProject   QuarterProject @relation(fields: [quarterProjectId], references: [id], onDelete: Cascade)
+  id               String                 @id @default(uuid()) @db.Uuid
+  quarterProjectId String                 @db.Uuid
+  quarterProject   QuarterProject         @relation(fields: [quarterProjectId], references: [id], onDelete: Cascade)
   field            String
   name             String
   progress         String?
@@ -674,18 +694,18 @@ model ActionGoal {
 }
 
 model Action {
-  id          String               @id @default(uuid()) @db.Uuid
-  accountId   String               @db.Uuid
-  fieldId     String               @db.Uuid
-  field       ActionField          @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
-  goalId      String?              @db.Uuid
-  goal        ActionGoal?          @relation(fields: [accountId, fieldId, goalId], references: [accountId, fieldId, id], onDelete: NoAction, onUpdate: NoAction)
-  kind        ActionItemKind       @default(ACTION)
-  name        String
-  note        String?
-  blockLabel  String?
-  targets     ActionTarget[]
-  statuses    ActionPeriodStatus[]
+  id           String                 @id @default(uuid()) @db.Uuid
+  accountId    String                 @db.Uuid
+  fieldId      String                 @db.Uuid
+  field        ActionField            @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
+  goalId       String?                @db.Uuid
+  goal         ActionGoal?            @relation(fields: [accountId, fieldId, goalId], references: [accountId, fieldId, id], onDelete: NoAction, onUpdate: NoAction)
+  kind         ActionItemKind         @default(ACTION)
+  name         String
+  note         String?
+  blockLabel   String?
+  targets      ActionTarget[]
+  statuses     ActionPeriodStatus[]
   productLinks QuarterProductAction[]
   logs         ActionLog[]
 
@@ -763,4 +783,29 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId, expiresAt])
+}
+
+model TodayBlockingDay {
+  accountId String           @db.Uuid
+  date      DateTime         @db.Date
+  account   User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  slots     TodayBlockTime[]
+
+  @@id([accountId, date])
+  @@map("TODAY_BLOCKING_DAY")
+}
+
+model TodayBlockTime {
+  accountId   String           @db.Uuid
+  date        DateTime         @db.Date
+  startMinute Int
+  endMinute   Int
+  blockId     String           @db.Uuid
+  note        String?
+  day         TodayBlockingDay @relation(fields: [accountId, date], references: [accountId, date], onDelete: Cascade)
+  block       Block            @relation(fields: [accountId, blockId], references: [accountId, id], onDelete: NoAction)
+
+  @@id([accountId, date, startMinute])
+  @@index([accountId, blockId])
+  @@map("TODAY_BLOCK_TIME")
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ButtonLink } from '@/components/ui/button';
+import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
 import { getProjectDetail, requireProjectAccess } from '@/lib/project-management';
 import { MilestonesPanel } from '../_components/milestones-panel';
 import { ProjectDate, StatusLabel } from '../_components/project-display';
@@ -10,7 +11,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const { project, milestones } = await getProjectDetail(projectId);
 
   return (
-    <>
+    <section className="workspace-page">
       <section aria-labelledby="project-heading">
         <Link href="/projects" className="text-sm font-semibold text-teal-900 underline-offset-4 hover:underline">
           Về danh sách dự án
@@ -19,7 +20,14 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <h1 id="project-heading" className="min-w-0 text-3xl font-bold tracking-tight wrap-break-word">{project.name}</h1>
           {canWrite && <ButtonLink href={`/projects/${project.id}/edit`} variant="outline">Sửa dự án</ButtonLink>}
         </div>
-        <dl className="mt-6 grid gap-5 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-3">
+      </section>
+      <nav className="flex flex-wrap gap-2" aria-label="Công việc và đầu ra của dự án">
+        <ButtonLink href={`/projects/${project.id}/tasks`} variant="outline">Công việc</ButtonLink>
+        <ButtonLink href={`/projects/${project.id}/deliverables`} variant="outline">Đầu ra</ButtonLink>
+      </nav>
+      <WorkspaceTabs key={project.id} label="Mục dự án" tabs={[
+        { id: 'overview', label: 'Thông tin', content: (
+        <dl className="grid gap-5 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-3">
           <div>
             <dt className="font-semibold">Trạng thái</dt>
             <dd className="mt-1"><StatusLabel status={project.status} /></dd>
@@ -39,12 +47,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             </div>
           )}
         </dl>
-      </section>
-      <nav className="flex flex-wrap gap-3" aria-label="Công việc và đầu ra của dự án">
-        <ButtonLink href={`/projects/${project.id}/tasks`} variant="outline">Công việc</ButtonLink>
-        <ButtonLink href={`/projects/${project.id}/deliverables`} variant="outline">Đầu ra</ButtonLink>
-      </nav>
-      <MilestonesPanel key={project.id} projectId={project.id} milestones={milestones} canWrite={canWrite} />
-    </>
+        ) },
+        { id: 'milestones', label: 'Các mốc', scroll: false,
+          content: <MilestonesPanel projectId={project.id} milestones={milestones} canWrite={canWrite} /> },
+      ]} />
+    </section>
   );
 }

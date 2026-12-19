@@ -15,7 +15,6 @@ export default async function EditProjectItemPage({ params }: PageProps<'/projec
   return (
     <section>
       <ProjectItemBackLink href={`${href}/${item.id}`}>{project.name} / {item.title}</ProjectItemBackLink>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Sửa {singular}</h1>
       <ProjectItemForm projectId={projectId} kind={kind} milestones={milestones} item={item} />
     </section>
   );

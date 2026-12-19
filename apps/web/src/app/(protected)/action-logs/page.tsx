@@ -39,9 +39,8 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
   if (typeof result !== 'string' && result.nextCursor) query.set('cursor', result.nextCursor);
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight">Action Log</h1>
         {canWrite && actions.length > 0 && (
           <ButtonLink prefetch={false} href={action ? `/action-logs/new?actionId=${action.id}` : '/action-logs/new'}>
             Ghi Action Log
@@ -50,7 +49,7 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
       </div>
       {state === 'LOCKED' && <ActionLogNotice />}
       <Form action="/action-logs" key={firstPage}
-        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
+        className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 lg:grid-cols-4">
         <label className="space-y-1.5 text-sm font-semibold">
           <span className="block">Action</span>
           <select name="actionId" defaultValue={value('actionId')} className="form-input">
@@ -76,7 +75,7 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
           <input name="to" type="date" defaultValue={value('to')} className="form-input"
             aria-invalid={filters.error?.issues.some(issue => issue.path[0] === 'to')} />
         </label>
-        <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <div className="col-span-full flex flex-wrap gap-2">
           <Button type="submit">Lọc</Button>
           <ButtonLink href="/action-logs" variant="outline">Xóa bộ lọc</ButtonLink>
         </div>
@@ -86,19 +85,22 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
       ) : (
         <>
           {result.items.length > 0 ? (
-            <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-              {result.items.map(log => (
-                <li key={log.id} className="space-y-1 px-5 py-4 wrap-anywhere">
-                  <Link href={`/action-logs/${log.id}`} prefetch={false} className="font-semibold text-teal-800 hover:underline">
-                    {log.title}
-                  </Link>
-                  <p className="text-sm text-slate-600">
-                    {log.actionName} · {actionLogCategoryLabels[log.category]} · <time>{log.logDate}</time>
-                  </p>
-                  <p className="line-clamp-2 whitespace-pre-wrap text-sm text-slate-700">{log.content}</p>
-                </li>
-              ))}
+            <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+              role="region" aria-label="Danh sách Action Log" tabIndex={0}>
+              <ul className="divide-y divide-slate-200">
+                {result.items.map(log => (
+                  <li key={log.id} className="space-y-1 px-5 py-4 wrap-anywhere">
+                    <Link href={`/action-logs/${log.id}`} prefetch={false} className="font-semibold text-teal-800 hover:underline">
+                      {log.title}
+                    </Link>
+                    <p className="text-sm text-slate-600">
+                      {log.actionName} · {actionLogCategoryLabels[log.category]} · <time>{log.logDate}</time>
+                    </p>
+                    <p className="line-clamp-2 whitespace-pre-wrap text-sm text-slate-700">{log.content}</p>
+                  </li>
+                ))}
             </ul>
+            </div>
           ) : (
             <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
               Chưa có Action Log phù hợp với bộ lọc.

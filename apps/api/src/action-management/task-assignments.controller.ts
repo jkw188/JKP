@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
@@ -17,6 +19,7 @@ import {
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -26,6 +29,8 @@ import {
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import {
+  completedTaskAssignmentPageSchema,
+  completedTaskAssignmentsQuerySchema,
   defaultTaskPageSize,
   maxTaskPageSize,
   Permission,
@@ -102,6 +107,27 @@ export class TaskAssignmentsController {
     return this.tasks.summary(user.userId);
   }
 
+  @Get("completed")
+  @ApiQuery({ name: "cursor", type: String, required: false })
+  @ApiQuery({
+    name: "pageSize",
+    required: false,
+    schema: {
+      type: "integer",
+      minimum: 1,
+      maximum: maxTaskPageSize,
+      default: defaultTaskPageSize,
+    },
+  })
+  @ApiOkResponse({ schema: openApiSchema(completedTaskAssignmentPageSchema) })
+  @ApiBadRequestResponse({ description: "Invalid pagination query" })
+  listCompleted(@Query() query: unknown, @CurrentUser() user: SessionUser) {
+    return this.tasks.listCompleted(
+      user.userId,
+      validate(completedTaskAssignmentsQuerySchema, query),
+    );
+  }
+
   @Get(":id")
   @ApiParam({ name: "id", schema: uuid })
   @ApiOkResponse({ schema: openApiSchema(taskAssignmentDtoSchema) })
@@ -154,5 +180,24 @@ export class TaskAssignmentsController {
   @ApiNotFoundResponse({ description: "Task not found in the account" })
   complete(@Param("id", idPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.tasks.complete(user.userId, id);
+  }
+
+  @Delete(":id/completion")
+  @RequirePermissions(Permission.TaskAssignmentWrite)
+  @ApiParam({ name: "id", schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(taskAssignmentDtoSchema) })
+  @ApiNotFoundResponse({ description: "Task not found in the account" })
+  restore(@Param("id", idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.tasks.restore(user.userId, id);
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(Permission.TaskAssignmentWrite)
+  @ApiParam({ name: "id", schema: uuid })
+  @ApiNoContentResponse({ description: "Task deleted" })
+  @ApiNotFoundResponse({ description: "Task not found in the account" })
+  remove(@Param("id", idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.tasks.remove(user.userId, id);
   }
 }

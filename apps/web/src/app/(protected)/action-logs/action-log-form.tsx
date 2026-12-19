@@ -152,7 +152,7 @@ export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps
             {...register('note', { setValueAs: blankToNull })} />
         </Field>
         {canWrite && errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
-        <div className="flex flex-wrap gap-2">
+        <div className="workspace-form-actions">
           {writable && <Button type="submit">{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>}
           {'onCancel' in props
             ? <Button type="button" variant="outline" onClick={props.onCancel}>Hủy</Button>

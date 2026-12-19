@@ -29,6 +29,12 @@ export const taskAssignmentsQuerySchema = z.strictObject({
     .pipe(z.number().int().min(1).max(maxTaskPageSize)).optional(),
 });
 
+export const completedTaskAssignmentsQuerySchema = z.strictObject({
+  cursor: cursorSchema.optional(),
+  pageSize: z.string().regex(/^[1-9]\d*$/).transform(Number)
+    .pipe(z.number().int().min(1).max(maxTaskPageSize)).optional(),
+});
+
 export const taskAssignmentDtoSchema = taskAssignmentCreateSchema.extend({
   id: z.uuid(),
   dueDate: calendarDateSchema.nullable(),
@@ -38,6 +44,10 @@ export const taskAssignmentDtoSchema = taskAssignmentCreateSchema.extend({
 export const taskAssignmentPageSchema = z.strictObject({
   items: z.array(taskAssignmentDtoSchema),
   nextCursor: cursorSchema.nullable(),
+});
+
+export const completedTaskAssignmentPageSchema = taskAssignmentPageSchema.extend({
+  total: z.number().int().nonnegative(),
 });
 
 export const taskAssignmentSummarySchema = z.strictObject({
@@ -50,6 +60,8 @@ export type TaskPriorityGroup = z.infer<typeof taskPriorityGroupSchema>;
 export type TaskAssignmentCreate = z.infer<typeof taskAssignmentCreateSchema>;
 export type TaskAssignmentUpdate = z.infer<typeof taskAssignmentUpdateSchema>;
 export type TaskAssignmentsQuery = z.infer<typeof taskAssignmentsQuerySchema>;
+export type CompletedTaskAssignmentsQuery = z.infer<typeof completedTaskAssignmentsQuerySchema>;
 export type TaskAssignmentDto = z.infer<typeof taskAssignmentDtoSchema>;
 export type TaskAssignmentPage = z.infer<typeof taskAssignmentPageSchema>;
+export type CompletedTaskAssignmentPage = z.infer<typeof completedTaskAssignmentPageSchema>;
 export type TaskAssignmentSummary = z.infer<typeof taskAssignmentSummarySchema>;

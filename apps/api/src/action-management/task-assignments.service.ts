@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type TaskAssignment } from '@prisma/client';
 import {
-  defaultTaskPageSize, type TaskAssignmentCreate, type TaskAssignmentDto, type TaskAssignmentPage,
+  defaultTaskPageSize, type CompletedTaskAssignmentPage, type CompletedTaskAssignmentsQuery,
+  type TaskAssignmentCreate, type TaskAssignmentDto, type TaskAssignmentPage,
   type TaskAssignmentsQuery, type TaskAssignmentSummary, type TaskAssignmentUpdate,
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
@@ -48,6 +49,33 @@ export class TaskAssignmentsService {
     };
   }
 
+  async listCompleted(
+    accountId: string, { cursor, pageSize = defaultTaskPageSize }: CompletedTaskAssignmentsQuery,
+  ): Promise<CompletedTaskAssignmentPage> {
+    const baseWhere: Prisma.TaskAssignmentWhereInput = { accountId, completedAt: { not: null } };
+    const where: Prisma.TaskAssignmentWhereInput = { ...baseWhere };
+    if (cursor) {
+      const [date, id] = cursor.split('~');
+      const completedAt = new Date(date);
+      where.OR = [{ completedAt: { lt: completedAt } }, { completedAt, id: { lt: id } }];
+    }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.taskAssignment.findMany({
+        where, orderBy: [{ completedAt: 'desc' }, { id: 'desc' }], take: pageSize + 1,
+      }),
+      this.prisma.taskAssignment.count({ where: baseWhere }),
+    ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const page = rows.slice(0, pageSize);
+    const last = page.at(-1);
+    return {
+      items: page.map(serializeTask),
+      nextCursor: rows.length > pageSize && last?.completedAt
+        ? `${last.completedAt.toISOString()}~${last.id}`
+        : null,
+      total,
+    };
+  }
+
   async summary(accountId: string, now = new Date()): Promise<TaskAssignmentSummary> {
     const { year, month, day } = Object.fromEntries(
       applicationDateFormatter.formatToParts(now).map(({ type, value }) => [type, value]),
@@ -90,6 +118,19 @@ export class TaskAssignmentsService {
       data: { completedAt: new Date() },
     });
     return serializeTask(task ?? await this.findOwned(accountId, id));
+  }
+
+  async restore(accountId: string, id: string): Promise<TaskAssignmentDto> {
+    const [task] = await this.prisma.taskAssignment.updateManyAndReturn({
+      where: { id, accountId, completedAt: { not: null } },
+      data: { completedAt: null },
+    });
+    return serializeTask(task ?? await this.findOwned(accountId, id));
+  }
+
+  async remove(accountId: string, id: string): Promise<void> {
+    const { count } = await this.prisma.taskAssignment.deleteMany({ where: { id, accountId } });
+    if (!count) throw new NotFoundException('Không tìm thấy task.');
   }
 
   private async findOwned(accountId: string, id: string) {

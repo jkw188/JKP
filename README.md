@@ -36,7 +36,13 @@ Remove-Item Env:JKP_NEW_ACCOUNT_PASSWORD
 pnpm dev
 ```
 
-Mở [JKP](http://localhost:3000). Swagger local ở [API docs](http://127.0.0.1:4000/docs). Dùng URL web đã đặt trong `WEB_ORIGIN` để gửi các thao tác từ trình duyệt.
+Mở [JKP](http://localhost:23000). Swagger local ở [API docs](http://127.0.0.1:24000/docs). Dùng URL web đã đặt trong `WEB_ORIGIN` để gửi các thao tác từ trình duyệt.
+
+## Không gian làm việc
+
+Sau khi đăng nhập, header và điều hướng nằm trong khung cố định theo chiều cao màn hình. Điều hướng gom theo **Công việc**, **Thời gian**, **Học tập**, **Tài chính**, **Cá nhân** và **Quản trị**, tùy quyền của tài khoản. Trên màn hình nhỏ dùng nút **Mở điều hướng** hoặc **Tìm trang**.
+
+Các màn hình có nhiều phần dùng tab. Tab hỗ trợ mũi tên trái/phải, Home và End. Bảng và danh sách dài cuộn trong vùng dữ liệu riêng. Với biểu mẫu hoặc màn hình quá thấp, nội dung đọc và nhập vẫn có thể cuộn trong khung làm việc.
 
 ## US-13
 
@@ -89,15 +95,27 @@ API nằm dưới `/api/task-assignments`. Dùng `GET /summary` để đọc b�
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ bảy của `account:create` cấp quyền Blocking. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none write`. Với tài khoản hiện có, cấp `blocking:read` để xem và thêm `blocking:write` để lưu.
 
-Mở **Thiết lập Blocking**, chọn một trong bảy thứ và lưu cả danh sách. Nhập giờ theo dạng `HH:mm`. Với khối qua nửa đêm, lưu đến `24:00` ở ngày đầu và bắt đầu từ `00:00` ở ngày kế tiếp. Để xóa toàn bộ cấu hình của một thứ, xóa các dòng rồi bấm **Lưu**.
+Mở **Thiết lập Blocking** để xem bảy nhóm cột từ Thứ Hai đến Chủ nhật. Mỗi nhóm chỉ có tiêu đề tên thứ. Ba ô của mỗi khung giờ lần lượt là giờ bắt đầu, giờ kết thúc và khối. Ô khối hiển thị tên khi xem và nhận mã khi sửa.
 
-`GET /api/blocking/week` trả đủ bảy thứ theo ISO. `PUT /api/blocking/week/:weekday` nhận `{ revision, slots }` và trả revision mới của thứ vừa lưu. Khối chồng giờ trả `422` kèm vị trí các dòng. Khi gặp `409`, tải cấu hình mới để đối chiếu với bản đang sửa. `BlockingModule` xuất `BlockingService.readDay(accountId, weekday)` và `readWeek(accountId)` cho Dashboard và lịch tuần.
+Bấm đúp ô đã có dữ liệu, bấm **Chỉnh sửa** hoặc nhấn `Ctrl+E` để sửa. Bấm đúp ô của một thứ trống để mở chế độ sửa và thêm ba ô nhập. Trong khi sửa, nhấn `↓` ở khung cuối để thêm khung trong cùng thứ. Nhấn `→` từ ô Khối hoặc `←` từ ô giờ bắt đầu để thêm khung khi thứ liền kề trống. Mũi tên chuyển giữa các ô và `Enter` trong ô đang sửa sẽ lưu lịch. Biểu tượng ghi chú mở ghi chú của khung giờ. Nhập giờ theo dạng `HH:mm`, chia khối qua nửa đêm tại `24:00` và `00:00`. Xóa hết khung của một thứ rồi lưu để bỏ cấu hình thứ đó.
+
+Trong **Danh mục khối**, bấm **Tạo khối** hoặc bấm đúp vùng trống để tạo một dòng nhập. Bấm đúp khối có sẵn để sửa tại chỗ hoặc bấm chuột phải và chọn **Edit** hoặc **Delete**. Muốn xóa một khối đang được dùng, gỡ nó khỏi lịch và lưu lịch trước. Đổi mã hoặc tên khối giữ các khung giờ theo ID. Mã và tên khối mỗi loại là duy nhất trong tài khoản. Hộp **Chọn khối** của một dòng lịch cũng hỗ trợ tạo khối. Migration chuyển mỗi nhãn cũ thành một khối theo tài khoản với mã `LEGACY-*` và giữ giờ, ghi chú, revision.
+
+**Tải mẫu Excel** xuất lịch đã lưu thành bảy nhóm cột như bảng web, mỗi thứ có ba ô theo thứ tự giờ bắt đầu, giờ kết thúc và mã khối. Ghi chú lịch nằm trong ghi chú Excel của ô mã khối. Trong sheet **Danh mục khối**, thêm dòng để tạo khối hoặc giữ mã và sửa tên, mô tả để cập nhật. Ô mô tả trống xóa mô tả cũ. Mã mới chỉ xuất hiện trong sheet **Blocking** sẽ tự tạo khối với mã làm tên. Cụm mã như `ENG + HSK + KOR` dùng mã `ENG_HSK_KOR` và giữ tên gốc nếu JKP tự tạo khối.
+
+Giữ sheet **Hướng dẫn** để kiểm tra revision. Sửa giờ kết thúc, mã khối hoặc ghi chú để cập nhật khung cùng thứ và giờ bắt đầu. Đổi giờ bắt đầu sẽ chuyển khung sang mốc mới. Xóa nội dung ba ô để bỏ khung khỏi lịch. Dùng **Nhập Excel** để xem bản nháp, rồi bấm **Lưu** để ghi danh mục trước và đồng bộ cả tuần trong cùng một transaction. Việc bỏ một dòng khỏi sheet **Danh mục khối** giữ khối tương ứng trong hệ thống. Tệp `.xlsx` tối đa 5 MB và có revision còn hiệu lực. Mẫu cũ dạng danh sách vẫn có thể nhập.
+
+`GET /api/blocking/schedule` trả đủ bảy thứ theo ISO. `PUT /api/blocking/schedule` lưu các thứ thay đổi trong cùng transaction, kiểm tra revision và phạm vi tài khoản. Khoảng chồng giờ trả `422` kèm thứ và vị trí dòng. Revision cũ trả `409`. `GET/POST /api/blocking/blocks` đọc và tạo khối. `PUT /api/blocking/blocks/:id` sửa mã, tên và mô tả. `DELETE /api/blocking/blocks/:id` trả `204` khi xóa thành công hoặc `409` khi khối đang được dùng. Dashboard và `/api/blocking/week` đọc tên hiện tại từ danh mục.
+
+`PUT /api/blocking/schedule/import` yêu cầu `blocking:write`, nhận danh mục và lịch bảy thứ theo mã khối, trả `{ schedule, blocks }`. Khi nhập vào mã mới khớp nhãn cũ dùng mã hệ thống `LEGACY-*`, JKP giữ ID của khối cũ nếu mã cũ không được dùng trong tệp.
+
+Trên header, bấm **Tìm trang** hoặc nhấn `Ctrl+F`. Tìm theo tên trang có dấu hoặc không dấu, dùng mũi tên để chọn và nhấn `Enter` để mở. Kết quả dựa trên quyền của phiên hiện tại.
 
 ## US-05
 
-Trong **Tổng quan**, chọn một ngày, bấm **Ngày trước**, **Ngày sau** hoặc **Hôm nay** để xem khối giờ. Ngày đã chọn được giữ trong tab khi sang **Thiết lập Blocking**. Khi quay lại, Dashboard đọc lại mẫu vừa lưu. Chế độ **Hôm nay** tự cập nhật ngày theo múi giờ của tài khoản.
+Trong **Tổng quan**, mục **Block hiện tại** hiển thị tên, giờ và ghi chú của khối đang diễn ra theo múi giờ hiệu lực của tài khoản. Khối có hiệu lực từ giờ bắt đầu đến trước giờ kết thúc. Ngoài các khung đã cấu hình, mục này hiện **Không có block**. Dashboard tải lại sau mỗi 30 giây khi tab hiển thị và khi quay lại tab. Mở **Thiết lập Blocking** để xem mẫu tuần.
 
-`GET /api/dashboard/blocking` yêu cầu quyền `blocking:read` và trả `{ date, weekday, timeZone, slots }`. Thêm `?date=YYYY-MM-DD` để xem một ngày cụ thể. Ngày không hợp lệ trả `400`. Khi bỏ tham số `date`, API tính ngày hiện tại từ múi giờ hiệu lực của tài khoản.
+`GET /api/dashboard/blocking/current` yêu cầu quyền `blocking:read` và trả `{ slot }`. Giá trị `slot` là `null` khi không có khối giờ hiện hành. API theo ngày `GET /api/dashboard/blocking` vẫn trả `{ date, weekday, timeZone, slots }` và nhận `?date=YYYY-MM-DD`.
 
 ## US-06
 
@@ -115,21 +133,13 @@ Trong **Action Plan**, chọn **Ghi Action Log** hoặc **Xem log** cạnh Actio
 
 Swagger mô tả CRUD tại `/api/action-logs`. POST mới trả `201`. Gửi lại cùng khóa và cùng nội dung trả `200` với log hiện tại. Cùng khóa với nội dung khác trả `409`. Nếu log đã bị xóa, lần gửi lại trả `404`. Mỗi lần ghi độc lập dùng một `clientRequestId` mới.
 
-## US-15
-
-Chạy `pnpm db:generate` và `pnpm db:migrate`. Đối số thứ mười của `account:create` cấp quyền thời khóa biểu. Ví dụ `pnpm account:create cuong@example.com "Cường" write none none none write none none write` cấp quyền ghi TKB và Blocking. Với tài khoản hiện có, cấp `timetable:read` để xem và `timetable:write` để tạo, sửa hoặc xóa. Lớp Blocking dùng quyền `blocking:read` và liên kết chỉnh sửa yêu cầu `blocking:write`.
-
-Mở **Thời khóa biểu**, chọn tuần hoặc một ngày trong tuần rồi bấm **Thêm** ở cột ngày cần lập lịch. Có thể lưu các mục trùng giờ. Khi đổi ngày sang tuần khác, trang tải lại hai tuần và mở tuần chứa mục vừa lưu. Dùng `24:00` làm giờ kết thúc của phần lịch trước nửa đêm và tạo một mục từ `00:00` vào ngày kế tiếp cho phần còn lại.
-
-`GET /api/timetable` mặc định lấy tuần từ thứ Hai đến Chủ nhật theo múi giờ tài khoản. `POST /api/timetable/items` nhận `clientRequestId`. Gửi lại cùng khóa với cùng nội dung trả `200` và cùng ID. Nội dung khác trả `409`. Khóa của mục đã xóa vẫn được giữ để lần gửi lại trả `404`.
-
 ## US-16
 
 Đăng nhập và mở **Cài đặt cá nhân**. Tài khoản mới dùng `Asia/Ho_Chi_Minh` và thời lượng Pomodoro 25/5/15 phút. Chọn hoặc nhập mã múi giờ IANA, chỉnh thời lượng rồi bấm **Lưu**. Bấm **Khôi phục mặc định** rồi **Lưu** để đặt lại cả bốn trường.
 
 `GET /api/me/preferences` và `PATCH /api/me/preferences` trả toàn bộ tùy chọn hiệu lực của tài khoản trong phiên. Với PATCH, gửi `null` để đặt lại từng trường. Các trường bị bỏ qua giữ giá trị đã lưu. Ví dụ, `{"focusMinutes":null}` đặt thời lượng tập trung về 25 phút. Swagger local mô tả lỗi kiểm tra dữ liệu theo trường. Bảng `UserPreferences` đã có trong migration `20261204010000_us06_pomodoro`.
 
-Sau khi lưu, kiểm tra **Hôm nay** trên Tổng quan, **Tuần này** trong Thời khóa biểu và ngày mặc định khi ghi Action Log. Pomodoro dùng thời lượng mới từ lần bắt đầu tiếp theo. Kiểm tra mặc định và dữ liệu đã lưu bằng hai tài khoản riêng.
+Sau khi lưu, kiểm tra **Hôm nay** trên Tổng quan và ngày mặc định khi ghi Action Log. Pomodoro dùng thời lượng mới từ lần bắt đầu tiếp theo. Kiểm tra mặc định và dữ liệu đã lưu bằng hai tài khoản riêng.
 
 ## US-14
 
@@ -201,6 +211,14 @@ Mở **Nhật ký cá nhân**. Trang mở vào hôm nay theo múi giờ trong **
 
 `GET /api/reflections?month=YYYY-MM` chỉ trả danh sách ngày có bản ghi. `GET /api/reflections/:entryDate` trả `{ entryDate, entry }` và `entry` là `null` khi chưa có bản ghi. `PUT` cùng đường dẫn nhận revision `0` để tạo, revision hiện tại để sửa và `null` cho trường bỏ trống. `PUT` trả `201` khi tạo, `200` khi cập nhật hoặc gửi lại cùng nội dung, và `409` khi revision cũ có nội dung khác. Các ca US-11-TC01 đến TC07 được đối chiếu trong `apps/api/test/personal-reflection.e2e-spec.ts`.
 
+## US-21
+
+Chạy `pnpm db:generate` và `pnpm db:migrate`. API quét task quá hạn khi khởi động và mỗi giờ sau đó. Ngày quét tính theo múi giờ trong **Cài đặt cá nhân** của chủ task, mặc định `Asia/Ho_Chi_Minh`.
+
+Đăng nhập bằng tài khoản có `task-assignment:read`. Sau khi tạo task mở có hạn trước hôm nay và chạy lượt quét, mở chuông, bật **Chỉ chưa đọc** rồi chọn thông báo. Số chưa đọc giảm và bảng **Task Assignment** làm nổi bật task nguồn. Khi task đã hoàn thành, thông báo vẫn có thể mở bảng hiện hành. Quyền đọc Task Assignment đủ để đánh dấu thông báo của chính mình đã đọc.
+
+Swagger local mô tả `GET /api/notifications`, `PUT /api/notifications/:id/read` và `GET /api/task-assignments/:id`. Các ca US-21-TC01 đến TC07 nằm trong `apps/api/test/notifications.e2e-spec.ts` và dùng đồng hồ giả lập cho lượt quét.
+
 ## US-22
 
 Chạy `pnpm db:generate` và `pnpm db:migrate`. Cấp `analytics:read` trong `User.permissions` hoặc dùng đối số thứ mười sáu `read` của `account:create`. Nhóm Action cần `action-plan:read`. Action Log cần thêm `action-log:read`, còn sản phẩm quý và số Action liên kết cần thêm `quarter-project:read`.
@@ -228,13 +246,6 @@ Mở **Quản trị chức năng** bằng tài khoản có `feature-control:read
 Chọn **Khóa (chỉ đọc)** để giữ danh sách, chi tiết và số liệu báo cáo. API ghi trả `423 FEATURE_LOCKED`. Chọn **Tắt** để ẩn menu, chặn API Action Log với `403 FEATURE_DISABLED` và báo nhóm Action Log là `UNAVAILABLE`. Chọn **Bật** để tra lại bản ghi đã lưu. Tài khoản có `audit:read:system` xem từng thay đổi đã commit trong **Lịch sử thao tác → Hệ thống**.
 
 Mở **Lịch sử thao tác**, chọn phạm vi Cá nhân hoặc Hệ thống theo quyền, lọc và mở một dòng để đối chiếu tài khoản, thời điểm và giá trị trước/sau. Bộ lọc ngày bao gồm cả hai đầu theo múi giờ trong **Cài đặt cá nhân**. Swagger tại `/docs` mô tả `GET /api/audit-events` và `GET /api/audit-events/:id`. Các ca TC01–TC08 nằm trong `apps/api/test/audit-log.e2e-spec.ts`.
-## US-21
-
-Chạy `pnpm db:generate` và `pnpm db:migrate`. API quét task quá hạn khi khởi động và mỗi giờ sau đó. Ngày quét tính theo múi giờ trong **Cài đặt cá nhân** của chủ task, mặc định `Asia/Ho_Chi_Minh`.
-
-Đăng nhập bằng tài khoản có `task-assignment:read`. Sau khi tạo task mở có hạn trước hôm nay và chạy lượt quét, mở chuông, bật **Chỉ chưa đọc** rồi chọn thông báo. Số chưa đọc giảm và bảng **Task Assignment** làm nổi bật task nguồn. Khi task đã hoàn thành, thông báo vẫn có thể mở bảng hiện hành. Quyền đọc Task Assignment đủ để đánh dấu thông báo của chính mình đã đọc.
-
-Swagger local mô tả `GET /api/notifications`, `PUT /api/notifications/:id/read` và `GET /api/task-assignments/:id`. Các ca US-21-TC01 đến TC07 nằm trong `apps/api/test/notifications.e2e-spec.ts` và dùng đồng hồ giả lập cho lượt quét.
 
 ## Kiểm tra
 
@@ -243,7 +254,7 @@ Sau khi đã chạy migration trên DB kiểm thử, đặt `TEST_DATABASE_URL` 
 ```bash
 pnpm build
 pnpm typecheck
-TEST_DATABASE_URL="postgresql://jkp:jkp_local@127.0.0.1:5432/jkp?schema=public" pnpm test:api
+TEST_DATABASE_URL="postgresql://jkp:jkp_local@127.0.0.1:25432/jkp?schema=public" pnpm test:api
 ```
 
 Trên PowerShell, đặt `$env:TEST_DATABASE_URL` trước khi gọi `pnpm test:api`.

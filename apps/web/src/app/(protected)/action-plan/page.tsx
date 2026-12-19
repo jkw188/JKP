@@ -22,10 +22,9 @@ export default async function ActionPlanPage() {
   ]);
 
   return (
-    <>
-      <h1 className="text-3xl font-bold tracking-tight">Action Plan</h1>
+    <section className="workspace-page">
       <ActionPlan initialPlan={plan} canWrite={user.permissions.includes(Permission.ActionPlanWrite)}
         canReadLogs={logAccess?.canRead ?? false} canWriteLogs={logAccess?.canWrite ?? false} />
-    </>
+    </section>
   );
 }

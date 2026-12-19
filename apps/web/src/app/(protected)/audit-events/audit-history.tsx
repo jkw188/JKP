@@ -85,9 +85,9 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
   }
 
   return (
-    <div className="space-y-4" aria-busy={pending}>
+    <div className="workspace-page min-h-0 flex-1" aria-busy={pending}>
       <form noValidate onSubmit={handleSubmit(load)} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <fieldset disabled={pending} className="grid grid-cols-2 gap-2 xl:grid-cols-3">
           <label className="space-y-1 text-sm font-medium">
             <span>Phạm vi</span>
             <select className="form-input" {...register('scope')}>
@@ -120,7 +120,10 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
         <p className="mt-3 text-xs text-slate-600">Múi giờ {timeZone}</p>
       </form>
 
-      {items.length > 0 && <ul aria-label="Sự kiện" className="rounded-xl border border-slate-200 bg-white">{items.map(eventRow)}</ul>}
+      {items.length > 0 && <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        role="region" aria-label="Lịch sử sự kiện" tabIndex={0}>
+        <ul aria-label="Sự kiện">{items.map(eventRow)}</ul>
+      </div>}
       {pending && <p role="status" className="text-sm text-slate-600">Đang tải lịch sử thao tác…</p>}
       {failure && (
         <div className="space-y-2">
@@ -132,7 +135,8 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
         <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Không có sự kiện phù hợp.</p>
       )}
       {nextCursor && !failure && (
-        <Button type="button" variant="outline" disabled={pending} onClick={() => void load({ ...query, cursor: nextCursor })}>Tải thêm</Button>
+        <Button type="button" variant="outline" className="self-start" disabled={pending}
+          onClick={() => void load({ ...query, cursor: nextCursor })}>Tải thêm</Button>
       )}
     </div>
   );

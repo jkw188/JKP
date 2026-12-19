@@ -16,12 +16,11 @@ export default async function ProjectsPage({ searchParams }: {
   const search = typeof q === 'string' ? q : '';
 
   return (
-    <section>
+    <section className="workspace-page">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">Dự án</h1>
         {canWrite && <ButtonLink href="/projects/new">Tạo dự án</ButtonLink>}
       </div>
-      <Form action="/projects" key={JSON.stringify([q, status])} className="mt-6 flex flex-wrap items-end gap-3">
+      <Form action="/projects" key={JSON.stringify([q, status])} className="flex flex-wrap items-end gap-2">
         <div className="min-w-44 flex-1">
           <label className="mb-2 block text-sm font-semibold" htmlFor="project-search">Tên dự án</label>
           <input className="form-input" type="search" id="project-search" name="q" defaultValue={search} />
@@ -39,7 +38,8 @@ export default async function ProjectsPage({ searchParams }: {
       {!filters.success && <p role="alert" className="mt-5 text-sm text-red-700">{filters.error.issues[0].message}</p>}
       {page && (
         <>
-          <div className="mt-6 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+            role="region" aria-label="Danh sách dự án" tabIndex={0}>
             {page.items.length === 0 ? (
               <p className="p-6 text-sm text-slate-700">
                 {filters.data?.q || filters.data?.status || cursor ? 'Không tìm thấy dự án phù hợp.' : 'Chưa có dự án.'}
@@ -72,7 +72,7 @@ export default async function ProjectsPage({ searchParams }: {
             )}
           </div>
           {filters.success && (cursor || page.nextCursor) && (
-            <nav className="mt-4 flex flex-wrap gap-3" aria-label="Phân trang dự án">
+            <nav className="flex flex-wrap gap-2" aria-label="Phân trang dự án">
               {cursor && <ButtonLink variant="outline" href={projectListHref({ ...filters.data, cursor: undefined })}>Về trang đầu</ButtonLink>}
               {page.nextCursor && (
                 <ButtonLink variant="outline" href={projectListHref({ ...filters.data, cursor: page.nextCursor })}>Trang tiếp</ButtonLink>

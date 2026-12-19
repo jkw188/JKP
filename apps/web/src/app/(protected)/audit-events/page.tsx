@@ -26,8 +26,7 @@ export default async function AuditEventsPage() {
   }
 
   return (
-    <section className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-tight">Lịch sử thao tác</h1>
+    <section className="workspace-page">
       <AuditHistory key={userId} scopes={scopes} timeZone={timeZone} initialPage={initialPage} initialError={initialError} />
     </section>
   );
