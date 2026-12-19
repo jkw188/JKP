@@ -282,11 +282,147 @@ describe('US-02', () => {
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().addCookieAuth().build());
     expect(document.paths['/action-plan']?.get?.responses).toHaveProperty('200');
     expect(document.paths['/action-plan/actions']?.post?.responses).toHaveProperty('201');
+    expect(document.paths['/action-plan/import']?.post?.responses).toHaveProperty('201');
+    expect(document.paths['/plan-periods/schedule']?.get?.responses).toHaveProperty('200');
+    expect(document.paths['/plan-periods/schedule']?.put?.responses).toHaveProperty('200');
+    expect(document.paths['/plan-tracking/matrix']?.get?.responses).toHaveProperty('200');
     expect(document.paths['/plan-tracking']?.get?.parameters)
       .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'periodId', in: 'query', required: true })]));
     const operation = document.paths['/plan-tracking/{periodId}/items/{itemId}/status']?.put;
     expect(operation?.requestBody).toMatchObject({
       content: { 'application/json': { schema: { properties: { status: { nullable: true } }, required: ['status'] } } },
     });
+  });
+
+  it('configures a 3-year plan schedule, imports Excel rows idempotently, serves matrix data, and supports deletes', async () => {
+    const { body: imported } = await client()
+      .post('/action-plan/import')
+      .set('Cookie', otherCookie)
+      .send({
+        items: [
+          {
+            fieldName: 'Sức khỏe thể chất',
+            goalName: '- Khỏe mạnh\n- Vóc dáng lý tưởng',
+            name: 'Thể hình',
+            blockLabel: 'HEALTH',
+            note: 'Chủ nhật đo InBody',
+            targets: {
+              TRIENNIALLY: 'Duy trì 3 năm',
+              YEAR: 'Duy trì 1 năm',
+              QUARTER: 'Duy trì 3 tháng',
+              MONTH: 'Duy trì 1 tháng',
+              WEEK: '6 buổi gym',
+              DAY: 'T2–T7 gym',
+            },
+          },
+          {
+            fieldName: 'Sức khỏe thể chất',
+            goalName: '- Khỏe mạnh\n- Vóc dáng lý tưởng',
+            name: 'Dinh dưỡng',
+            blockLabel: null,
+            targets: { DAY: 'Protein 135g', TRIENNIALLY: 'Duy trì 3 năm' },
+          },
+        ],
+      })
+      .expect(201);
+
+    expect(imported.summary).toEqual({
+      fieldsCreated: 1,
+      goalsCreated: 1,
+      actionsCreated: 2,
+      actionsUpdated: 0,
+    });
+
+    const { body: reimported } = await client()
+      .post('/action-plan/import')
+      .set('Cookie', otherCookie)
+      .send({
+        items: [
+          {
+            fieldName: 'Sức khỏe thể chất',
+            goalName: '- Khỏe mạnh\n- Vóc dáng lý tưởng',
+            name: 'Thể hình',
+            blockLabel: 'HEALTH',
+            targets: { DAY: 'T2–T7 gym + CN nhảy dây' },
+          },
+        ],
+      })
+      .expect(201);
+    expect(reimported.summary).toEqual({
+      fieldsCreated: 0,
+      goalsCreated: 0,
+      actionsCreated: 0,
+      actionsUpdated: 1,
+    });
+
+    const { body: schedule } = await client()
+      .put('/plan-periods/schedule')
+      .set('Cookie', otherCookie)
+      .send({ startDate: '2026-11-09' })
+      .expect(200);
+
+    expect(schedule).toEqual({
+      startDate: '2026-11-09',
+      endDate: '2029-11-08',
+      counts: {
+        DAY: 1096,
+        WEEK: 157,
+        MONTH: 37,
+        QUARTER: 12,
+        YEAR: 3,
+        TRIENNIALLY: 1,
+      },
+    });
+
+    const { body: dailyMatrix } = await client()
+      .get('/plan-tracking/matrix')
+      .query({ type: 'DAY', from: '2026-11-09', to: '2026-11-15' })
+      .set('Cookie', otherCookie)
+      .expect(200);
+
+    expect(dailyMatrix.schedule).toEqual({ startDate: '2026-11-09', endDate: '2029-11-08' });
+    expect(dailyMatrix.periods).toHaveLength(7);
+    expect(dailyMatrix.items.every((item: { kind: string }) => item.kind === 'ACTION')).toBe(true);
+
+    const targetAction = dailyMatrix.items.find((item: { name: string }) => item.name === 'Thể hình');
+    expect(targetAction).toMatchObject({ blockLabel: 'HEALTH', targetText: 'T2–T7 gym + CN nhảy dây' });
+
+    const nov10 = dailyMatrix.periods.find((p: { startDate: string }) => p.startDate === '2026-11-10');
+    await client()
+      .put(statusPath(nov10.id, targetAction.itemId))
+      .set('Cookie', otherCookie)
+      .send({ status: 'FINISHED' })
+      .expect(200);
+
+    const { body: updatedSchedule } = await client()
+      .put('/plan-periods/schedule')
+      .set('Cookie', otherCookie)
+      .send({ startDate: '2026-11-10' })
+      .expect(200);
+    expect(updatedSchedule.startDate).toBe('2026-11-10');
+    expect(updatedSchedule.endDate).toBe('2029-11-09');
+
+    const { body: shiftedMatrix } = await client()
+      .get('/plan-tracking/matrix')
+      .query({ type: 'DAY', from: '2026-11-10', to: '2026-11-10' })
+      .set('Cookie', otherCookie)
+      .expect(200);
+    expect(shiftedMatrix.statuses).toContainEqual({
+      itemId: targetAction.itemId,
+      periodId: nov10.id,
+      status: 'FINISHED',
+    });
+
+    const { body: triMatrix } = await client()
+      .get('/plan-tracking/matrix')
+      .query({ type: 'TRIENNIALLY' })
+      .set('Cookie', otherCookie)
+      .expect(200);
+    expect(triMatrix.periods).toHaveLength(1);
+    expect(triMatrix.items.some((item: { kind: string }) => item.kind === 'FIELD_REVIEW')).toBe(true);
+
+    await client().delete(`/action-plan/actions/${targetAction.itemId}`).set('Cookie', otherCookie).expect(200);
+    const { body: afterDelete } = await client().get('/action-plan').set('Cookie', otherCookie).expect(200);
+    expect(afterDelete.actions.some((action: ActionDto) => action.id === targetAction.itemId)).toBe(false);
   });
 });

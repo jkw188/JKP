@@ -1,8 +1,8 @@
 import { Permission, type PermissionCode } from '@jkp/contracts';
 import {
-  BookHeart, BookOpen, CalendarRange, ClipboardList, Clock, FolderKanban, History,
-  LayoutDashboard, LibraryBig, ListChecks, NotebookPen, Settings, SlidersHorizontal, Tags, Timer, UserRound, Wallet,
-  type LucideIcon,
+  BookHeart, BookOpen, Calendar, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardList, Clock,
+  FolderKanban, History, LayoutDashboard, LibraryBig, NotebookPen, Settings, SlidersHorizontal, Tags, Target, Timer,
+  UserRound, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { getActionLogAccess } from '@/lib/feature-access';
@@ -19,8 +19,17 @@ import { WorkspaceNavigation } from './workspace-navigation';
 type Page = SearchPage & { icon?: LucideIcon; permissions?: PermissionCode[] };
 
 const menuGroups = [
+  { id: 'plan', label: 'Kế hoạch 3 năm', icon: ClipboardList, paths: [
+    '/action-plan',
+    '/plan-tracking/daily',
+    '/plan-tracking/weekly',
+    '/plan-tracking/monthly',
+    '/plan-tracking/quarterly',
+    '/plan-tracking/yearly',
+    '/plan-tracking/triennially',
+  ] },
   { id: 'work', label: 'Công việc', icon: FolderKanban, paths: [
-    '/action-plan', '/plan-tracking', '/task-assignments', '/quarter-projects', '/projects',
+    '/task-assignments', '/quarter-projects', '/projects',
   ] },
   { id: 'time', label: 'Thời gian', icon: Clock, paths: ['/blocking', '/block-catalog', '/pomodoro'] },
   { id: 'learning', label: 'Học tập', icon: BookOpen, paths: ['/learning/roadmaps', '/knowledge'] },
@@ -31,8 +40,13 @@ const menuGroups = [
 
 const pages: Page[] = [
   { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard, keywords: 'dashboard báo cáo' },
-  { href: '/action-plan', label: 'Action Plan', icon: ClipboardList, permissions: [Permission.ActionPlanRead] },
-  { href: '/plan-tracking', label: 'Plan Tracking', icon: ListChecks, permissions: [Permission.ActionPlanRead] },
+  { href: '/action-plan', label: 'Action Plan', icon: ClipboardList, permissions: [Permission.ActionPlanRead], keywords: 'kế hoạch 3 năm cấu hình excel' },
+  { href: '/plan-tracking/daily', label: 'Daily', icon: CalendarCheck, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo ngày đánh dấu' },
+  { href: '/plan-tracking/weekly', label: 'Weekly', icon: CalendarDays, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo tuần đánh dấu' },
+  { href: '/plan-tracking/monthly', label: 'Monthly', icon: Calendar, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo tháng đánh dấu' },
+  { href: '/plan-tracking/quarterly', label: 'Quarterly', icon: CalendarRange, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo quý đánh dấu' },
+  { href: '/plan-tracking/yearly', label: 'Yearly', icon: CalendarClock, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo năm đánh dấu' },
+  { href: '/plan-tracking/triennially', label: 'Triennially', icon: Target, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking 3 năm đánh dấu' },
   { href: '/quarter-projects', label: 'Dự án quý', icon: CalendarRange, permissions: [Permission.QuarterProjectRead] },
   { href: '/projects', label: 'Dự án', icon: FolderKanban, permissions: [Permission.ProjectRead] },
   { href: '/learning/roadmaps', label: 'Lộ trình học tập', icon: BookOpen, permissions: [Permission.LearningRead] },
@@ -76,7 +90,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
       id,
       label,
       icon: <GroupIcon size={17} aria-hidden="true" />,
-      hrefs: [...groupPages.map(page => page.href), ...(id === 'work' && actionLogAccess ? ['/action-logs'] : [])],
+      hrefs: [...groupPages.map(page => page.href), ...(id === 'plan' && actionLogAccess ? ['/action-logs'] : [])],
       links: groupPages.map(({ href, label, icon: Icon }) => (
         <div key={href} className="contents">
           <MenuLink href={href}>{Icon && <Icon size={16} aria-hidden="true" />} {label}</MenuLink>
