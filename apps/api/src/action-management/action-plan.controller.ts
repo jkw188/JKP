@@ -1,12 +1,12 @@
-import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
   ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   actionCreateSchema, actionDtoSchema, actionFieldDtoSchema, actionFieldInputSchema, actionGoalCreateSchema,
-  actionGoalDtoSchema, actionGoalUpdateSchema, actionPlanDtoSchema, actionSearchSchema, actionUpdateSchema,
-  Permission, type SessionUser,
+  actionGoalDtoSchema, actionGoalUpdateSchema, actionPlanDtoSchema, actionPlanImportResultSchema,
+  actionPlanImportSchema, actionSearchSchema, actionUpdateSchema, Permission, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
@@ -94,5 +94,37 @@ export class ActionPlanController {
   @ApiNotFoundResponse({ description: 'Action, field or goal not found in the account' })
   updateAction(@Param('actionId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.actionPlan.updateAction(user.userId, id, validate(actionUpdateSchema, body));
+  }
+
+  @Delete('fields/:id')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Field not found in the account' })
+  deleteField(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.deleteField(user.userId, id);
+  }
+
+  @Delete('goals/:id')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Goal not found in the account' })
+  deleteGoal(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.deleteGoal(user.userId, id);
+  }
+
+  @Delete('actions/:actionId')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'actionId', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Action not found in the account' })
+  deleteAction(@Param('actionId', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.deleteAction(user.userId, id);
+  }
+
+  @Post('import')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiBody({ schema: openApiSchema(actionPlanImportSchema) })
+  @ApiCreatedResponse({ schema: openApiSchema(actionPlanImportResultSchema) })
+  importPlan(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.importPlan(user.userId, validate(actionPlanImportSchema, body));
   }
 }

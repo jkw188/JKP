@@ -4,8 +4,9 @@ import {
   ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  actionStatusDtoSchema, actionStatusInputSchema, Permission, planTrackingDtoSchema, planTrackingQuerySchema,
-  type SessionUser,
+  actionStatusDtoSchema, actionStatusInputSchema, Permission, periodTypeSchema,
+  planTrackingDtoSchema, planTrackingMatrixDtoSchema, planTrackingMatrixQuerySchema,
+  planTrackingQuerySchema, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiSchema } from '../http/openapi-schema';
@@ -32,6 +33,15 @@ export class PlanTrackingController {
   getTracking(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     const { periodId } = validate(planTrackingQuerySchema, query);
     return this.tracking.getTracking(user.userId, periodId);
+  }
+
+  @Get('matrix')
+  @ApiQuery({ name: 'type', enum: periodTypeSchema.options, required: true })
+  @ApiQuery({ name: 'from', type: String, required: false })
+  @ApiQuery({ name: 'to', type: String, required: false })
+  @ApiOkResponse({ schema: openApiSchema(planTrackingMatrixDtoSchema) })
+  getMatrix(@Query() query: unknown, @CurrentUser() user: SessionUser) {
+    return this.tracking.getMatrix(user.userId, validate(planTrackingMatrixQuerySchema, query));
   }
 
   @Put(':periodId/items/:itemId/status')

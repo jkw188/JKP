@@ -1,13 +1,14 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiCookieAuth, ApiForbiddenResponse, ApiOkResponse,
+  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiOkResponse,
   ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  Permission, periodTypeSchema, planPeriodDtoSchema, planPeriodsQuerySchema, type SessionUser,
+  Permission, periodTypeSchema, planPeriodDtoSchema, planPeriodsQuerySchema,
+  planScheduleDtoSchema, planScheduleInputSchema, type SessionUser,
 } from '@jkp/contracts';
-import { CurrentUser, RequireAnyPermission } from '../auth/auth.decorators';
-import { openApiListSchema } from '../http/openapi-schema';
+import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../auth/auth.decorators';
+import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
 import { validate } from '../http/validation';
 import { PlanPeriodsService } from './plan-periods.service';
 
@@ -27,5 +28,21 @@ export class PlanPeriodsController {
   async list(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     const { type } = validate(planPeriodsQuerySchema, query);
     return { items: await this.periods.list(user.userId, type) };
+  }
+
+  @Get('schedule')
+  @ApiOkResponse({ schema: openApiSchema(planScheduleDtoSchema) })
+  getSchedule(@CurrentUser() user: SessionUser) {
+    return this.periods.getSchedule(user.userId);
+  }
+
+  @Put('schedule')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiBody({ schema: openApiSchema(planScheduleInputSchema) })
+  @ApiOkResponse({ schema: openApiSchema(planScheduleDtoSchema) })
+  @ApiBadRequestResponse({ description: 'Invalid plan start date' })
+  setSchedule(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    const { startDate } = validate(planScheduleInputSchema, body);
+    return this.periods.configureThreeYearSchedule(user.userId, startDate);
   }
 }

@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   fieldReviewPeriodTypes, type ActionStatus, type ActionStatusDto, type PeriodType,
-  type PlanPeriodDto, type PlanTrackingDto, type QuarterlyActionDto, type TrackingRowDto,
+  type PlanPeriodDto, type PlanTrackingDto, type PlanTrackingMatrixDto, type PlanTrackingMatrixQuery,
+  type QuarterlyActionDto, type TrackingRowDto,
 } from '@jkp/contracts';
 import type { ActionItemKind, Prisma } from '@prisma/client';
 import { AuditWriterService } from '../audit-log/audit-writer.service';
 import { PrismaService } from '../database/prisma.service';
-import { PlanPeriodsService } from './plan-periods.service';
+import { PlanPeriodsService, toPlanPeriodDto } from './plan-periods.service';
 
 const reviewPeriods = new Set<PeriodType>(fieldReviewPeriodTypes);
 
@@ -28,6 +29,75 @@ export class PlanTrackingService {
   async getTracking(accountId: string, periodId: string): Promise<PlanTrackingDto> {
     const period = await this.periods.requirePeriod(accountId, periodId);
     return { period, items: await this.listTrackingRows(accountId, period) };
+  }
+
+  async getMatrix(accountId: string, query: PlanTrackingMatrixQuery): Promise<PlanTrackingMatrixDto> {
+    const { type, from, to } = query;
+    const showReview = reviewPeriods.has(type);
+    const [schedule, rawPeriods, rawItems] = await Promise.all([
+      this.periods.getScheduleRange(accountId),
+      this.prisma.planPeriod.findMany({
+        where: {
+          accountId,
+          periodType: type,
+          ...(from ? { endDate: { gte: new Date(from) } } : {}),
+          ...(to ? { startDate: { lte: new Date(to) } } : {}),
+        },
+        orderBy: { startDate: 'asc' },
+      }),
+      this.prisma.action.findMany({
+        where: { accountId, kind: showReview ? undefined : 'ACTION' },
+        orderBy: [{ kind: 'asc' }, { field: { name: 'asc' } }, { fieldId: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          kind: true,
+          name: true,
+          fieldId: true,
+          goalId: true,
+          blockLabel: true,
+          note: true,
+          field: { select: { name: true } },
+          goal: { select: { name: true } },
+          targets: { where: { periodType: type }, select: { targetText: true } },
+        },
+      }),
+    ]);
+
+    const periods = rawPeriods.map(toPlanPeriodDto);
+    const periodIds = periods.map(period => period.id);
+    const rawStatuses = periodIds.length > 0 && rawItems.length > 0
+      ? await this.prisma.actionPeriodStatus.findMany({
+        where: {
+          accountId,
+          periodId: { in: periodIds },
+          actionId: { in: rawItems.map(item => item.id) },
+        },
+        select: { actionId: true, periodId: true, status: true },
+      })
+      : [];
+
+    return {
+      periodType: type,
+      schedule,
+      periods,
+      items: rawItems.map(item => ({
+        itemId: item.id,
+        fieldId: item.fieldId,
+        fieldName: item.field.name,
+        goalId: item.goalId,
+        goalName: item.goal?.name ?? null,
+        kind: item.kind,
+        name: item.name,
+        blockLabel: item.blockLabel,
+        note: item.note,
+        targetText: item.targets[0]?.targetText ?? null,
+      })),
+      statuses: rawStatuses.map(entry => ({
+        itemId: entry.actionId,
+        periodId: entry.periodId,
+        status: entry.status,
+      })),
+    };
   }
 
   async listTrackingRows(accountId: string, period: PlanPeriodDto): Promise<TrackingRowDto[]> {
