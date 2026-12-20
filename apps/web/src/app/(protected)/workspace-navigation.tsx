@@ -1,69 +1,118 @@
 'use client';
 
-import { ChevronDown, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Brand } from '@/components/brand';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { BrandMark } from '@/components/brand';
 
 export type WorkspaceGroup = { id: string; label: string; icon: ReactNode; hrefs: string[]; links: ReactNode };
 
-export function WorkspaceNavigation({ home, groups }: { home: ReactNode; groups: WorkspaceGroup[] }) {
+export function WorkspaceNavigation({ groups }: { groups: WorkspaceGroup[] }) {
   const pathname = usePathname();
-  const activeGroup = groups.find(group => group.hrefs.some(href => pathname === href || pathname.startsWith(`${href}/`)))?.id;
-  const [selection, setSelection] = useState<{ path: string; id?: string }>();
-  const [mobilePath, setMobilePath] = useState<string>();
-  const toolbar = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  const expanded = selection?.path === pathname ? selection.id : activeGroup;
-  const mobileOpen = mobilePath === pathname;
+  const activeGroup = groups.find(group =>
+    group.hrefs.some(href => pathname === href || pathname.startsWith(`${href}/`)),
+  )?.id;
+
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (!mobileOpen) return;
-    function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || window.matchMedia('(min-width: 768px)').matches) return;
-      setMobilePath(undefined);
-      toolbar.current?.focus();
+    setOpenGroup(null);
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    function onToggleMobile() {
+      setMobileOpen(prev => !prev);
     }
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, [mobileOpen]);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpenGroup(null);
+        setMobileOpen(false);
+      }
+    }
+    window.addEventListener('jkp:toggle-rail', onToggleMobile);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('jkp:toggle-rail', onToggleMobile);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   return (
-    <aside className="relative z-20 flex min-h-0 min-w-0 flex-col border-b border-slate-200 bg-white md:border-r md:border-b-0">
-      <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-2 md:px-4 md:py-4">
-        <Brand />
-        <button ref={toolbar} type="button" aria-label={mobileOpen ? 'Đóng điều hướng' : 'Mở điều hướng'}
-          className="grid size-10 place-items-center rounded-lg text-slate-700 hover:bg-teal-50 focus-visible:outline-teal-700 md:hidden"
-          aria-controls={id} aria-expanded={mobileOpen} onClick={() => setMobilePath(mobileOpen ? undefined : pathname)}>
-          {mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-        </button>
-      </div>
-      {mobileOpen && <button type="button" aria-label="Đóng menu" tabIndex={-1} onClick={() => setMobilePath(undefined)}
-        className="fixed inset-0 top-14 bg-slate-900/25 md:hidden" />}
-      <nav id={id} aria-label="Điều hướng chính"
-        className={`absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] min-h-0 space-y-1 overflow-y-auto overscroll-contain border-b border-slate-200 bg-white p-3 shadow-lg md:static md:block md:max-h-none md:border-0 md:shadow-none ${mobileOpen ? 'block' : 'hidden'}`}
+    <>
+      {mobileOpen && (
+        <button
+          type="button"
+          aria-label="Đóng điều hướng"
+          tabIndex={-1}
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 top-[var(--header-h)] z-40 bg-[#090d1a]/60 md:hidden"
+        />
+      )}
+      <aside
+        aria-label="Điều hướng chính"
+        className={`icon-rail fixed inset-y-0 left-0 top-[var(--header-h)] w-[var(--rail-w)] md:static md:row-span-2 md:h-full ${
+          mobileOpen ? 'flex shadow-[8px_20px_40px_rgba(1,4,17,0.65)]' : 'hidden md:flex'
+        }`}
         onClick={event => {
-          if (event.target instanceof Element && event.target.closest('a[href]')) setMobilePath(undefined);
-        }}>
-        {home}
-        {groups.map(group => {
-          const open = expanded === group.id;
-          return (
-            <div key={group.id}>
-              <button type="button" aria-controls={`${id}-${group.id}`} aria-expanded={open}
-                className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${activeGroup === group.id ? 'bg-teal-50 text-teal-900' : 'text-slate-700 hover:bg-slate-100'}`}
-                onClick={() => setSelection({ path: pathname, id: open ? undefined : group.id })}>
-                {group.icon}
-                <span className="flex-1">{group.label}</span>
-                <ChevronDown size={15} aria-hidden="true" className={open ? 'rotate-180' : ''} />
-              </button>
-              <div id={`${id}-${group.id}`} hidden={!open} className="ml-4 border-l border-slate-200 py-1 pl-1.5">
-                {group.links}
-              </div>
-            </div>
-          );
-        })}
-      </nav>
-    </aside>
+          if (event.target instanceof Element && event.target.closest('a[href]')) {
+            setOpenGroup(null);
+            setMobileOpen(false);
+          }
+        }}
+      >
+        <Link href="/dashboard" className="rail-brand" title="JiKang Productivity" aria-label="Về Tổng quan"
+          aria-current={pathname === '/dashboard' ? 'page' : undefined}>
+          <BrandMark size={32} />
+        </Link>
+        <nav className="flex w-full flex-1 flex-col items-center py-2.5">
+          {groups.map(group => {
+            const isOpen = openGroup === group.id;
+            const isActive = activeGroup === group.id;
+            return (
+              <Fragment key={group.id}>
+                {(group.id === 'learning' || group.id === 'admin') && <div className="rail-divider" aria-hidden="true" />}
+                <div className={`rail-item ${isOpen ? 'open' : ''}`}>
+                  <button
+                    type="button"
+                    className={`rail-btn ${isActive ? 'active' : ''}`}
+                    title={group.label}
+                    aria-label={group.label}
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenGroup(prev => (prev === group.id ? null : group.id))}
+                  >
+                    {group.icon}
+                  </button>
+                  <div className="rail-flyout">
+                    <div className="flyout-title">{group.label}</div>
+                    <div className="flex flex-col gap-0.5">{group.links}</div>
+                  </div>
+                </div>
+              </Fragment>
+            );
+          })}
+        </nav>
+      </aside>
+    </>
+  );
+}
+
+export function MobileRailToggle() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <button
+      type="button"
+      className="icon-circle-btn menu-toggle"
+      aria-label={open ? 'Đóng điều hướng' : 'Mở điều hướng'}
+      onClick={() => {
+        setOpen(prev => !prev);
+        window.dispatchEvent(new CustomEvent('jkp:toggle-rail'));
+      }}
+    >
+      {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+    </button>
   );
 }

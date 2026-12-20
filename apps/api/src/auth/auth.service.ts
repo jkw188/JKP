@@ -10,10 +10,14 @@ export const userView = {
   email: true,
   displayName: true,
   permissions: true,
+  avatar: { select: { updatedAt: true } },
 } as const;
 
-function sessionUser(user: { id: string; email: string; displayName: string; permissions: string[] }): SessionUser {
-  return { userId: user.id, email: user.email, displayName: user.displayName, permissions: user.permissions };
+function sessionUser(user: Prisma.UserGetPayload<{ select: typeof userView }>): SessionUser {
+  return {
+    userId: user.id, email: user.email, displayName: user.displayName, permissions: user.permissions,
+    ...(user.avatar && { avatarVersion: user.avatar.updatedAt.toISOString() }),
+  };
 }
 
 function tokenHash(token: string): string {

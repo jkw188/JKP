@@ -565,7 +565,7 @@ export function ReflectionJournal({
 
   return (
     <section className="workspace-page">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="toolbar-bar">
         <div className="flex flex-wrap items-center gap-2" role="navigation" aria-label="Phân trang nhật ký theo tuần">
           <Button
             type="button"
@@ -577,14 +577,13 @@ export function ReflectionJournal({
             <ChevronLeft size={15} aria-hidden="true" /> Tuần trước
           </Button>
           <div className="flex flex-wrap items-center gap-2 px-1">
-            <span className="text-sm font-semibold text-slate-900 tabular-nums">
+            <span className="font-mono font-bold tabular-nums">
               {weekData
-                ? `Tuần ${dayLabel(weekData.weekStart)} – ${dayLabel(weekData.weekEnd)}`
+                ? `${dayLabel(weekData.weekStart)} → ${dayLabel(weekData.weekEnd)}`
                 : `Tuần ${dayLabel(weekStart)}`}
             </span>
             {isCurrentWeek ? (
-              <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
-                Tuần này
+              <span className="sr-only">Tuần này
               </span>
             ) : (
               <Button
@@ -646,7 +645,7 @@ export function ReflectionJournal({
       )}
 
       <div
-        className="workspace-panel space-y-3"
+        className="workspace-panel flex flex-col gap-3"
         role="region"
         aria-label="Danh sách nhật ký theo tuần"
         tabIndex={0}
@@ -722,23 +721,23 @@ export function ReflectionJournal({
               key={entry.entryDate}
               onDoubleClick={canWrite ? () => openEdit(entry) : undefined}
               title={canWrite ? 'Đúp chuột để chỉnh sửa nhật ký' : undefined}
-              className={`space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 transition-colors ${
+              className={`card grow space-y-2.5 transition-colors ${
                 canWrite ? 'cursor-cell hover:border-teal-300 hover:bg-slate-50/60' : ''
               }`}
             >
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-                <h3 className="text-base font-semibold text-slate-900">
+              <header className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold">
                   <time dateTime={entry.entryDate}>{fullDayLabel(entry.entryDate)}</time>
                 </h3>
                 {entry.rating !== null ? (
-                  <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-900 tabular-nums">
+                  <span className={entry.rating >= 4 ? 'badge badge-ok' : entry.rating >= 3 ? 'badge badge-warn' : 'badge badge-danger'}>
                     {entry.rating}/5{ratingLabelText(entry.rating) ? ` · ${ratingLabelText(entry.rating)}` : ''}
                   </span>
                 ) : (
                   <span className="text-xs text-slate-400">Chưa chấm điểm</span>
                 )}
               </header>
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">
+              <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-[#a2b0cc]">
                 {entry.content || <span className="italic text-slate-400">Không có nội dung văn bản</span>}
               </p>
             </article>

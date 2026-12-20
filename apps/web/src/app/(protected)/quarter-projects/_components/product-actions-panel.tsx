@@ -1,5 +1,6 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
 import type { ProductActionsDto } from '@jkp/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -34,6 +35,8 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
       });
     return () => controller.abort();
   }, [actionsPath, loadAttempt, router]);
+
+  const page = useTablePage(data?.items ?? [], { resetKey: actionsPath, label: 'action' });
 
   async function remove(actionId: string) {
     setRemovingId(actionId);
@@ -81,7 +84,7 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
       {data && (data.items.length === 0 ? (
         <p className="mt-3 text-sm text-slate-600">Sản phẩm chưa có Action liên kết.</p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 paged-table-scroll">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -92,7 +95,7 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {data.items.map(item => (
+              {page.rows.map(item => (
                 <tr key={item.actionId}>
                   <td className="px-3 py-2 align-top">
                     <Link href={`/action-plan#action-${item.actionId}`}
@@ -116,6 +119,7 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
           </table>
         </div>
       ))}
+      {data && page.footer}
     </section>
   );
 }

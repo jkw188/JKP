@@ -8,6 +8,7 @@ import { ChevronDown } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { TablePagination, useCursorPages } from '@/components/ui/table-pagination';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { AuditEventDetails, eventLabels, formatAuditTime } from './audit-event-details';
@@ -27,34 +28,33 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
   const { register, handleSubmit, formState: { errors } } = useForm<AuditListQuery>({
     resolver: zodResolver(auditListQuerySchema), defaultValues: initialQuery,
   });
+  const pages = useCursorPages<NonNullable<AuditListQuery['cursor']>>(6);
   const [query, setQuery] = useState<AuditListQuery>(initialQuery);
   const [items, setItems] = useState(initialPage?.items ?? []);
   const [nextCursor, setNextCursor] = useState(initialPage?.nextCursor);
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<{ message: string; request: AuditListQuery } | null>(
+  const [failure, setFailure] = useState<{ message: string; request: AuditListQuery; direction?: 'previous' | 'next' } | null>(
     initialError ? { message: initialError, request: initialQuery } : null,
   );
   const [selected, setSelected] = useState<string | null>(null);
 
-  async function load(request: AuditListQuery) {
+  async function load(request: AuditListQuery, direction?: 'previous' | 'next') {
     setPending(true);
     setFailure(null);
-    if (!request.cursor) {
-      setQuery(request);
-      setItems([]);
-      setNextCursor(undefined);
-      setSelected(null);
-    }
+    setSelected(null);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ pageSize: '6' });
       for (const [name, value] of Object.entries(request)) if (value) params.set(name, value);
       const result = await api<AuditListDto>(`/audit-events?${params}`);
-      setItems(previous => request.cursor ? [...previous, ...result.items] : result.items);
+      setItems(result.items);
+      if (direction === "next" && request.cursor) pages.next(request.cursor);
+      else if (direction === "previous") pages.previous();
+      else { setQuery({ ...request, cursor: undefined }); pages.reset(); }
       setNextCursor(result.nextCursor);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) router.replace('/login');
       if (error instanceof ApiError && error.status === 403) router.replace('/access-denied');
-      setFailure({ message: apiMessage(error), request });
+      setFailure({ message: apiMessage(error), request, direction });
     } finally {
       setPending(false);
     }
@@ -86,7 +86,7 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
 
   return (
     <div className="workspace-page min-h-0 flex-1" aria-busy={pending}>
-      <form noValidate onSubmit={handleSubmit(load)} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <form noValidate onSubmit={handleSubmit(input => load(input))} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <fieldset disabled={pending} className="grid grid-cols-2 gap-2 xl:grid-cols-3">
           <label className="space-y-1 text-sm font-medium">
             <span>Phạm vi</span>
@@ -120,23 +120,22 @@ export function AuditHistory({ scopes, timeZone, initialPage, initialError }: {
         <p className="mt-3 text-xs text-slate-600">Múi giờ {timeZone}</p>
       </form>
 
-      {items.length > 0 && <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
+      {items.length > 0 && <div className="card paginated-table-card flex flex-col"
         role="region" aria-label="Lịch sử sự kiện" tabIndex={0}>
         <ul aria-label="Sự kiện">{items.map(eventRow)}</ul>
+        <TablePagination start={pages.offset + 1} end={pages.offset + items.length} page={pages.page} label="sự kiện" pending={pending}
+          previous={pages.page > 1 ? () => void load({ ...query, cursor: pages.previousCursor || undefined }, 'previous') : undefined}
+          next={nextCursor ? () => void load({ ...query, cursor: nextCursor }, 'next') : undefined} />
       </div>}
       {pending && <p role="status" className="text-sm text-slate-600">Đang tải lịch sử thao tác…</p>}
       {failure && (
         <div className="space-y-2">
           <p role="alert" className="text-sm text-red-700">{failure.message}</p>
-          <Button type="button" variant="outline" onClick={() => void load(failure.request)}>Thử lại</Button>
+          <Button type="button" variant="outline" onClick={() => void load(failure.request, failure.direction)}>Thử lại</Button>
         </div>
       )}
       {!pending && !failure && items.length === 0 && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Không có sự kiện phù hợp.</p>
-      )}
-      {nextCursor && !failure && (
-        <Button type="button" variant="outline" className="self-start" disabled={pending}
-          onClick={() => void load({ ...query, cursor: nextCursor })}>Tải thêm</Button>
       )}
     </div>
   );

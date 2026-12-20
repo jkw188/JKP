@@ -1,5 +1,8 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
+import { CompletionCheckbox, useDashboardRevision } from './completion-checkbox';
+import { Glyph } from '@/components/ui/glyph';
 import {
   taskPriorityGroupSchema,
   type TaskAssignmentDto,
@@ -7,11 +10,10 @@ import {
   type TaskAssignmentSummary,
   type TaskPriorityGroup,
 } from '@jkp/contracts';
-import { CalendarClock, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
 
 const MAX_VISIBLE_TASKS = 6;
@@ -24,23 +26,11 @@ const priorityOrder: Record<TaskPriorityGroup, number> = {
   NOT_IMPORTANT_NOT_URGENT: 3,
 };
 
-const priorityMeta: Record<TaskPriorityGroup, { label: string; badge: string }> = {
-  IMPORTANT_URGENT: {
-    label: 'Quan trọng & gấp',
-    badge: 'border-rose-200 bg-rose-50 text-rose-800',
-  },
-  IMPORTANT_NOT_URGENT: {
-    label: 'Quan trọng chưa gấp',
-    badge: 'border-amber-200 bg-amber-50 text-amber-800',
-  },
-  URGENT_NOT_IMPORTANT: {
-    label: 'Gấp ít quan trọng',
-    badge: 'border-sky-200 bg-sky-50 text-sky-800',
-  },
-  NOT_IMPORTANT_NOT_URGENT: {
-    label: 'Ít quan trọng',
-    badge: 'border-slate-200 bg-slate-100 text-slate-700',
-  },
+const priorityLabels: Record<TaskPriorityGroup, string> = {
+  IMPORTANT_URGENT: 'Quan trọng & gấp',
+  IMPORTANT_NOT_URGENT: 'Quan trọng chưa gấp',
+  URGENT_NOT_IMPORTANT: 'Gấp ít quan trọng',
+  NOT_IMPORTANT_NOT_URGENT: 'Ít quan trọng',
 };
 
 type TaskOverview = {
@@ -51,7 +41,7 @@ type TaskOverview = {
 type LoadResult = { data: TaskOverview } | { error: unknown };
 
 function formatDueDate(date: string) {
-  return date.split('-').reverse().join('/');
+  return date.split('-').slice(1).reverse().join('/');
 }
 
 function compareTasks(a: TaskAssignmentDto, b: TaskAssignmentDto) {
@@ -63,7 +53,8 @@ function compareTasks(a: TaskAssignmentDto, b: TaskAssignmentDto) {
   return 0;
 }
 
-export function DashboardTasks() {
+export function DashboardTasks({ canWrite }: { canWrite: boolean }) {
+  const revision = useDashboardRevision('task');
   const router = useRouter();
   const [result, setResult] = useState<LoadResult>();
   const [attempt, setAttempt] = useState(0);
@@ -97,37 +88,36 @@ export function DashboardTasks() {
 
     void load();
     return () => controller.abort();
-  }, [attempt, router]);
+  }, [attempt, router, revision]);
+
+  const page = useTablePage(result && 'data' in result ? result.data.items : [], { size: 4, label: 'task' });
 
   return (
-    <section aria-labelledby="dashboard-tasks-title" className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+    <section aria-labelledby="dashboard-tasks-title" className="flex h-full min-h-0 flex-col rounded-[4px] border border-[#94aed7]/13 bg-[#323954]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 pb-2 pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <ClipboardList size={15} aria-hidden="true" className="text-teal-700" />
-          <h2 id="dashboard-tasks-title" className="text-sm font-semibold text-slate-900">Task Assignment</h2>
+          <h2 id="dashboard-tasks-title" className="section-title-accent">Task Assignment</h2>
           {result && 'data' in result && (
             <div className="flex items-center gap-1.5 text-[11px]">
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                {result.data.summary.totalOpen} đang mở
-              </span>
               {result.data.summary.overdueOpen > 0 && (
-                <span className="rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
+                <span className="rounded-[3px] bg-[#e76f78]/15 px-2 py-0.5 font-semibold text-[#e76f78]">
                   {result.data.summary.overdueOpen} quá hạn
                 </span>
               )}
             </div>
           )}
         </div>
-        <ButtonLink
+        <Link
           href="/task-assignments"
-          variant="outline"
-          className="min-h-7 px-2.5 py-0.5 text-xs"
+          title="Mở Task Assignment"
+          aria-label="Mở Task Assignment"
+          className="icon-action-btn"
         >
-          Chi tiết
-        </ButtonLink>
+          <Glyph name="arrow" />
+        </Link>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" aria-live="polite">
+      <div className="min-h-0 flex-1 px-3.5 pb-3 pt-1" aria-live="polite">
         {!result && <p className="text-xs text-slate-600">Đang tải danh sách task…</p>}
 
         {result && 'error' in result && (
@@ -153,39 +143,40 @@ export function DashboardTasks() {
           result.data.items.length === 0 ? (
             <p className="text-xs text-slate-600">Không có task nào đang mở.</p>
           ) : (
-            <div className="space-y-1.5">
-              <ul className="divide-y divide-slate-100">
-                {result.data.items.map(task => {
-                  const meta = priorityMeta[task.priorityGroup];
+            <div className="flex min-h-full flex-col gap-1.5">
+              <ul className="day-list grid-cols-1 sm:grid-cols-2">
+                {page.rows.map(task => {
                   const isOverdue = Boolean(task.dueDate && task.dueDate < result.data.summary.asOfDate);
                   const isToday = Boolean(task.dueDate && task.dueDate === result.data.summary.asOfDate);
 
                   return (
-                    <li key={task.id} className="py-1 first:pt-0 last:pb-0">
+                    <li className="row-item" key={task.id}>
+                      <CompletionCheckbox label={task.title} disabled={!canWrite} target={{ kind: 'task', id: task.id }} />
                       <Link
                         href={`/task-assignments?taskId=${task.id}`}
-                        className="group flex items-center gap-2 rounded-md px-1.5 py-1 -mx-1.5 transition-colors hover:bg-teal-50/60"
+                        title={priorityLabels[task.priorityGroup]}
+                        className="group flex min-w-0 flex-1 items-center justify-between gap-2"
                       >
-                        <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${meta.badge}`}>
-                          {meta.label}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-900 group-hover:text-teal-900">
+                        <span className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[#f1f5fb] group-hover:text-white">
                           {task.title}
                         </span>
-                        {task.dueDate && (
-                          <span
-                            className={`inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums ${
-                              isOverdue
-                                ? 'font-semibold text-rose-700'
-                                : isToday
-                                  ? 'font-semibold text-amber-700'
-                                  : 'text-slate-500'
-                            }`}
-                          >
-                            <CalendarClock size={11} aria-hidden="true" />
-                            {formatDueDate(task.dueDate)}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums ${
+                            isOverdue
+                              ? 'font-semibold text-[#e76f78]'
+                              : isToday
+                                ? 'font-semibold text-[#f0b860]'
+                                : 'text-[#99a8c6]'
+                          }`}
+                        >
+                          {task.dueDate ? (
+                            <>
+                              {formatDueDate(task.dueDate)}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </span>
                       </Link>
                     </li>
                   );
@@ -204,6 +195,7 @@ export function DashboardTasks() {
           )
         )}
       </div>
+      {result && 'data' in result && page.footer}
     </section>
   );
 }

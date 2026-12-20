@@ -11,7 +11,6 @@ import { FinanceCategoriesService } from './finance-categories.service';
 import { financeInputError } from './finance-input';
 import { lockFinanceAccount } from './finance-write-lock';
 
-const pageSize = 30;
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 
 function toDto(row: FinanceTransaction): FinanceTransactionDto {
@@ -47,6 +46,7 @@ export class FinanceTransactionsService {
   ) {}
 
   async list(accountId: string, input: FinanceTransactionQuery): Promise<FinanceTransactionList> {
+    const pageSize = Number(input.pageSize ?? 30);
     const { type, categoryId, cursor } = input;
     if (categoryId) await this.categoryGroup(accountId, categoryId, type, this.prisma, true);
     const month = input.month ?? (await this.preferences.getToday(accountId)).slice(0, 7);

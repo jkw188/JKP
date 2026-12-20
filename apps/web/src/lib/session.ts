@@ -31,7 +31,7 @@ async function getAccountData<T>(path: string): Promise<T | null> {
 export const getSession = cache(() => getAccountData<SessionUser>('/auth/session'));
 export const getAccount = () => getAccountData<Account>('/account');
 
-export async function getEffectivePreferences() {
+export const getEffectivePreferences = cache(async () => {
   try {
     return await authenticatedGet<EffectivePreferences>('/me/preferences');
   } catch (error) {
@@ -39,7 +39,7 @@ export async function getEffectivePreferences() {
     if (error instanceof ApiError && error.status === 403) redirect('/access-denied');
     throw error;
   }
-}
+});
 
 export async function requireSession() {
   const user = await getSession();

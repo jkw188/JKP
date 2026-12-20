@@ -2,14 +2,15 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema, type LoginInput, type SessionUser } from '@jkp/contracts';
-import { ArrowRight } from 'lucide-react';
+import { Glyph } from '@/components/ui/glyph';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Button } from '@/components/ui/button';
 import { api, apiMessage } from '@/lib/api';
 
 export function LoginForm() {
   const router = useRouter();
+  const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, clearErrors, setError, formState: { errors, isSubmitting } } =
     useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
 
@@ -29,25 +30,72 @@ export function LoginForm() {
   });
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-5">
+    <form onSubmit={submit} noValidate className="grid gap-2">
       <div>
-        <label htmlFor="email" className="mb-2 block text-sm font-semibold">Email</label>
-        <input id="email" type="email" autoComplete="username" className="form-input"
-          placeholder="ten@vidu.vn" aria-invalid={!!errors.email}
-          aria-describedby={errors.email ? 'email-error' : undefined} {...register('email')} />
-        {errors.email && <p id="email-error" className="mt-1 text-sm text-red-700">{errors.email.message}</p>}
+        <label htmlFor="email" className="mb-2 mt-1.5 block font-semibold text-[#f1f5fb]">
+          Email
+        </label>
+        <div className="auth-field">
+          <Glyph name="mail" />
+          <input
+            id="email"
+            type="email"
+            autoComplete="username"
+            placeholder="ten@vidu.vn"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? 'email-error' : undefined}
+            {...register('email')}
+          />
+        </div>
+        {errors.email && (
+          <p id="email-error" className="mt-1 text-xs text-[#e76f78]">
+            {errors.email.message}
+          </p>
+        )}
       </div>
       <div>
-        <label htmlFor="password" className="mb-2 block text-sm font-semibold">Mật khẩu</label>
-        <input id="password" type="password" autoComplete="current-password" className="form-input"
-          aria-invalid={!!errors.password} aria-describedby={errors.password ? 'password-error' : undefined}
-          {...register('password')} />
-        {errors.password && <p id="password-error" className="mt-1 text-sm text-red-700">{errors.password.message}</p>}
+        <label htmlFor="password" className="mb-2 mt-1.5 block font-semibold text-[#f1f5fb]">
+          Mật khẩu
+        </label>
+        <div className="auth-field">
+          <Glyph name="lock" />
+          <input
+            id="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            placeholder="Nhập mật khẩu"
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? 'password-error' : undefined}
+            {...register('password')}
+          />
+          <button
+            type="button"
+            aria-controls="password"
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword(value => !value)}
+            className="cursor-pointer border-0 bg-transparent text-[13px] font-semibold text-[#a6e3f7] hover:text-white"
+          >
+            {showPassword ? 'Ẩn' : 'Hiện'}
+          </button>
+        </div>
+        {errors.password && (
+          <p id="password-error" className="mt-1 text-xs text-[#e76f78]">
+            {errors.password.message}
+          </p>
+        )}
       </div>
-      {errors.root && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{errors.root.message}</p>}
-      <Button type="submit" disabled={isSubmitting} className="w-full">
-        {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'} <ArrowRight size={16} aria-hidden="true" />
-      </Button>
+      {errors.root && (
+        <p role="alert" className="rounded-lg border border-[#e76f78]/35 bg-[#e76f78]/14 px-3.5 py-2 text-xs text-[#e76f78]">
+          {errors.root.message}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={isSubmitting}
+        className="btn-cyan mt-4 h-[46px] w-full cursor-pointer rounded-full text-sm disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isSubmitting ? 'Đang đăng nhập…' : 'Đăng nhập'} <Glyph name="arrow" />
+      </button>
     </form>
   );
 }

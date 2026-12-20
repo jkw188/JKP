@@ -61,6 +61,7 @@ export const financeTransactionQuerySchema = z.strictObject({
   type: financeTransactionTypeSchema.optional(),
   categoryId: categoryId.optional(),
   cursor: financeCursorSchema.optional(),
+  pageSize: z.string().regex(/^(?:[1-9]|[1-4]\d|50)$/).optional(),
 });
 export const financeTransactionListSchema = z.object({
   items: z.array(financeTransactionDtoSchema),

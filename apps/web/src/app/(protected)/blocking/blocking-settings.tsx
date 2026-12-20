@@ -1,11 +1,14 @@
 'use client';
 
+import { Glyph } from '@/components/ui/glyph';
+import { TableCard } from '@/components/ui/table-card';
+import { TablePagination } from '@/components/ui/table-pagination';
+import { applicationDate } from '@jkp/contracts';
 import {
   blockingScheduleIssueSchema, blockingWeekdays, type Block, type BlockingImportResult,
   type BlockingSchedule, type BlockingScheduleUpdate, type BlockingTime, type BlockingWeekday,
 } from '@jkp/contracts';
-import { Download, Search, StickyNote, Trash2, Upload } from 'lucide-react';
-import Link from 'next/link';
+import { Search, StickyNote, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
@@ -23,6 +26,7 @@ import {
 } from '@/lib/blocking';
 import { BlockPicker } from './block-picker';
 
+const rowsPerPage = 8;
 const columns = [
   ['startMinute', 'Bắt đầu', '08:00'],
   ['endMinute', 'Kết thúc', '09:00'],
@@ -61,6 +65,7 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
   const [schedule, setSchedule] = useState<BlockingSchedule>();
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [activeRow, setActiveRow] = useState<number>();
+  const [selectedPage, setSelectedPage] = useState<number>();
   const [newRowIndex, setNewRowIndex] = useState<number>();
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -152,6 +157,7 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
     const dayIndices = currentRows.flatMap((row, index) => row.weekday === target.weekday ? [index] : []);
     if (target.kind === 'add' || (target.kind === 'last' && dayIndices.length === 0)) {
       const nextIndex = currentRows.length;
+      setSelectedPage(Math.floor(dayIndices.length / rowsPerPage) + 1);
       pendingFocus.current = { index: nextIndex, field: target.field };
       append({ weekday: target.weekday, startMinute: '', endMinute: '', blockCode: '', note: '' }, { shouldFocus: false });
       setNewRowIndex(nextIndex);
@@ -169,6 +175,7 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
       return;
     }
     pendingFocus.current = { index: nextIndex, field: target.field };
+    setSelectedPage(Math.floor(dayIndices.indexOf(nextIndex) / rowsPerPage) + 1);
     setNewRowIndex(undefined);
     setActiveRow(nextIndex);
     setFocusNonce(count => count + 1);
@@ -536,6 +543,14 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
     weekday, entries: fields.flatMap((row, index) => row.weekday === weekday ? [{ row, index }] : []),
   }));
   const rowCount = Math.max(1, ...grouped.map(day => day.entries.length));
+  const matchingDay = grouped.find(day => day.weekday === initialWeekday);
+  const initialPosition = initialSlot === undefined ? -1 : matchingDay?.entries.findIndex(
+    ({ row }) => row.startMinute === formatBlockingTime(initialSlot),
+  ) ?? -1;
+  const pageCount = Math.ceil(rowCount / rowsPerPage);
+  const page = Math.min(selectedPage ?? (initialPosition < 0 ? 1 : Math.floor(initialPosition / rowsPerPage) + 1), pageCount);
+  const startRow = (page - 1) * rowsPerPage;
+  const endRow = Math.min(startRow + rowsPerPage, rowCount);
   const activeWeekday = activeRow !== undefined ? fields[activeRow]?.weekday : undefined;
 
   function handleActiveRowBlur(event: FocusEvent<HTMLTableCellElement>, index: number) {
@@ -598,15 +613,18 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
     void commitActiveRow({ kind: 'last', weekday: adjacentDay.weekday, field: edgeField });
   }
 
+  const today = new Date(applicationDate()).getUTCDay() || 7;
   return (
     <section className="blocking-page workspace-page">
-      <header className="space-y-1">
-        <p className="text-sm text-slate-600">Lịch lặp hằng tuần từ Thứ Hai đến Chủ nhật</p>
-      </header>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Công cụ Blocking">
-        <Button type="button" variant="outline" className="min-h-9 px-2.5 sm:min-h-11 sm:px-4"
+      <header className="toolbar-bar">
+        <div className="filter-group">
+          <h1 className="section-title-accent">Thiết lập Blocking</h1>
+          <span className="text-[11.5px] text-[#abbcd8]">Lịch lặp hằng tuần Thứ Hai – Chủ nhật</span>
+        </div>
+      <div className="filter-group" role="group" aria-label="Công cụ Blocking">
+        <Button type="button" variant="outline"
           disabled={!schedule || disabled} onClick={() => void download()}>
-          <Download size={17} aria-hidden="true" /> Tải mẫu Excel
+          <Glyph name="download" size={15} /> Tải mẫu Excel
         </Button>
         {canWrite && <>
           <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={event => {
@@ -614,149 +632,159 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
             event.target.value = '';
             void importFile(file);
           }} />
-          <Button type="button" variant="outline" className="min-h-9 px-2.5 sm:min-h-11 sm:px-4"
+          <Button type="button" variant="outline"
             disabled={!schedule || disabled || stale} onClick={() => fileInput.current?.click()}>
-            <Upload size={17} aria-hidden="true" /> Nhập Excel
+            <Glyph name="upload" size={15} /> Nhập Excel
           </Button>
         </>}
         {stale && <Button type="button" variant="outline" disabled={disabled} onClick={() => {
           if (activeRow === undefined || window.confirm('Tải lịch mới và bỏ thay đổi đang chỉnh sửa?')) void load();
         }}>Tải lịch mới</Button>}
-        <ButtonLink href="/block-catalog" variant="outline" className="min-h-9 px-2.5 sm:ml-auto sm:min-h-11 sm:px-4">
+        <ButtonLink href="/block-catalog">
           Danh mục khối
         </ButtonLink>
       </div>
+      </header>
       {disabled && <p role="status" className="text-sm text-slate-600">Đang xử lý…</p>}
       {error && !schedule && <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Thử lại</Button>}
-      {canWrite && schedule && <p className="text-sm text-slate-600">
+      {canWrite && schedule && <p className="sr-only">
         Bấm đúp vào khung giờ để sửa, bấm đúp ngày trống hoặc nhấn ↓ ở dòng cuối để thêm. Chuyển sang khung giờ khác hoặc nhấn Enter để tự lưu, Esc để hủy.
       </p>}
-      {schedule && <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
-        role="region" aria-label="Dữ liệu Blocking" tabIndex={0}>
-        <table ref={table} aria-label="Lịch Blocking cả tuần"
-          className="w-full min-w-[60rem] table-fixed text-left text-sm">
-          {blockingWeekdays.map(weekday => {
-            const isDayActive = activeWeekday === weekday;
-            return (
-              <colgroup key={weekday}>
-                <col className={isDayActive ? 'w-14' : 'w-11'} />
-                <col className={isDayActive ? 'w-14' : 'w-11'} />
-                <col />
-              </colgroup>
-            );
-          })}
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-            <tr>
-              {blockingWeekdays.map(weekday => (
-                <th key={weekday} data-day={weekday} scope="colgroup" colSpan={columns.length}
-                  className="scroll-mx-1 border-r border-b border-slate-200 px-2 py-2 text-center font-semibold text-slate-900 last:border-r-0">
-                  {blockingWeekdayLabels[weekday]}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {Array.from({ length: rowCount }, (_, position) => (
-              <tr key={position}>
-                {grouped.flatMap(({ weekday, entries }, dayIndex) => {
-                  const entry = entries[position];
-                  if (!entry) {
-                    const canAdd = canWrite && !busy && !stale && entries.length === 0;
-                    const keyboardTarget = canAdd && position === 0;
-                    return [<td key={weekday} colSpan={columns.length}
-                      data-empty-day={keyboardTarget ? weekday : undefined}
-                      tabIndex={keyboardTarget ? 0 : undefined} aria-keyshortcuts={keyboardTarget ? 'Enter' : undefined}
-                      aria-label={keyboardTarget ? `Thêm khung giờ ${blockingWeekdayLabels[weekday]}` : undefined}
-                      className={`border-r border-slate-200 bg-slate-50/45 px-2 py-3 text-center text-xs text-slate-500 last:border-r-0
-                        ${canAdd ? 'cursor-text hover:bg-teal-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700' : ''}`}
-                      onDoubleClick={canAdd ? () => addRow(weekday) : undefined}
-                      onKeyDown={keyboardTarget ? event => {
-                        if (event.key !== 'Enter') return;
-                        event.preventDefault();
-                        if (!event.repeat) addRow(weekday);
-                      } : undefined}>
-                      {position === 0 ? 'Chưa có khung giờ' : null}
-                    </td>];
-                  }
+      {schedule && <TableCard count={rowCount} pagination={<TablePagination start={startRow + 1} end={endRow}
+        total={rowCount} page={page} pageCount={pageCount} pending={disabled || activeRow !== undefined}
+        previous={page > 1 ? () => setSelectedPage(page - 1) : undefined}
+        next={page < pageCount ? () => setSelectedPage(page + 1) : undefined} />}>
+        <div className="table-wrap"
+          role="region" aria-label="Dữ liệu Blocking" tabIndex={0}>
+          <table ref={table} aria-label="Lịch Blocking cả tuần"
+            className="d-table blocking-table min-w-[70rem] table-fixed">
+            {blockingWeekdays.map(weekday => {
+              const isDayActive = activeWeekday === weekday;
+              return (
+                <colgroup key={weekday}>
+                  <col className={isDayActive ? 'w-14' : 'w-11'} />
+                  <col className={isDayActive ? 'w-14' : 'w-11'} />
+                  <col />
+                </colgroup>
+              );
+            })}
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <tr>
+                {blockingWeekdays.map(weekday => (
+                  <th key={weekday} data-day={weekday} scope="colgroup" colSpan={columns.length}
+                    className={weekday === today ? 'today-col text-center' : 'text-center'}>
+                    {blockingWeekdayLabels[weekday]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {Array.from({ length: endRow - startRow }, (_, index) => startRow + index).map(position => (
+                <tr key={position}>
+                  {grouped.flatMap(({ weekday, entries }, dayIndex) => {
+                    const entry = entries[position];
+                    if (!entry) {
+                      const canAdd = canWrite && !busy && !stale && entries.length === 0;
+                      const keyboardTarget = canAdd && position === 0;
+                      return [<td key={weekday} colSpan={columns.length}
+                        data-empty-day={keyboardTarget ? weekday : undefined}
+                        tabIndex={keyboardTarget ? 0 : undefined} aria-keyshortcuts={keyboardTarget ? 'Enter' : undefined}
+                        aria-label={keyboardTarget ? `Thêm khung giờ ${blockingWeekdayLabels[weekday]}` : undefined}
+                        className={`border-r border-slate-200 bg-slate-50/45 px-2 py-3 text-center text-xs text-slate-500 last:border-r-0
+                          ${canAdd ? 'cursor-text hover:bg-teal-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700' : ''}`}
+                        onDoubleClick={canAdd ? () => addRow(weekday) : undefined}
+                        onKeyDown={keyboardTarget ? event => {
+                          if (event.key !== 'Enter') return;
+                          event.preventDefault();
+                          if (!event.repeat) addRow(weekday);
+                        } : undefined}>
+                        {position === 0 ? 'Chưa có khung giờ' : null}
+                      </td>];
+                    }
 
-                  const { row, index } = entry;
-                  const isRowActive = activeRow === index;
-                  const block = storedByCode.get(normalizeCode(row.blockCode));
-                  const highlighted = initialWeekday === weekday && initialSlot !== undefined &&
-                    row.startMinute === formatBlockingTime(initialSlot);
-                  const importedHighlight = highlightedSlots.has(slotHighlightKey(weekday, row.startMinute));
-                  const rowLabel = `${blockingWeekdayLabels[weekday]}, khối ${position + 1}`;
-                  const rowErrors = formState.errors.rows?.[index];
-                  return columns.map(([field, label, placeholder], column) => {
-                    const isBlock = field === 'blockCode';
-                    const message = rowErrors?.[field]?.message;
-                    const errorId = message ? `blocking-${row.id}-${field}-error` : undefined;
-                    return <td key={`${row.id}-${field}`}
-                      data-active-row={isRowActive ? index : undefined}
-                      data-slot={highlighted && column === 0 ? `${weekday}-${initialSlot}` : undefined}
-                      className={`scroll-mt-24 border-r px-1 py-1.5 align-top transition-colors duration-500
-                        ${isBlock ? 'border-slate-200 last:border-r-0' : 'border-slate-100'}
-                        ${importedHighlight ? 'bg-emerald-100/85' : highlighted ? 'bg-teal-50' : ''}
-                        ${canWrite && !isRowActive ? 'cursor-text hover:bg-slate-50' : ''}`}
-                      onDoubleClick={!isRowActive ? () => openSlot(weekday, position, field) : undefined}
-                      onBlur={isRowActive ? event => handleActiveRowBlur(event, index) : undefined}>
-                      {isRowActive ? <>
-                        <div className="flex min-w-0 items-center gap-0.5">
-                          <input {...register(`rows.${index}.${field}`, {
-                            onChange: () => {
-                              clearErrors(`rows.${index}.${field}`);
-                              if (field === 'startMinute' || field === 'endMinute') {
-                                clearErrors(`rows.${index}.startMinute`);
-                                clearErrors(`rows.${index}.endMinute`);
-                              }
-                            },
-                          })}
-                            data-cell={`${index}-${field}`} className={`${inputStyle} ${isBlock ? 'font-mono' : 'text-center tabular-nums'}`}
-                            disabled={disabled} placeholder={placeholder} autoComplete="off" spellCheck={false}
-                            autoCapitalize={isBlock ? 'characters' : 'off'}
-                            aria-label={`${isBlock ? 'Mã khối' : label}, ${rowLabel}`}
-                            aria-invalid={Boolean(message)} aria-describedby={errorId}
-                            onKeyDown={event => onCellKey(event, dayIndex, position, column)} />
-                          {isBlock && <button type="button" disabled={disabled} aria-haspopup="dialog"
-                            aria-label={`Tìm khối cho ${blockingWeekdayLabels[weekday]}, dòng ${position + 1}`} title="Tìm khối"
-                            className={rowActionStyle} onClick={() => openPicker(index)}>
-                            <Search size={15} aria-hidden="true" />
-                          </button>}
-                        </div>
-                        {message && <p id={errorId} role="alert" className="mt-1 wrap-anywhere text-xs text-red-700">{message}</p>}
-                        {isBlock && <div className="mt-0.5 flex justify-end gap-0.5">
-                          <button type="button" disabled={disabled} aria-haspopup="dialog"
-                            aria-label={`Sửa ghi chú, ${rowLabel}`} title="Ghi chú"
-                            className={rowActionStyle} onClick={() => openNote(index)}>
-                            <StickyNote size={14} aria-hidden="true" />
-                          </button>
-                          <button type="button" disabled={disabled}
-                            aria-label={`Xóa khung giờ ${position + 1}, ${blockingWeekdayLabels[weekday]}`} title="Xóa khung giờ"
-                            className={`${rowActionStyle} hover:bg-red-50 hover:text-red-700`} onClick={() => void deleteActiveRow(index)}>
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </div>}
-                        {isBlock && rowErrors?.note?.message && (
-                          <p role="alert" className="wrap-anywhere text-xs text-red-700">{rowErrors.note.message}</p>
-                        )}
-                      </> : isBlock ? (
-                        <div className="px-0.5 pt-0.5 text-xs leading-snug">
-                          <span className="wrap-anywhere font-medium">{block?.name ?? '—'}</span>
-                          {row.note && <button type="button" aria-haspopup="dialog" aria-label={`Xem ghi chú, ${rowLabel}`}
-                            title="Xem ghi chú" className={rowActionStyle}
+                    const { row, index } = entry;
+                    const isRowActive = activeRow === index;
+                    const block = storedByCode.get(normalizeCode(row.blockCode));
+                    const highlighted = initialWeekday === weekday && initialSlot !== undefined &&
+                      row.startMinute === formatBlockingTime(initialSlot);
+                    const importedHighlight = highlightedSlots.has(slotHighlightKey(weekday, row.startMinute));
+                    const rowLabel = `${blockingWeekdayLabels[weekday]}, khối ${position + 1}`;
+                    const rowErrors = formState.errors.rows?.[index];
+                    if (!isRowActive) {
+                      return [(
+                        <td key={row.id} colSpan={columns.length}
+                          data-slot={highlighted ? `${weekday}-${initialSlot}` : undefined}
+                          className={`text-center ${today === weekday ? 'today-cell' : ''} ${highlighted || importedHighlight ? 'active-slot' : ''}`}
+                          onDoubleClick={() => openSlot(weekday, position, 'startMinute')}>
+                          <time>{row.startMinute} – {row.endMinute}</time>
+                          <span className="badge badge-cyan badge-mono" title={block?.name}>{row.blockCode || '—'}</span>
+                          {row.note && <button type="button" aria-label={`Xem ghi chú, ${rowLabel}`} className={rowActionStyle}
                             onClick={() => openNote(index)} onDoubleClick={event => event.stopPropagation()}>
                             <StickyNote size={14} aria-hidden="true" />
                           </button>}
-                        </div>
-                      ) : <span className="block pt-0.5 text-center text-xs tabular-nums">{row[field]}</span>}
-                    </td>;
-                  });
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>}
+                        </td>
+                      )];
+                    }
+                    return columns.map(([field, label, placeholder], column) => {
+                      const isBlock = field === 'blockCode';
+                      const message = rowErrors?.[field]?.message;
+                      const errorId = message ? `blocking-${row.id}-${field}-error` : undefined;
+                      return <td key={`${row.id}-${field}`}
+                        data-active-row={index}
+                        data-slot={highlighted && column === 0 ? `${weekday}-${initialSlot}` : undefined}
+                        className={`scroll-mt-24 border-r px-1 py-1.5 align-top transition-colors duration-500
+                          ${isBlock ? 'border-slate-200 last:border-r-0' : 'border-slate-100'}
+                          ${importedHighlight ? 'bg-emerald-100/85' : highlighted ? 'bg-teal-50' : ''}`}
+                        onBlur={event => handleActiveRowBlur(event, index)}>
+                        <>
+                          <div className="flex min-w-0 items-center gap-0.5">
+                            <input {...register(`rows.${index}.${field}`, {
+                              onChange: () => {
+                                clearErrors(`rows.${index}.${field}`);
+                                if (field === 'startMinute' || field === 'endMinute') {
+                                  clearErrors(`rows.${index}.startMinute`);
+                                  clearErrors(`rows.${index}.endMinute`);
+                                }
+                              },
+                            })}
+                              data-cell={`${index}-${field}`} className={`${inputStyle} ${isBlock ? 'font-mono' : 'text-center tabular-nums'}`}
+                              disabled={disabled} placeholder={placeholder} autoComplete="off" spellCheck={false}
+                              autoCapitalize={isBlock ? 'characters' : 'off'}
+                              aria-label={`${isBlock ? 'Mã khối' : label}, ${rowLabel}`}
+                              aria-invalid={Boolean(message)} aria-describedby={errorId}
+                              onKeyDown={event => onCellKey(event, dayIndex, position, column)} />
+                            {isBlock && <button type="button" disabled={disabled} aria-haspopup="dialog"
+                              aria-label={`Tìm khối cho ${blockingWeekdayLabels[weekday]}, dòng ${position + 1}`} title="Tìm khối"
+                              className={rowActionStyle} onClick={() => openPicker(index)}>
+                              <Search size={15} aria-hidden="true" />
+                            </button>}
+                          </div>
+                          {message && <p id={errorId} role="alert" className="mt-1 wrap-anywhere text-xs text-red-700">{message}</p>}
+                          {isBlock && <div className="mt-0.5 flex justify-end gap-0.5">
+                            <button type="button" disabled={disabled} aria-haspopup="dialog"
+                              aria-label={`Sửa ghi chú, ${rowLabel}`} title="Ghi chú"
+                              className={rowActionStyle} onClick={() => openNote(index)}>
+                              <StickyNote size={14} aria-hidden="true" />
+                            </button>
+                            <button type="button" disabled={disabled}
+                              aria-label={`Xóa khung giờ ${position + 1}, ${blockingWeekdayLabels[weekday]}`} title="Xóa khung giờ"
+                              className={`${rowActionStyle} hover:bg-red-50 hover:text-red-700`} onClick={() => void deleteActiveRow(index)}>
+                              <Trash2 size={14} aria-hidden="true" />
+                            </button>
+                          </div>}
+                          {isBlock && rowErrors?.note?.message && (
+                            <p role="alert" className="wrap-anywhere text-xs text-red-700">{rowErrors.note.message}</p>
+                          )}
+                        </>
+                      </td>;
+                    });
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </TableCard>}
       {noteRow !== undefined && <WorkspaceDialog title="Ghi chú khung giờ" size="md" onClose={closeNote}>
         {activeRow === noteRow ? (
           <form className="space-y-3" onSubmit={event => {

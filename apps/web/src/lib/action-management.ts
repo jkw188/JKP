@@ -222,7 +222,7 @@ export function getStatusColorPreset(color?: string | null): StatusColorPreset {
 
 export const fieldColorPalette = [
   { rowBg: 'bg-white', cellBg: 'bg-teal-50/70', hex: 'FFF0FDFA' },
-  { rowBg: 'bg-slate-50/50', cellBg: 'bg-slate-100/90', hex: 'FFF1F5F9' },
+  { rowBg: 'bg-slate-50/50', cellBg: 'bg-[#2c3a56]', hex: 'FFF1F5F9' },
 ] as const;
 
 export function getFieldColor(index: number) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
 import type { Block, BlockingTime, TodayBlocking, TodayBlockingUpdate } from '@jkp/contracts';
 import { blockingImportTimeSchema } from '@jkp/contracts';
 import { Check, Plus, RotateCcw, Trash2, X } from 'lucide-react';
@@ -215,6 +216,8 @@ export function TodayBlockingPanel({ canWrite, onChanged }: { canWrite: boolean;
     if (ok) setAddingDraft(null);
   }
 
+  const page = useTablePage(today?.slots ?? [], { resetKey: today?.date, pending: busy || !!editing || !!addingDraft, label: 'khung giờ' });
+
   return (
     <div className="space-y-3" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,7 +267,8 @@ export function TodayBlockingPanel({ canWrite, onChanged }: { canWrite: boolean;
       {busy && !today && <p className="text-sm text-slate-600">Đang tải dữ liệu block…</p>}
 
       {today && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <div className="paged-table-box">
+          <div className="paged-table-scroll">
           <table className="w-full min-w-[600px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
@@ -284,7 +288,8 @@ export function TodayBlockingPanel({ canWrite, onChanged }: { canWrite: boolean;
                 </tr>
               )}
 
-              {today.slots.map((slot, index) => {
+              {page.rows.map((slot, rowIndex) => {
+                const index = page.offset + rowIndex;
                 const block = blockById.get(slot.blockId);
                 const isEditingStart = editing?.index === index && editing.field === 'startMinute';
                 const isEditingEnd = editing?.index === index && editing.field === 'endMinute';
@@ -515,6 +520,8 @@ export function TodayBlockingPanel({ canWrite, onChanged }: { canWrite: boolean;
               )}
             </tbody>
           </table>
+          </div>
+          {page.footer}
         </div>
       )}
     </div>

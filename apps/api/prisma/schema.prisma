@@ -16,6 +16,7 @@ model User {
   active              Boolean                  @default(true)
   createdAt           DateTime                 @default(now())
   sessions            Session[]
+  avatar              UserAvatar?
   planPeriods         PlanPeriod[]
   quarterProjects     QuarterProject[]
   projects            Project[]
@@ -42,6 +43,14 @@ model User {
   financeSnapshots     FinanceBalanceSnapshot[]
   dailyReflections     DailyReflection[]
   reflectionActionLink ReflectionActionLink?
+}
+
+model UserAvatar {
+  userId      String   @id @db.Uuid
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentType String
+  content     Bytes
+  updatedAt   DateTime @updatedAt
 }
 
 enum FeatureCode {
@@ -318,6 +327,7 @@ model LearningSubject {
   description String?
   position    Int
   lessons     LearningLesson[]
+  quarterProduct QuarterProduct?
 
   @@index([roadmapId, position, id])
 }
@@ -705,6 +715,8 @@ model QuarterProduct {
   progress         String?
   linkedProjectId  String?                @db.Uuid
   linkedProject    Project?               @relation(fields: [linkedProjectId], references: [id], onDelete: Cascade)
+  learningSubjectId String?                @unique @db.Uuid
+  learningSubject   LearningSubject?       @relation(fields: [learningSubjectId], references: [id], onDelete: Cascade)
   actionLinks      QuarterProductAction[]
 
   @@unique([quarterProjectId, linkedProjectId])

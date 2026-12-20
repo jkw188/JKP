@@ -1,12 +1,14 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
+import { TableCard } from '@/components/ui/table-card';
 import {
   projectCreateSchema,
   projectStatusSchema,
   type ProjectDto,
   type ProjectStatus,
 } from '@jkp/contracts';
-import { ExternalLink, Link2, Plus } from 'lucide-react';
+import { ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from 'react';
@@ -49,12 +51,14 @@ function formatSourceLabel(url: string) {
 }
 
 export function ProjectsTable({
+  filters,
   items,
   canWrite,
   canLinkQuarterProjects,
   hasFilters,
   initialCreate = false,
 }: {
+  filters: React.ReactNode;
   items: ProjectDto[];
   canWrite: boolean;
   canLinkQuarterProjects: boolean;
@@ -104,6 +108,8 @@ export function ProjectsTable({
   }, [creating, editingId, focusField]);
 
   const busy = saving || refreshing;
+
+  const page = useTablePage(projects, { label: 'dự án', pending: creating || !!editingId || saving });
 
   function startCreate() {
     if (!canWrite || busy) return;
@@ -312,8 +318,9 @@ export function ProjectsTable({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="toolbar-bar">
+        {filters}
+        <div className="filter-group flex-row-reverse">
           {canWrite && (
             <Button type="button" disabled={busy || creating || editingId !== null} onClick={startCreate}>
               <Plus size={16} aria-hidden="true" /> Tạo dự án
@@ -330,12 +337,12 @@ export function ProjectsTable({
                 setLinkDialogProject('any');
               }}
             >
-              <Link2 size={16} aria-hidden="true" /> Liên kết dự án quý
+              Liên kết dự án quý
             </Button>
           )}
         </div>
         {canWrite && (
-          <p className="text-xs text-slate-600">
+          <p className="sr-only">
             Đúp chuột vào ô dữ liệu để chỉnh sửa trực tiếp (Enter lưu, Esc hủy).
           </p>
         )}
@@ -357,140 +364,142 @@ export function ProjectsTable({
         />
       )}
 
-      <div
-        aria-busy={refreshing}
-        className="workspace-panel rounded-xl border border-slate-200 bg-white"
-        role="region"
-        aria-label="Danh sách dự án"
-        tabIndex={0}
-      >
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-            <tr>
-              <th scope="col" className="px-4 py-3">Tên dự án</th>
-              <th scope="col" className="px-4 py-3">Trạng thái</th>
-              <th scope="col" className="px-4 py-3">Ngày bắt đầu</th>
-              <th scope="col" className="px-4 py-3">Ngày dự kiến kết thúc</th>
-              <th scope="col" className="px-4 py-3">Nguồn dự án</th>
-              <th scope="col" className="px-4 py-3 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {creating && renderInlineRow('create-row', createDraft, setCreateDraft, () => void saveCreate())}
-
-            {projects.length === 0 && !creating && (
-              <tr
-                onDoubleClick={canWrite && !hasFilters ? startCreate : undefined}
-                className={canWrite && !hasFilters ? 'cursor-pointer hover:bg-teal-50/40' : undefined}
-              >
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-600 select-none">
-                  {hasFilters ? 'Không tìm thấy dự án phù hợp.' : 'Chưa có dự án.'}
-                  {canWrite && !hasFilters && (
-                    <span className="mt-1 block text-xs text-slate-500">
-                      Bấm “Tạo dự án” hoặc đúp chuột vào đây để thêm dự án mới.
-                    </span>
-                  )}
-                </td>
+      <TableCard count={projects.length} pagination={page.footer}>
+        <div
+          aria-busy={refreshing}
+          className="table-wrap"
+          role="region"
+          aria-label="Danh sách dự án"
+          tabIndex={0}
+        >
+          <table className="d-table w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <tr>
+                <th scope="col" className="px-4 py-3">Tên dự án</th>
+                <th scope="col" className="px-4 py-3">Trạng thái</th>
+                <th scope="col" className="px-4 py-3">Ngày bắt đầu</th>
+                <th scope="col" className="px-4 py-3">Ngày dự kiến kết thúc</th>
+                <th scope="col" className="px-4 py-3">Nguồn dự án</th>
+                <th scope="col" className="px-4 py-3 text-right">Thao tác</th>
               </tr>
-            )}
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {creating && renderInlineRow('create-row', createDraft, setCreateDraft, () => void saveCreate())}
 
-            {projects.map(project =>
-              editingId === project.id ? (
-                renderInlineRow(project.id, editDraft, setEditDraft, () => void saveEdit(project))
-              ) : (
-                <tr key={project.id} className="hover:bg-slate-50">
-                  <td
-                    onDoubleClick={canWrite ? () => startEdit(project, 'name') : undefined}
-                    className={`min-w-40 px-4 py-3 break-words font-semibold text-slate-900 ${canWrite ? 'cursor-cell' : ''}`}
-                    title={canWrite ? 'Đúp chuột để sửa tên dự án' : undefined}
-                  >
-                    {project.name}
-                  </td>
-                  <td
-                    onDoubleClick={canWrite ? () => startEdit(project, 'status') : undefined}
-                    className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
-                    title={canWrite ? 'Đúp chuột để sửa trạng thái' : undefined}
-                  >
-                    <StatusLabel status={project.status} />
-                  </td>
-                  <td
-                    onDoubleClick={canWrite ? () => startEdit(project, 'startDate') : undefined}
-                    className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
-                    title={canWrite ? 'Đúp chuột để sửa ngày bắt đầu' : undefined}
-                  >
-                    <ProjectDate value={project.startDate} />
-                  </td>
-                  <td
-                    onDoubleClick={canWrite ? () => startEdit(project, 'targetDate') : undefined}
-                    className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
-                    title={canWrite ? 'Đúp chuột để sửa ngày dự kiến kết thúc' : undefined}
-                  >
-                    <ProjectDate value={project.targetDate} />
-                  </td>
-                  <td
-                    onDoubleClick={canWrite ? () => startEdit(project, 'sourceUrl') : undefined}
-                    className={`min-w-36 px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
-                    title={canWrite ? 'Đúp chuột để sửa nguồn dự án' : undefined}
-                  >
-                    {project.sourceUrl ? (
-                      <a
-                        href={project.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={project.sourceUrl}
-                        onDoubleClick={event => event.stopPropagation()}
-                        className="inline-flex items-center gap-1 font-medium text-teal-800 underline underline-offset-4 hover:text-teal-700"
-                      >
-                        <ExternalLink size={14} aria-hidden="true" />
-                        <span className="max-w-44 truncate">{formatSourceLabel(project.sourceUrl)}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400">—</span>
+              {projects.length === 0 && !creating && (
+                <tr
+                  onDoubleClick={canWrite && !hasFilters ? startCreate : undefined}
+                  className={canWrite && !hasFilters ? 'cursor-pointer hover:bg-teal-50/40' : undefined}
+                >
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-600 select-none">
+                    {hasFilters ? 'Không tìm thấy dự án phù hợp.' : 'Chưa có dự án.'}
+                    {canWrite && !hasFilters && (
+                      <span className="mt-1 block text-xs text-slate-500">
+                        Bấm “Tạo dự án” hoặc đúp chuột vào đây để thêm dự án mới.
+                      </span>
                     )}
                   </td>
-                  <td
-                    className="whitespace-nowrap px-4 py-2 text-right"
-                    onDoubleClick={event => event.stopPropagation()}
-                  >
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Link
-                        href={`/projects/${project.id}`}
-                        className="inline-flex min-h-8 items-center rounded px-2 font-semibold text-teal-900 hover:underline"
-                      >
-                        Chi tiết
-                      </Link>
-                      {canWrite && (
-                        <button
-                          type="button"
-                          disabled={busy || creating || editingId !== null}
-                          onClick={() => startEdit(project, 'name')}
-                          className="min-h-8 rounded px-2 font-semibold text-slate-700 hover:underline disabled:opacity-50"
-                        >
-                          Sửa
-                        </button>
-                      )}
-                      {canLinkQuarterProjects && (
-                        <button
-                          type="button"
-                          disabled={busy || creating || editingId !== null}
-                          onClick={() => {
-                            setError('');
-                            setStatusMessage('');
-                            setLinkDialogProject(project);
-                          }}
-                          className="min-h-8 rounded px-2 font-semibold text-teal-800 hover:underline disabled:opacity-50"
-                        >
-                          Liên kết quý
-                        </button>
-                      )}
-                    </div>
-                  </td>
                 </tr>
-              ),
-            )}
-          </tbody>
-        </table>
-      </div>
+              )}
+
+              {page.rows.map(project =>
+                editingId === project.id ? (
+                  renderInlineRow(project.id, editDraft, setEditDraft, () => void saveEdit(project))
+                ) : (
+                  <tr key={project.id} className="hover:bg-slate-50">
+                    <td
+                      onDoubleClick={canWrite ? () => startEdit(project, 'name') : undefined}
+                      className={`min-w-40 px-4 py-3 break-words font-semibold text-slate-900 ${canWrite ? 'cursor-cell' : ''}`}
+                      title={canWrite ? 'Đúp chuột để sửa tên dự án' : undefined}
+                    >
+                      {project.name}
+                    </td>
+                    <td
+                      onDoubleClick={canWrite ? () => startEdit(project, 'status') : undefined}
+                      className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
+                      title={canWrite ? 'Đúp chuột để sửa trạng thái' : undefined}
+                    >
+                      <StatusLabel status={project.status} />
+                    </td>
+                    <td
+                      onDoubleClick={canWrite ? () => startEdit(project, 'startDate') : undefined}
+                      className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
+                      title={canWrite ? 'Đúp chuột để sửa ngày bắt đầu' : undefined}
+                    >
+                      <ProjectDate value={project.startDate} />
+                    </td>
+                    <td
+                      onDoubleClick={canWrite ? () => startEdit(project, 'targetDate') : undefined}
+                      className={`px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
+                      title={canWrite ? 'Đúp chuột để sửa ngày dự kiến kết thúc' : undefined}
+                    >
+                      <ProjectDate value={project.targetDate} />
+                    </td>
+                    <td
+                      onDoubleClick={canWrite ? () => startEdit(project, 'sourceUrl') : undefined}
+                      className={`min-w-36 px-4 py-3 ${canWrite ? 'cursor-cell' : ''}`}
+                      title={canWrite ? 'Đúp chuột để sửa nguồn dự án' : undefined}
+                    >
+                      {project.sourceUrl ? (
+                        <a
+                          href={project.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={project.sourceUrl}
+                          onDoubleClick={event => event.stopPropagation()}
+                          className="inline-flex items-center gap-1 font-medium text-teal-800 underline underline-offset-4 hover:text-teal-700"
+                        >
+                          <ExternalLink size={14} aria-hidden="true" />
+                          <span className="max-w-44 truncate">{formatSourceLabel(project.sourceUrl)}</span>
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td
+                      className="whitespace-nowrap px-4 py-2 text-right"
+                      onDoubleClick={event => event.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/projects/${project.id}`}
+                          className="row-action"
+                        >
+                          Chi tiết
+                        </Link>
+                        {canWrite && (
+                          <button
+                            type="button"
+                            disabled={busy || creating || editingId !== null}
+                            onClick={() => startEdit(project, 'name')}
+                            className="row-action disabled:opacity-50"
+                          >
+                            Sửa
+                          </button>
+                        )}
+                        {canLinkQuarterProjects && (
+                          <button
+                            type="button"
+                            disabled={busy || creating || editingId !== null}
+                            onClick={() => {
+                              setError('');
+                              setStatusMessage('');
+                              setLinkDialogProject(project);
+                            }}
+                            className="row-action disabled:opacity-50"
+                          >
+                            Liên kết quý
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      </TableCard>
     </>
   );
 }

@@ -30,6 +30,7 @@ export class AuditLogController {
   @ApiQuery({ name: 'eventType', required: false, enum: queryFields.eventType.unwrap().options })
   @ApiQuery({ name: 'objectId', required: false, schema: openApiSchema(queryFields.objectId.unwrap()) })
   @ApiQuery({ name: 'cursor', required: false, schema: openApiSchema(queryFields.cursor.unwrap()), description: 'nextCursor from the previous page using the same filters' })
+  @ApiQuery({ name: 'pageSize', required: false, schema: openApiSchema(queryFields.pageSize.unwrap()) })
   @ApiOkResponse({ schema: openApiSchema(auditListSchema) })
   @ApiBadRequestResponse({ description: 'Invalid audit filters or cursor' })
   list(@Query() query: unknown, @CurrentUser() user: SessionUser) {

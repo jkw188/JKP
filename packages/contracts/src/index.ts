@@ -100,10 +100,14 @@ export type RegisterAccountInput = z.infer<typeof registerAccountSchema>;
 export type RegisterResult = z.infer<typeof registerResultSchema>;
 export type AccountUpdate = z.infer<typeof accountUpdateSchema>;
 
+export const avatarFileLimit = 2 * 1024 * 1024;
+export const avatarContentTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
 export interface Account {
   userId: string;
   email: string;
   displayName: string;
+  avatarVersion?: string;
 }
 
 export interface SessionUser extends Account {

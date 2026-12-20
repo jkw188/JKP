@@ -17,6 +17,7 @@ export const auditListQuerySchema = z.strictObject({
   eventType: auditEventTypeSchema.optional(),
   objectId: auditObjectIdSchema.optional(),
   cursor: auditCursorSchema.optional(),
+  pageSize: z.string().regex(/^(?:[1-9]|[1-4]\d|50)$/).optional(),
 }).refine(({ from, to }) => !from || !to || from <= to, {
   path: ['to'], message: 'Đến ngày phải từ ngày bắt đầu trở đi.',
 });

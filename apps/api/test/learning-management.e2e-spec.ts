@@ -15,7 +15,7 @@ const subjectPath = (id: string) => `/learning/subjects/${id}`;
 const lessonPath = (id: string) => `/learning/lessons/${id}`;
 const password = 'valid-us08-test-password';
 const allPermissions = [Permission.LearningRead, Permission.LearningWrite];
-const roles = [allPermissions, allPermissions, [Permission.LearningRead], [Permission.LearningWrite]];
+const roles = [[...allPermissions, Permission.QuarterProjectRead, Permission.QuarterProjectWrite], allPermissions, [Permission.LearningRead], [Permission.LearningWrite]];
 const accounts = roles.map(permissions => ({
   id: randomUUID(), email: `learning-${randomUUID()}@example.com`, permissions,
 }));
@@ -393,6 +393,40 @@ describe('US-08 Learning Management', () => {
     );
     expect(afterMove.unassignedLessons).toEqual([]);
     expect(afterMove.subjects.find(item => item.id === subjectB.id)?.lessons).toEqual([{ id: unassigned.id, title: 'Bài tự do' }]);
+  });
+
+  it('keeps one product per subject in the earliest linked quarter and moves its progress with it', async () => {
+    const { id: accountId } = accounts[0];
+    const [early, late] = await Promise.all([
+      prisma.planPeriod.create({ data: { accountId, periodType: 'QUARTER', label: 'Q1', startDate: new Date('2027-01-01'), endDate: new Date('2027-03-31') } }),
+      prisma.planPeriod.create({ data: { accountId, periodType: 'QUARTER', label: 'Q2', startDate: new Date('2027-04-01'), endDate: new Date('2027-06-30') } }),
+    ].map(async period => prisma.quarterProject.create({ data: { accountId, quarterPeriodId: (await period).id } })));
+    const roadmap = await createRoadmap('Lộ trình trong nhiều quý');
+    const subject = await createSubject(roadmap.id, 'Prisma');
+    const link = (projectId: string) => `${roadmaps}/${roadmap.id}/quarter-projects/${projectId}`;
+    const products = (projectId: string) => `/quarter-projects/${projectId}/products`;
+    await client().put(link(late.id)).set('Cookie', ownerCookie).expect(200);
+    const created = await client().get(products(late.id)).set('Cookie', ownerCookie).expect(200);
+    const [product] = created.body.items;
+    expect(product).toMatchObject({ name: 'Hoàn thành môn học Prisma', learningSubjectId: subject.id });
+    await client().patch(`${products(late.id)}/${product.id}/progress`).set('Cookie', ownerCookie)
+      .send({ progress: 'Đã bắt đầu' }).expect(200);
+
+    await client().put(link(early.id)).set('Cookie', ownerCookie).expect(200);
+    await client().put(link(early.id)).set('Cookie', ownerCookie).expect(200);
+    await client().get(products(late.id)).set('Cookie', ownerCookie).expect(200, { items: [] });
+    await client().patch(subjectPath(subject.id)).set('Cookie', ownerCookie).send({ title: 'NestJS' }).expect(200);
+    const expected = { ...product, quarterProjectId: early.id, name: 'Hoàn thành môn học NestJS', progress: 'Đã bắt đầu' };
+    await client().get(products(early.id)).set('Cookie', ownerCookie).expect(200, { items: [expected] });
+    await client().delete(link(early.id)).set('Cookie', ownerCookie).expect(200);
+    await client().get(products(late.id)).set('Cookie', ownerCookie).expect(200, { items: [{ ...expected, quarterProjectId: late.id }] });
+    const added = await createSubject(roadmap.id, 'TypeScript');
+    await client().get(products(late.id)).set('Cookie', ownerCookie).expect(200)
+      .expect(({ body }) => expect(body.items).toContainEqual(expect.objectContaining({
+        name: 'Hoàn thành môn học TypeScript', learningSubjectId: added.id,
+      })));
+    await client().delete(link(late.id)).set('Cookie', ownerCookie).expect(200);
+    await client().get(products(late.id)).set('Cookie', ownerCookie).expect(200, { items: [] });
   });
 
   it('documents response contracts, session and validation in OpenAPI', () => {

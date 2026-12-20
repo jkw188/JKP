@@ -1,5 +1,4 @@
 import type { LearningQuarterProjectRef, RoadmapDto } from '@jkp/contracts';
-import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { LearningBreadcrumbs } from './learning-display';
 import { LearningEditor } from './learning-editor';
@@ -25,31 +24,13 @@ export function RoadmapHeader({
 
   if (compact) {
     return (
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Link
-            href="/learning/roadmaps"
-            title="Về danh sách lộ trình"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span className="hidden sm:inline">Lộ trình</span>
-          </Link>
-          <span aria-hidden="true" className="text-slate-300">/</span>
-          <h1 className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900">
-            {roadmap.title}
-          </h1>
-          <nav aria-label="Mục lộ trình" className="ml-1 flex items-center gap-1">
-            {sections.map(({ id, href, label }) => (
-              <Link
-                key={id}
-                href={href}
-                aria-current={current === id ? 'page' : undefined}
-                className="inline-flex min-h-7 items-center rounded-md px-2.5 text-xs font-semibold text-slate-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-teal-700 aria-[current=page]:bg-teal-800 aria-[current=page]:text-white"
-              >
-                {label}
-              </Link>
-            ))}
+      <header className="toolbar-bar">
+        <div className="filter-group">
+          <h1 className="section-title-accent">Lộ trình học tập</h1>
+          <nav className="seg-tabs" aria-label="Mục lộ trình">
+            <Link href="/learning/roadmaps" className="seg-btn">Danh sách lộ trình</Link>
+            <Link href={path} className="seg-btn max-w-52 truncate" title="Mở môn học">{roadmap.title}</Link>
+            <Link href={path + '/schedule'} className="seg-btn active" aria-current="page">Lịch học</Link>
           </nav>
         </div>
         {canWrite && (

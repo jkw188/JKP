@@ -1,10 +1,11 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
 import type { ProductDto } from '@jkp/contracts';
 import { FolderKanban, Link2, Unlink } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { ApiError, api, apiMessage } from '@/lib/api';
@@ -41,6 +42,11 @@ export function ProductsPanel({
   const fields = [...new Set([...allFields, ...products.map(product => product.field)])];
   if (field && !fields.includes(field)) fields.push(field);
   const visibleFields = field ? fields.filter(name => name === field) : fields;
+  const rows = visibleFields.flatMap(fieldName => {
+    const matches = products.filter(product => product.field === fieldName);
+    return (matches.length ? matches : [null]).map(product => ({ fieldName, product }));
+  });
+  const page = useTablePage(rows, { resetKey: field, pending: !!editor || refreshing, label: "dòng" });
   const linkedProjectIds = products
     .map(product => product.linkedProjectId)
     .filter((id): id is string => Boolean(id));
@@ -157,7 +163,7 @@ export function ProductsPanel({
 
       <div
         aria-busy={refreshing}
-        className="workspace-panel rounded-xl border border-slate-200 bg-white"
+        className="card paginated-table-card flex flex-col"
         role="region"
         aria-label="Danh sách sản phẩm"
         tabIndex={0}
@@ -167,128 +173,119 @@ export function ProductsPanel({
             Chưa có lĩnh vực nào. Hãy tạo lĩnh vực trong Action Plan hoặc thêm sản phẩm mới.
           </p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-              <tr>
-                <th scope="col" className="w-56 px-4 py-3">Lĩnh vực</th>
-                <th scope="col" className="px-4 py-3">Sản phẩm</th>
-                <th scope="col" className="px-4 py-3">Tiến độ</th>
-                {canWrite && <th scope="col" className="w-28 px-4 py-3"><span className="sr-only">Thao tác</span></th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibleFields.map(fieldName => {
-                const fieldProducts = products.filter(product => product.field === fieldName);
-                if (fieldProducts.length === 0) {
+          <div className="paged-table-scroll">
+            <table className="d-table w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+                <tr>
+                  <th scope="col" className="w-56 px-4 py-3">Lĩnh vực</th>
+                  <th scope="col" className="px-4 py-3">Sản phẩm</th>
+                  <th scope="col" className="px-4 py-3">Tiến độ</th>
+                  {canWrite && <th scope="col" className="w-28 px-4 py-3"><span className="sr-only">Thao tác</span></th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {page.rows.map(({ fieldName, product }, index) => {
+                  if (!product) {
+                    return (
+                      <tr
+                        key={`empty:${fieldName}`}
+                        onDoubleClick={canWrite && !editor && !linkDialogOpen && !refreshing ? () => {
+                          setSavedMessage('');
+                          setEditor({ kind: 'new', initialField: fieldName });
+                        } : undefined}
+                        className={canWrite ? 'hover:bg-teal-50/40' : undefined}
+                      >
+                        <td className="px-4 py-3 align-top font-medium text-slate-900">{fieldName}</td>
+                        <td className="px-4 py-3 align-top" />
+                        <td className="px-4 py-3 align-top" />
+                        {canWrite && (
+                          <td className="px-4 py-3 align-top">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={!!editor || linkDialogOpen || refreshing}
+                              aria-label={`Thêm sản phẩm cho lĩnh vực ${fieldName}`}
+                              className="min-h-8 px-2.5 text-xs"
+                              onClick={() => {
+                                setSavedMessage('');
+                                setEditor({ kind: 'new', initialField: fieldName });
+                              }}
+                            >
+                              Thêm
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  }
+
+                  const isLinkedProject = Boolean(product.linkedProjectId);
+                  const firstInGroup = page.rows[index - 1]?.fieldName !== fieldName;
+                  const groupHeight = firstInGroup ? page.rows.filter(row => row.fieldName === fieldName).length : 0;
                   return (
-                    <tr
-                      key={`empty:${fieldName}`}
-                      onDoubleClick={canWrite && !editor && !linkDialogOpen && !refreshing ? () => {
-                        setSavedMessage('');
-                        setEditor({ kind: 'new', initialField: fieldName });
-                      } : undefined}
-                      className={canWrite ? 'hover:bg-teal-50/40' : undefined}
-                    >
-                      <td className="px-4 py-3 align-top font-medium text-slate-900">{fieldName}</td>
-                      <td className="px-4 py-3 align-top" />
-                      <td className="px-4 py-3 align-top" />
+                    <tr key={product.id}>
+                      {firstInGroup && <td rowSpan={groupHeight} className="border-r border-slate-100 px-4 py-3 align-top font-medium text-slate-900">{fieldName}</td>}
+                      <td className="px-4 py-3 align-top">
+                        {isLinkedProject ? (
+                          <Link
+                            href={`/projects/${product.linkedProjectId}`}
+                            className="inline-flex items-center gap-1.5 font-medium text-teal-900 underline underline-offset-4 hover:text-teal-700"
+                          >
+                            <FolderKanban size={15} className="shrink-0 text-teal-700" aria-hidden="true" />
+                            <span>{product.name}</span>
+                            <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 no-underline">
+                              Dự án
+                            </span>
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/quarter-projects/${projectId}/products/${product.id}`}
+                            className="font-medium text-teal-900 underline underline-offset-4 hover:text-teal-700"
+                          >
+                            {product.name}
+                          </Link>
+                        )}
+                      </td>
+                      <td className="whitespace-pre-wrap px-4 py-3 align-top">{product.progress}</td>
                       {canWrite && (
                         <td className="px-4 py-3 align-top">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={!!editor || linkDialogOpen || refreshing}
-                            aria-label={`Thêm sản phẩm cho lĩnh vực ${fieldName}`}
-                            className="min-h-8 px-2.5 text-xs"
-                            onClick={() => {
-                              setSavedMessage('');
-                              setEditor({ kind: 'new', initialField: fieldName });
-                            }}
-                          >
-                            Thêm
-                          </Button>
+                          {isLinkedProject ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={!!editor || linkDialogOpen || refreshing || unlinkingId === product.id}
+                              aria-label={`Gỡ liên kết dự án ${product.name}`}
+                              className="min-h-8 px-2.5 text-xs"
+                              onClick={() => void unlinkProduct(product)}
+                            >
+                              <Unlink size={13} aria-hidden="true" />
+                              {unlinkingId === product.id ? 'Đang gỡ…' : 'Gỡ'}
+                            </Button>
+                          ) : !product.learningSubjectId && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={!!editor || linkDialogOpen || refreshing}
+                              aria-label={`Sửa sản phẩm ${product.name}`}
+                              className="min-h-8 px-2.5 text-xs"
+                              onClick={() => {
+                                setSavedMessage('');
+                                setEditor({ kind: 'edit', product });
+                              }}
+                            >
+                              Sửa
+                            </Button>
+                          )}
                         </td>
                       )}
                     </tr>
                   );
-                }
-
-                return (
-                  <Fragment key={fieldName}>
-                    {fieldProducts.map((product, index) => {
-                      const isLinkedProject = Boolean(product.linkedProjectId);
-                      return (
-                        <tr key={product.id}>
-                          {index === 0 && (
-                            <td
-                              rowSpan={fieldProducts.length}
-                              className="border-r border-slate-100 px-4 py-3 align-top font-medium text-slate-900"
-                            >
-                              {fieldName}
-                            </td>
-                          )}
-                          <td className="px-4 py-3 align-top">
-                            {isLinkedProject ? (
-                              <Link
-                                href={`/projects/${product.linkedProjectId}`}
-                                className="inline-flex items-center gap-1.5 font-medium text-teal-900 underline underline-offset-4 hover:text-teal-700"
-                              >
-                                <FolderKanban size={15} className="shrink-0 text-teal-700" aria-hidden="true" />
-                                <span>{product.name}</span>
-                                <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 no-underline">
-                                  Dự án
-                                </span>
-                              </Link>
-                            ) : (
-                              <Link
-                                href={`/quarter-projects/${projectId}/products/${product.id}`}
-                                className="font-medium text-teal-900 underline underline-offset-4 hover:text-teal-700"
-                              >
-                                {product.name}
-                              </Link>
-                            )}
-                          </td>
-                          <td className="whitespace-pre-wrap px-4 py-3 align-top">{product.progress}</td>
-                          {canWrite && (
-                            <td className="px-4 py-3 align-top">
-                              {isLinkedProject ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  disabled={!!editor || linkDialogOpen || refreshing || unlinkingId === product.id}
-                                  aria-label={`Gỡ liên kết dự án ${product.name}`}
-                                  className="min-h-8 px-2.5 text-xs"
-                                  onClick={() => void unlinkProduct(product)}
-                                >
-                                  <Unlink size={13} aria-hidden="true" />
-                                  {unlinkingId === product.id ? 'Đang gỡ…' : 'Gỡ'}
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  disabled={!!editor || linkDialogOpen || refreshing}
-                                  aria-label={`Sửa sản phẩm ${product.name}`}
-                                  className="min-h-8 px-2.5 text-xs"
-                                  onClick={() => {
-                                    setSavedMessage('');
-                                    setEditor({ kind: 'edit', product });
-                                  }}
-                                >
-                                  Sửa
-                                </Button>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
+        {page.footer}
       </div>
     </section>
   );

@@ -95,23 +95,21 @@ export default async function ActionLogsPage({ searchParams }: { searchParams: P
   return (
     <section className="workspace-page">
       {state === 'LOCKED' && <ActionLogNotice />}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-        <nav aria-label="Tab Action Log" className="flex flex-wrap gap-1.5">
+
+      <ActionLogGrid
+        tabs={(<nav aria-label="Tab Action Log" className="seg-tabs">
           {quarterRegistrations.map(tab => (
             <Link
               key={tab.actionId}
               href={`/action-logs?projectId=${selectedProject.id}&actionId=${tab.actionId}`}
               prefetch={false}
               aria-current={tab.actionId === active.actionId ? 'page' : undefined}
-              className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-white aria-[current=page]:bg-teal-800 aria-[current=page]:text-white"
+              className="seg-btn"
             >
               {tab.actionName}
             </Link>
           ))}
-        </nav>
-      </div>
-
-      <ActionLogGrid
+        </nav>)}
         key={`${selectedProject.id}:${active.actionId}`}
         registration={active}
         selectedProject={selectedProject}

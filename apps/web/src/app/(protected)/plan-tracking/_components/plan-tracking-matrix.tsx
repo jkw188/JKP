@@ -1,5 +1,7 @@
 'use client';
 
+import { Glyph } from '@/components/ui/glyph';
+import { TableCard } from '@/components/ui/table-card';
 import {
   applicationDate,
   COMPLETED_EARLY_STATUS,
@@ -22,8 +24,7 @@ import {
   Eraser,
   GripVertical,
   Lock,
-  Search,
-  SlidersHorizontal,
+  Filter,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -39,7 +40,6 @@ import {
 import { Button, ButtonLink } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import {
-  getFieldColor,
   getStatusColorPreset,
   periodSheetMeta,
   savePlan,
@@ -171,6 +171,10 @@ function findWindowForDate(windows: DateWindow[], targetDate: string) {
 
 function cellKey(itemId: string, periodId: string) {
   return `${itemId}::${periodId}`;
+}
+
+function statusText(code: string) {
+  return code === 'FINISHED' ? 'FIN' : code === 'PARTIAL' ? 'PART' : code;
 }
 
 export function PlanTrackingMatrix({
@@ -321,7 +325,16 @@ export function PlanTrackingMatrix({
   const scrollToPeriod = useCallback((periodId?: string) => {
     if (!periodId || !tableContainerRef.current) return;
     const headerEl = tableContainerRef.current.querySelector<HTMLElement>(`[data-period-col="${periodId}"]`);
-    headerEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    if (!headerEl) return;
+    const container = tableContainerRef.current;
+    const stickyWidth = headerEl.parentElement?.firstElementChild?.clientWidth ?? 0;
+    const available = container.clientWidth - stickyWidth;
+    // Leave room for the following day and show the preceding days for context.
+    const offset = Math.max(0, available - 2 * headerEl.offsetWidth);
+    container.scrollBy({
+      left: headerEl.getBoundingClientRect().left - container.getBoundingClientRect().left - stickyWidth - offset,
+      behavior: 'smooth',
+    });
   }, []);
 
   useEffect(() => {
@@ -350,8 +363,6 @@ export function PlanTrackingMatrix({
     }
     return [...map.entries()].map(([id, name]) => ({ id, name }));
   }, [matrix]);
-
-  const fieldIndexMap = useMemo(() => new Map(fields.map((field, index) => [field.id, index])), [fields]);
 
   const { actionRows, reviewRows } = useMemo(() => {
     if (!matrix) return { actionRows: [] as TrackingMatrixRowDto[], reviewRows: [] as TrackingMatrixRowDto[] };
@@ -582,17 +593,15 @@ export function PlanTrackingMatrix({
           key={period.id}
           scope="col"
           data-period-col={period.id}
-          className={`sticky top-0 z-20 min-w-[78px] border-b border-r border-teal-700 px-1.5 py-1.5 text-center font-semibold text-white ${
+          className={`sticky top-0 z-20 min-w-[126px] border-b border-r border-[#94aed7]/15 px-1.5 py-1.5 text-center font-semibold ${
             isCurrent
-              ? 'bg-teal-600'
+              ? 'today-col'
               : isWeekend
-                ? 'bg-teal-900'
-                : 'bg-teal-800'
+                ? 'bg-[#22283e] text-[#99a8c6]'
+                : 'bg-[#262d46] text-[#a2b0cc]'
           }`}
         >
-          <div className="text-[10px] font-medium uppercase opacity-80">{dayOfWeek}</div>
-          <div className="text-xs font-bold leading-tight">{day}/{month}</div>
-          {isCurrent && <div className="text-[9px] font-bold uppercase text-teal-100">Hôm nay</div>}
+          {dayOfWeek} {day}/{month}
         </th>
       );
     }
@@ -603,13 +612,13 @@ export function PlanTrackingMatrix({
           key={period.id}
           scope="col"
           data-period-col={period.id}
-          className={`sticky top-0 z-20 min-w-[100px] border-b border-r border-teal-700 px-2 py-1.5 text-center text-white ${
-            isCurrent ? 'bg-teal-600' : 'bg-teal-800'
+          className={`sticky top-0 z-20 min-w-[100px] border-b border-r border-[#94aed7]/15 px-2 py-1.5 text-center ${
+            isCurrent ? 'today-col' : 'bg-[#262d46] text-[#a2b0cc]'
           }`}
         >
           <div className="text-[10px] font-medium opacity-75">{period.label || `Tuần ${index + 1}`}</div>
-          <div className="text-[11px] font-bold leading-tight">{formatCalendarDateVn(period.startDate)}</div>
-          <div className="border-t border-white/20 pt-0.5 text-[11px] font-medium leading-tight opacity-90">
+          <div className="font-mono text-[11px] font-bold leading-tight">{formatCalendarDateVn(period.startDate)}</div>
+          <div className="border-t border-white/10 pt-0.5 font-mono text-[11px] font-medium leading-tight opacity-90">
             {formatCalendarDateVn(period.endDate)}
           </div>
         </th>
@@ -623,8 +632,8 @@ export function PlanTrackingMatrix({
         data-period-col={period.id}
         className={`sticky top-0 z-20 ${
           periodType === 'TRIENNIALLY' ? 'min-w-[220px]' : periodType === 'YEAR' ? 'min-w-[170px]' : 'min-w-[116px]'
-        } border-b border-r border-teal-700 px-2 py-1.5 text-center text-white ${
-          isCurrent ? 'bg-teal-600' : 'bg-teal-800'
+        } border-b border-r border-[#94aed7]/15 px-2 py-1.5 text-center ${
+          isCurrent ? 'today-col' : 'bg-[#262d46] text-[#a2b0cc]'
         }`}
       >
         <div className="text-xs font-bold leading-snug">{period.label}</div>
@@ -635,9 +644,7 @@ export function PlanTrackingMatrix({
   }
 
   function renderRow(row: TrackingMatrixRowDto) {
-    const color = getFieldColor(fieldIndexMap.get(row.fieldId) ?? 0);
     const isReview = row.kind === 'FIELD_REVIEW';
-    const rowLabelBg = isReview ? 'bg-slate-100' : color.cellBg;
     const blockCodeText = row.blocks.length > 0
       ? row.blocks.map(b => b.code).join(' / ')
       : row.blockLabel;
@@ -653,7 +660,7 @@ export function PlanTrackingMatrix({
       <tr key={row.itemId} className="group">
         <th
           scope="row"
-          className={`sticky left-0 z-10 w-[260px] min-w-[220px] max-w-[300px] border-b border-r border-slate-300 ${rowLabelBg} px-2.5 py-1.5 text-left align-middle`}
+          className="sticky left-0 z-10 text-left"
         >
           <div className="wrap-anywhere text-xs font-bold leading-snug text-slate-900">{title}</div>
           {subtitle && (
@@ -692,7 +699,7 @@ export function PlanTrackingMatrix({
                 isDragTarget
                   ? 'bg-teal-100 ring-2 ring-inset ring-teal-600'
                   : isCurrent
-                    ? 'bg-teal-50/50'
+                    ? 'today-cell'
                     : isWeekend
                       ? 'bg-slate-50/80'
                       : 'bg-white'
@@ -702,7 +709,7 @@ export function PlanTrackingMatrix({
                 <span
                   aria-label={`${title} — ${period.label}: ${COMPLETED_EARLY_STATUS} (chỉ đọc)`}
                   title="Hoàn thành sớm (chỉ đọc — hoàn tác trong Action Plan nếu muốn chỉnh sửa)"
-                  className="inline-flex h-8 w-full cursor-not-allowed select-none items-center justify-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-1 text-[10px] font-bold tracking-tight text-teal-900"
+                  className="track-cell inline-flex w-full cursor-not-allowed select-none items-center justify-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-1 text-[10px] font-bold tracking-tight text-teal-900"
                 >
                   <Lock size={10} aria-hidden="true" className="shrink-0 opacity-75" />
                   <span className="truncate">{COMPLETED_EARLY_STATUS}</span>
@@ -714,21 +721,21 @@ export function PlanTrackingMatrix({
                   onClick={event => handleCellClick(event, row, period)}
                   aria-label={`${title} — ${period.label}: ${statusDef?.label ?? status ?? 'Trống'}`}
                   title={statusDef ? `${statusDef.code} · ${statusDef.label}` : 'Nhấn hoặc kéo thả trạng thái vào ô'}
-                  className={`flex h-8 w-full items-center justify-center rounded-md border px-1 text-[11px] font-bold tracking-tight transition-all focus-visible:outline-2 focus-visible:outline-teal-700 ${
+                  className={`track-cell flex w-full items-center justify-center rounded-md border px-1 text-[11px] font-bold tracking-tight transition-all focus-visible:outline-2 focus-visible:outline-teal-700 ${
                     preset
                       ? preset.cell
                       : 'border-transparent bg-transparent text-slate-300 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-500'
                   } ${isActivePopover ? 'ring-2 ring-teal-600' : ''} ${isSaving ? 'opacity-60' : ''}`}
                 >
-                  {isSaving ? '…' : status ? status : '·'}
+                  {isSaving ? '…' : status ? statusText(status) : '·'}
                 </button>
               ) : (
                 <span
-                  className={`inline-flex h-8 w-full items-center justify-center rounded-md border px-1 text-[11px] font-bold ${
+                  className={`track-cell inline-flex w-full items-center justify-center rounded-md border px-1 text-[11px] font-bold ${
                     preset ? preset.pill : 'border-transparent text-slate-300'
                   }`}
                 >
-                  {status ?? '—'}
+                  {status ? statusText(status) : '·'}
                 </span>
               )}
             </td>
@@ -740,13 +747,20 @@ export function PlanTrackingMatrix({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+      <div className="toolbar-bar tracking-toolbar">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h1 className="text-sm font-bold text-slate-900">{meta.sheetName}</h1>
+          <h1 className="section-title-accent">{meta.sheetName}</h1>
+          <nav aria-label="Kỳ theo dõi" className="seg-tabs">
+            {Object.values(periodSheetMeta).map(sheet => (
+              <Link href={sheet.href} key={sheet.href} className="seg-btn" aria-current={sheet.href === meta.href ? 'page' : undefined}>
+                {sheet.sheetName}
+              </Link>
+            ))}
+          </nav>
 
           {periodType === 'DAY' && dailyWindows.length > 0 && activeDailyWindow && (
             <>
-              <div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+              <div className="seg-tabs">
                 {(['MONTH', 'QUARTER', 'YEAR'] as const).map(mode => (
                   <button
                     key={mode}
@@ -759,21 +773,21 @@ export function PlanTrackingMatrix({
                         autoScrolledRef.current = false;
                       }
                     }}
-                    className={`rounded px-2 py-0.5 font-semibold ${
-                      dailyMode === mode ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    className={`seg-btn ${
+                      dailyMode === mode ? 'active' : ''
                     }`}
                   >
                     {mode === 'MONTH' ? 'Tháng' : mode === 'QUARTER' ? 'Quý' : 'Năm'}
                   </button>
                 ))}
               </div>
-              <div className="inline-flex items-center gap-0.5">
+              <div className="window-select">
                 <button
                   type="button"
                   aria-label="Khoảng trước"
                   disabled={dailyWindowIndex <= 0}
                   onClick={() => stepDailyWindow(-1)}
-                  className="grid size-7 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  className="icon-action-btn disabled:opacity-40"
                 >
                   <ChevronLeft size={14} aria-hidden="true" />
                 </button>
@@ -784,7 +798,7 @@ export function PlanTrackingMatrix({
                     setSelectedWindowKey(event.target.value);
                     autoScrolledRef.current = false;
                   }}
-                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-teal-700"
+                  className="form-input"
                 >
                   {dailyWindows.map(window => (
                     <option key={window.key} value={window.key}>{window.label}</option>
@@ -795,7 +809,7 @@ export function PlanTrackingMatrix({
                   aria-label="Khoảng sau"
                   disabled={dailyWindowIndex < 0 || dailyWindowIndex >= dailyWindows.length - 1}
                   onClick={() => stepDailyWindow(1)}
-                  className="grid size-7 place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                  className="icon-action-btn disabled:opacity-40"
                 >
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
@@ -804,14 +818,14 @@ export function PlanTrackingMatrix({
           )}
 
           {(periodType === 'WEEK' || periodType === 'MONTH') && yearBuckets.length > 0 && (
-            <div className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+            <div className="seg-tabs">
               {yearBuckets.map(bucket => (
                 <button
                   key={bucket.key}
                   type="button"
                   onClick={() => setYearFilter(bucket.key)}
-                  className={`rounded px-2 py-0.5 font-semibold ${
-                    yearFilter === bucket.key ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  className={`seg-btn ${
+                    yearFilter === bucket.key ? 'active' : ''
                   }`}
                 >
                   {bucket.label}
@@ -820,8 +834,8 @@ export function PlanTrackingMatrix({
               <button
                 type="button"
                 onClick={() => setYearFilter('ALL')}
-                className={`rounded px-2 py-0.5 font-semibold ${
-                  yearFilter === 'ALL' ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                className={`seg-btn ${
+                  yearFilter === 'ALL' ? 'active' : ''
                 }`}
               >
                 Tất cả ({matrix?.periods.length ?? 0})
@@ -842,26 +856,28 @@ export function PlanTrackingMatrix({
           )}
 
           <div className="relative">
-            <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={searchQuery}
               onChange={event => setSearchQuery(event.target.value)}
               placeholder="Tìm action…"
               aria-label="Tìm Action"
-              className="w-32 rounded border border-slate-300 bg-white py-1 pl-7 pr-2 text-xs outline-none focus:border-teal-700 sm:w-36"
+              className="form-input"
             />
           </div>
 
-          <select
-            aria-label="Lọc theo lĩnh vực"
-            value={selectedFieldId}
-            onChange={event => setSelectedFieldId(event.target.value)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-teal-700"
-          >
-            <option value="">Tất cả lĩnh vực</option>
-            {fields.map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
-          </select>
+          <label className="field-filter" title={fields.find(field => field.id === selectedFieldId)?.name ?? 'Lọc theo lĩnh vực'}>
+            <Filter size={14} aria-hidden="true" />
+            <select
+              aria-label="Lọc theo lĩnh vực"
+              value={selectedFieldId}
+              onChange={event => setSelectedFieldId(event.target.value)}
+              className="form-input"
+            >
+              <option value="">Tất cả lĩnh vực</option>
+              {fields.map(field => <option key={field.id} value={field.id}>{field.name}</option>)}
+            </select>
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -877,13 +893,12 @@ export function PlanTrackingMatrix({
                   setDragOverCellKey(null);
                 }}
                 title={canWrite ? `Kéo thả "${def.code}" (${def.label}) vào ô để đánh dấu` : `${def.code} · ${def.label}`}
-                className={`inline-flex select-none items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold ${preset.pill} ${
+                className={`tracking-status inline-flex select-none items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${preset.pill} ${
                   canWrite ? 'cursor-grab active:cursor-grabbing' : ''
                 }`}
               >
                 {canWrite && <GripVertical size={11} aria-hidden="true" className="opacity-60" />}
-                <span className={`size-1.5 rounded-full ${preset.dot}`} aria-hidden="true" />
-                <span>{def.code}</span>
+                <span>{statusText(def.code)}</span>
               </div>
             );
           })}
@@ -910,7 +925,7 @@ export function PlanTrackingMatrix({
                 className="inline-flex cursor-grab select-none items-center gap-1 rounded-md border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 active:cursor-grabbing"
               >
                 <Eraser size={11} aria-hidden="true" />
-                <span>Xóa</span>
+                <span className="sr-only">Xóa</span>
               </div>
               <Button
                 type="button"
@@ -919,7 +934,7 @@ export function PlanTrackingMatrix({
                 className="min-h-7 px-2 py-0.5 text-xs"
                 title="Thêm, sửa, xóa và đổi màu trạng thái"
               >
-                <SlidersHorizontal size={12} aria-hidden="true" />
+                <Glyph name="gear" />
                 Trạng thái
               </Button>
             </>
@@ -976,50 +991,52 @@ export function PlanTrackingMatrix({
           </Link>
         </div>
       ) : (
-        <div
-          ref={tableContainerRef}
-          className="workspace-panel relative rounded-lg border border-slate-200 bg-white"
-          role="region"
-          aria-label={`Bảng đánh dấu ${meta.sheetName}`}
-          tabIndex={0}
-        >
-          <table className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  className="sticky left-0 top-0 z-30 w-[260px] min-w-[220px] max-w-[300px] border-b border-r border-teal-700 bg-teal-800 px-2.5 py-2.5 text-left text-xs font-bold uppercase tracking-wide text-white"
-                >
-                  ACTION
-                </th>
-                {visiblePeriods.map((period, index) => renderPeriodHeader(period, index))}
-              </tr>
-            </thead>
-            <tbody>
-              {actionRows.map(renderRow)}
-              {reviewRows.length > 0 && (
-                <>
+        <TableCard count={actionRows.length + reviewRows.length}>
+          <div
+            ref={tableContainerRef}
+            className="table-wrap relative"
+            role="region"
+            aria-label={`Bảng đánh dấu ${meta.sheetName}`}
+            tabIndex={0}
+          >
+            <table className="d-table tracking-table w-max min-w-full border-separate border-spacing-0 text-left text-xs">
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-30 text-left"
+                  >
+                    ACTION
+                  </th>
+                  {visiblePeriods.map((period, index) => renderPeriodHeader(period, index))}
+                </tr>
+              </thead>
+              <tbody>
+                {actionRows.map(renderRow)}
+                {reviewRows.length > 0 && (
+                  <>
+                    <tr>
+                      <td
+                        colSpan={visiblePeriods.length + 1}
+                        className="sticky left-0 z-10 border-b border-t-2 border-slate-300 bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-700"
+                      >
+                        Báo cáo tổng hợp theo lĩnh vực
+                      </td>
+                    </tr>
+                    {reviewRows.map(renderRow)}
+                  </>
+                )}
+                {actionRows.length === 0 && reviewRows.length === 0 && (
                   <tr>
-                    <td
-                      colSpan={visiblePeriods.length + 1}
-                      className="sticky left-0 z-10 border-b border-t-2 border-slate-300 bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-700"
-                    >
-                      Báo cáo tổng hợp theo lĩnh vực
+                    <td colSpan={visiblePeriods.length + 1} className="px-4 py-8 text-center text-sm text-slate-500">
+                      Không có Action phù hợp với bộ lọc hiện tại.
                     </td>
                   </tr>
-                  {reviewRows.map(renderRow)}
-                </>
-              )}
-              {actionRows.length === 0 && reviewRows.length === 0 && (
-                <tr>
-                  <td colSpan={visiblePeriods.length + 1} className="px-4 py-8 text-center text-sm text-slate-500">
-                    Không có Action phù hợp với bộ lọc hiện tại.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </TableCard>
       )}
 
       {popover && (

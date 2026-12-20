@@ -7,10 +7,16 @@ import type { ReactNode } from 'react';
 export function MenuLink({ href, children, prefetch }: { href: string; children: ReactNode; prefetch?: boolean }) {
   const pathname = usePathname();
   const selected = pathname === href || pathname.startsWith(`${href}/`);
-  const color = selected ? 'bg-teal-50 text-teal-900' : 'text-slate-700 hover:bg-slate-50';
+  const color = selected
+    ? 'bg-[#64c5eb]/16 text-[#a6e3f7]'
+    : 'text-[#a2b0cc] hover:bg-[#64c5eb]/14 hover:text-white';
   return (
-    <Link href={href} prefetch={prefetch} aria-current={pathname === href ? 'page' : selected ? 'location' : undefined}
-      className={`flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-teal-700 ${color}`}>
+    <Link
+      href={href}
+      prefetch={prefetch}
+      aria-current={pathname === href ? 'page' : selected ? 'location' : undefined}
+      className={`flex min-h-8 items-center gap-2 rounded-[3px] px-2.5 py-1.5 text-[12.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#64c5eb] ${color}`}
+    >
       {children}
     </Link>
   );

@@ -1,10 +1,12 @@
 'use client';
 
 import { applicationDate, calendarDateSchema, type PomodoroTracking } from '@jkp/contracts';
-import { BarChart3 } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useTablePage } from '@/components/ui/table-pagination';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { formatPomodoroDuration, ungroupedLabel } from './pomodoro-labels';
 
@@ -39,11 +41,12 @@ const presets: Array<{ id: Exclude<Preset, 'custom'>; label: string }> = [
 
 export function PomodoroTracking({ revision }: { revision: number }) {
   const router = useRouter();
-  const initialRange = useMemo(() => rangeForPreset('month'), []);
-  const [preset, setPreset] = useState<Preset>('month');
+  const initialRange = useMemo(() => rangeForPreset('today'), []);
+  const [preset, setPreset] = useState<Preset>('today');
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
   const [onlyUsed, setOnlyUsed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<TrackingResult>();
 
@@ -87,143 +90,78 @@ export function PomodoroTracking({ revision }: { revision: number }) {
     ? (onlyUsed ? data.byBlock.filter(row => row.totalSessions > 0) : data.byBlock)
     : [];
   const usedBlockCount = data ? data.byBlock.filter(row => row.block !== null && row.totalSessions > 0).length : 0;
-  const maxBlockMs = visibleBlocks.reduce((max, row) => Math.max(max, row.focusedMilliseconds), 0);
   const totalBlockCreditsMs = data ? data.byBlock.reduce((sum, row) => sum + row.focusedMilliseconds, 0) : 0;
 
+  const page = useTablePage(visibleBlocks, { size: 3, resetKey: queryKey + onlyUsed, label: "block" });
+
   return (
-    <section aria-labelledby="pomodoro-tracking-title" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 size={18} aria-hidden="true" className="text-teal-700" />
-            <h2 id="pomodoro-tracking-title" className="text-lg font-semibold">Tracking theo Block</h2>
-          </div>
-          <p className="mt-1 text-xs text-slate-600">
-            Thống kê số phiên và thời gian tập trung theo từng Block. Một phiên gắn nhiều Block sẽ được ghi nhận cho từng Block liên kết.
-          </p>
+    <section aria-labelledby="pomodoro-tracking-title" className="card pomo-table-card">
+      <div className="section-head">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 id="pomodoro-tracking-title" className="section-title-accent">Tracking theo Block</h2>
+          {data && <p className="pomo-summary">
+            Hoàn tất <strong>{numberFormat.format(data.totalFocusCount)}</strong> · Dừng sớm <strong className="text-[#f0b860]">{numberFormat.format(data.totalStoppedCount)}</strong>
+            {" · Tổng "}<strong className="text-[#64c5eb]">{formatPomodoroDuration(data.totalFocusedMilliseconds)}</strong>
+          </p>}
         </div>
-
         <div className="flex flex-wrap items-center gap-1.5">
-          {presets.map(item => (
-            <Button
-              key={item.id}
-              type="button"
-              variant={preset === item.id ? 'primary' : 'outline'}
-              className="min-h-8 px-2.5 py-1 text-xs"
-              onClick={() => applyPreset(item.id)}
-            >
-              {item.label}
-            </Button>
-          ))}
+          <div className="seg-tabs" aria-label="Khoảng thời gian Tracking">
+            {presets.filter(item => item.id !== "month").map(item => (
+              <button type="button" key={item.id} className={"seg-btn" + (preset === item.id ? " active" : "")}
+                aria-pressed={preset === item.id} onClick={() => applyPreset(item.id)}>{item.label}</button>
+            ))}
+          </div>
+          <button type="button" className="btn-slate h-7 px-2" title="Lọc Tracking" aria-label="Lọc Tracking"
+            onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={14} aria-hidden="true" /></button>
         </div>
       </div>
-
-      <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 pb-3">
-        <label className="text-xs font-semibold text-slate-700">
-          Từ ngày
-          <input
-            type="date"
-            value={from}
-            className="mt-1 block rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"
-            onChange={event => {
-              setPreset('custom');
-              setFrom(event.currentTarget.value);
-            }}
-          />
-        </label>
-        <label className="text-xs font-semibold text-slate-700">
-          Đến ngày
-          <input
-            type="date"
-            value={to}
-            className="mt-1 block rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-normal"
-            onChange={event => {
-              setPreset('custom');
-              setTo(event.currentTarget.value);
-            }}
-          />
-        </label>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 pb-1.5 text-xs font-medium text-slate-700">
-          <input
-            type="checkbox"
-            className="size-4 accent-teal-700"
-            checked={onlyUsed}
-            onChange={event => setOnlyUsed(event.currentTarget.checked)}
-          />
-          Chỉ hiện Block có phiên
-        </label>
-      </div>
-
-      {!validRange && (
-        <p role="alert" className="text-sm text-red-700">Khoảng ngày không hợp lệ (Đến ngày phải từ Từ ngày trở đi).</p>
+      {filtersOpen && (
+        <WorkspaceDialog title="Lọc Tracking theo Block" onClose={() => setFiltersOpen(false)} size="md">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs">Từ ngày<input type="date" className="form-input mt-1 block" value={from}
+              onChange={event => { setPreset("custom"); setFrom(event.currentTarget.value); }} /></label>
+            <label className="text-xs">Đến ngày<input type="date" className="form-input mt-1 block" value={to}
+              onChange={event => { setPreset("custom"); setTo(event.currentTarget.value); }} /></label>
+            <button type="button" className="btn-slate" onClick={() => applyPreset("month")}>Tháng này</button>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-xs">
+            <input type="checkbox" className="accent-[#64c5eb]" checked={onlyUsed}
+              onChange={event => setOnlyUsed(event.currentTarget.checked)} /> Chỉ hiện Block có phiên
+          </label>
+          {data && <p className="pomo-summary mt-3">Block đã sử dụng {numberFormat.format(usedBlockCount)}</p>}
+        </WorkspaceDialog>
       )}
-
-      {validRange && !current && <p role="status" className="text-sm text-slate-600">Đang tải thống kê Tracking…</p>}
-
-      {validRange && current && 'error' in current && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-sm text-red-700">{apiMessage(current.error)}</p>
+      <div className="paged-table-box">
+        {!validRange && <p role="alert" className="pomo-empty">Khoảng ngày không hợp lệ.</p>}
+        {validRange && !current && <p role="status" className="pomo-empty">Đang tải thống kê Tracking…</p>}
+        {validRange && current && "error" in current && <div className="pomo-empty flex items-center gap-2">
+          <p role="alert">{apiMessage(current.error)}</p>
           <Button type="button" variant="outline" onClick={() => setRetry(value => value + 1)}>Thử lại</Button>
-        </div>
-      )}
-
-      {validRange && data && (
-        <>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg bg-teal-50 p-3">
-              <dt className="text-xs text-slate-700">Phiên hoàn tất</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">
-                {numberFormat.format(data.totalFocusCount)}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-amber-50 p-3">
-              <dt className="text-xs text-slate-700">Phiên dừng sớm</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-amber-800">
-                {numberFormat.format(data.totalStoppedCount)}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-teal-50 p-3">
-              <dt className="text-xs text-slate-700">Tổng thời gian tập trung</dt>
-              <dd className="mt-1 text-xl font-semibold tabular-nums text-teal-900">
-                {formatPomodoroDuration(data.totalFocusedMilliseconds)}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-slate-100 p-3">
-              <dt className="text-xs text-slate-700">Block đã sử dụng</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
-                {numberFormat.format(usedBlockCount)}
-              </dd>
-            </div>
-          </dl>
-
-          {visibleBlocks.length === 0 ? (
-            <p className="text-sm text-slate-600">Chưa có dữ liệu Block nào trong khoảng thời gian đã chọn.</p>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table aria-label="Thống kê Pomodoro theo Block" className="w-full text-left text-sm">
+        </div>}
+        {validRange && data && <>
+            <div className="paged-table-scroll">
+              <table aria-label="Thống kê Pomodoro theo Block" className="d-table w-full whitespace-nowrap">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
                     <th scope="col" className="px-3 py-2.5">Block</th>
                     <th scope="col" className="px-3 py-2.5 text-right">Hoàn tất</th>
                     <th scope="col" className="px-3 py-2.5 text-right">Dừng sớm</th>
-                    <th scope="col" className="px-3 py-2.5 text-right">Tổng phiên</th>
-                    <th scope="col" className="px-3 py-2.5 text-right">Thời gian tập trung</th>
-                    <th scope="col" className="w-48 px-3 py-2.5">Tỉ trọng</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Tổng</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Thời gian</th>
+                    <th scope="col" className="w-36 min-w-28">Tỉ trọng</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visibleBlocks.map(row => {
+                  {page.rows.map(row => {
                     const share = totalBlockCreditsMs > 0 ? (row.focusedMilliseconds / totalBlockCreditsMs) * 100 : 0;
-                    const barWidth = maxBlockMs > 0 ? (row.focusedMilliseconds / maxBlockMs) * 100 : 0;
                     return (
                       <tr key={row.block?.id ?? 'unassigned'} className={row.totalSessions === 0 ? 'opacity-60' : undefined}>
                         <td className="px-3 py-2.5">
                           {row.block ? (
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-teal-900">
-                                {row.block.code}
+                              <span className="badge badge-cyan badge-mono">
+                                <span title={row.block.name}>{row.block.code}</span>
                               </span>
-                              <span className="font-medium text-slate-900">{row.block.name}</span>
                             </div>
                           ) : (
                             <span className="italic text-slate-600">{ungroupedLabel}</span>
@@ -243,10 +181,10 @@ export function PomodoroTracking({ revision }: { revision: number }) {
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
-                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#202941]">
                               <div
-                                className={`h-full rounded-full ${row.block ? 'bg-teal-600' : 'bg-slate-400'}`}
-                                style={{ width: `${Math.max(row.focusedMilliseconds > 0 ? 4 : 0, barWidth)}%` }}
+                                className={`h-full rounded-full ${row.block ? 'bg-[#64c5eb]' : 'bg-[#637191]'}`}
+                                style={{ width: `${share}%` }}
                               />
                             </div>
                             <span className="w-11 text-right text-xs tabular-nums text-slate-600">
@@ -260,9 +198,10 @@ export function PomodoroTracking({ revision }: { revision: number }) {
                 </tbody>
               </table>
             </div>
-          )}
-        </>
-      )}
+          {!visibleBlocks.length && <p className="pomo-empty">Chưa có dữ liệu Block trong khoảng thời gian đã chọn.</p>}
+          {page.footer}
+        </>}
+      </div>
     </section>
   );
 }

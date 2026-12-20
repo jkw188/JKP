@@ -4,8 +4,9 @@ import {
   taskPriorityGroupSchema, type CompletedTaskAssignmentPage, type TaskAssignmentDto, type TaskAssignmentPage,
   type TaskAssignmentSummary, type TaskAssignmentUpdate, type TaskPriorityGroup,
 } from '@jkp/contracts';
-import { Columns4, LayoutGrid, RotateCcw, Trash2 } from 'lucide-react';
+import { Columns4, GripVertical, LayoutGrid, RotateCcw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { TablePagination, useCursorPages } from '@/components/ui/table-pagination';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
@@ -13,6 +14,7 @@ import { api, ApiError, apiMessage } from '@/lib/api';
 import { TaskAssignmentForm, TaskCreateRow, taskGroupLabels, type TaskEditor } from './task-assignment-form';
 
 const taskPath = '/task-assignments';
+const completedPageSize = 6;
 const itemHeight = 68;
 type GroupPage = TaskAssignmentPage & { priorityGroup: TaskPriorityGroup };
 type Board = {
@@ -22,14 +24,36 @@ type Board = {
   selectedTask?: TaskAssignmentDto;
 };
 type Pending = 'board' | 'write' | 'completed' | TaskPriorityGroup | null;
-type BoardTab = 'tasks' | 'stats' | 'completed';
+type BoardTab = 'tasks' | 'summary';
 type LayoutMode = 'quadrants' | 'columns';
 
 const tabs: { id: BoardTab; label: string }[] = [
   { id: 'tasks', label: 'Tasks' },
-  { id: 'stats', label: 'Thống kê' },
-  { id: 'completed', label: 'Completed Tasks' },
+  { id: 'summary', label: 'Thống kê & Đã xong' },
 ];
+
+const groupTheme: Record<TaskPriorityGroup, { head: string; badge: string; tint: string }> = {
+  IMPORTANT_URGENT: {
+    head: 'text-[#e76f78]',
+    badge: 'bg-[#e76f78]/15 text-[#e76f78]',
+    tint: 'task-tint-urgent',
+  },
+  IMPORTANT_NOT_URGENT: {
+    head: 'text-[#f0b860]',
+    badge: 'bg-[#f0b860]/15 text-[#f0b860]',
+    tint: 'task-tint-important',
+  },
+  URGENT_NOT_IMPORTANT: {
+    head: 'text-[#64c5eb]',
+    badge: 'bg-[#64c5eb]/14 text-[#a6e3f7]',
+    tint: 'task-tint-delegate',
+  },
+  NOT_IMPORTANT_NOT_URGENT: {
+    head: 'text-[#a2b0cc]',
+    badge: 'bg-white/8 text-[#a2b0cc]',
+    tint: 'task-tint-low',
+  },
+};
 
 const completedAtFormatter = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -55,7 +79,7 @@ function getGroup(priorityGroup: TaskPriorityGroup, cursor?: string, signal?: Ab
 }
 
 function getCompleted(cursor?: string, signal?: AbortSignal) {
-  const query = new URLSearchParams();
+  const query = new URLSearchParams({ pageSize: String(completedPageSize) });
   if (cursor) query.set('cursor', cursor);
   const qs = query.toString();
   return api<CompletedTaskAssignmentPage>(`${taskPath}/completed${qs ? `?${qs}` : ''}`, { signal });
@@ -72,6 +96,8 @@ async function getSelectedTask(taskId?: string, signal?: AbortSignal) {
 
 export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; taskId?: string }) {
   const toast = useToast();
+  const completedPages = useCursorPages(completedPageSize);
+  const resetCompletedPage = completedPages.reset;
   const [board, setBoard] = useState<Board>();
   const [pending, setPending] = useState<Pending>('board');
   const [loadError, setLoadError] = useState('');
@@ -88,6 +114,8 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
   const [pages, setPages] = useState<Partial<Record<TaskPriorityGroup, number>>>({});
   const [dragging, setDragging] = useState<TaskAssignmentDto | null>(null);
   const [dropTarget, setDropTarget] = useState<TaskPriorityGroup | null>(null);
+  const [barPos, setBarPos] = useState<{ x: number; y: number } | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const editorTrigger = useRef<HTMLElement | null>(null);
   const selectedRow = useRef<HTMLLIElement>(null);
   const missingTaskStatus = useRef<HTMLParagraphElement>(null);
@@ -105,11 +133,12 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
       ]);
       if (signal?.aborted) return;
       setBoard({ summary, groups, completed, selectedTask });
+      resetCompletedPage();
       setLoadError('');
     } catch (error) {
       if (!signal?.aborted) setLoadError(`Không tải được bảng. ${apiMessage(error)}`);
     }
-  }, [taskId]);
+  }, [resetCompletedPage, taskId]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -154,23 +183,16 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
     }
   }
 
-  async function loadMoreCompleted() {
-    const nextCursor = board?.completed.nextCursor;
-    if (!nextCursor) return;
-    setPending('completed');
-    setActionError('');
+  async function loadCompleted(cursor: string, direction: 'previous' | 'next') {
+    setPending("completed");
+    setActionError("");
     try {
-      const page = await getCompleted(nextCursor);
-      setBoard(current => current && {
-        ...current,
-        completed: {
-          items: [...current.completed.items, ...page.items],
-          nextCursor: page.nextCursor,
-          total: page.total,
-        },
-      });
+      const completed = await getCompleted(cursor);
+      setBoard(current => current && { ...current, completed });
+      if (direction === "next") completedPages.next(cursor);
+      else completedPages.previous();
     } catch (error) {
-      setActionError(`Không tải thêm được task đã hoàn thành. ${apiMessage(error)}`);
+      setActionError("Không tải được trang công việc đã hoàn thành. " + apiMessage(error));
     } finally {
       setPending(null);
     }
@@ -297,7 +319,7 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
 
   return (
     <section className="workspace-page task-board-page relative">
-      <div className="workspace-panel flex flex-col gap-3 overflow-hidden! pb-16">
+      <div className="workspace-panel flex flex-col gap-3 overflow-hidden!">
         {pending === 'board' && <p role="status" className="text-sm text-slate-600">Đang tải bảng…</p>}
         {taskId && board && !selectedTask && !notice && (
           <p ref={missingTaskStatus} role="status" tabIndex={-1} className="text-sm text-slate-600">
@@ -333,6 +355,7 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
               const visible = items.slice(page * pageSize, (page + 1) * pageSize);
               const hasNext = (page + 1) * pageSize < items.length || Boolean(group.nextCursor);
               const isCreating = creating === group.priorityGroup;
+              const theme = groupTheme[group.priorityGroup];
               return (
                 <section key={group.priorityGroup} aria-labelledby={`tasks-${group.priorityGroup}`}
                   onDoubleClick={() => { if (canWrite && !busy) startCreate(group.priorityGroup); }}
@@ -345,22 +368,26 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
                     setDragging(null);
                     if (task && !busy) void moveTask(task, group.priorityGroup);
                   }}
-                  className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-white ${
-                    dropTarget === group.priorityGroup ? 'border-teal-600 ring-2 ring-teal-600/40' : 'border-slate-200'}`}>
-                  <h2 id={`tasks-${group.priorityGroup}`}
-                    className="shrink-0 border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold">
-                    {taskGroupLabels[group.priorityGroup]}
-                  </h2>
-                  <div ref={group.priorityGroup === board.groups[0]?.priorityGroup ? listRef : undefined} className="min-h-0 flex-1 overflow-hidden">
+                  className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[4px] border bg-[#323954] ${
+                    dropTarget === group.priorityGroup ? 'border-[#64c5eb] ring-2 ring-[#64c5eb]/40' : 'border-[#94aed7]/13'}`}>
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#94aed7]/13 px-3.5 py-2.5">
+                    <h2 id={`tasks-${group.priorityGroup}`} className={`text-[12.5px] font-bold ${theme.head}`}>
+                      {taskGroupLabels[group.priorityGroup]}
+                    </h2>
+                    <span className={`rounded-[3px] px-2 py-0.5 font-mono text-[11px] font-semibold ${theme.badge}`}>
+                      {items.length}{group.nextCursor ? '+' : ''}
+                    </span>
+                  </div>
+                  <div ref={group.priorityGroup === board.groups[0]?.priorityGroup ? listRef : undefined} className="min-h-0 flex-1 p-2">
                     {isCreating ? (
                       <TaskCreateRow priorityGroup={group.priorityGroup} today={board.summary.asOfDate} disabled={locked} close={() => setCreating(null)}
                         save={input => write(taskPath, 'POST', 'Đã thêm task.', input)} />
                     ) : visible.length === 0 ? (
-                      <p className="p-4 text-sm text-slate-600">
+                      <p className="p-3 text-center text-xs text-[#99a8c6]">
                         Chưa có task trong nhóm.{canWrite && ' Nhấp đúp để thêm task.'}
                       </p>
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="space-y-1.5">
                         {visible.map(task => {
                           const isSelected = task.id === selectedTask?.id;
                           return (
@@ -375,13 +402,15 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
                                 event.preventDefault();
                                 setMenu({ task, x: event.clientX, y: event.clientY });
                               }}
-                              className={`space-y-1 px-4 py-3 ${canWrite ? 'cursor-grab' : ''} ${dragging?.id === task.id ? 'opacity-50' : ''} ${isSelected ? 'bg-teal-50 ring-2 ring-inset ring-teal-700' : ''}`}>
-                              <p className="line-clamp-1 whitespace-pre-wrap wrap-anywhere text-sm font-semibold">{task.title}</p>
-                              {task.dueDate && (
-                                <p className="text-xs text-slate-600">
-                                  Hạn <time dateTime={task.dueDate}>{formatDate(task.dueDate)}</time>
-                                  {task.dueDate < board.summary.asOfDate && <span className="ml-2 font-semibold text-red-700">Quá hạn</span>}
+                              className={`rounded-[3px] border px-3 py-2 transition-colors hover:brightness-110 ${theme.tint} ${canWrite ? 'cursor-grab' : ''} ${dragging?.id === task.id ? 'opacity-50' : ''} ${isSelected ? 'ring-2 ring-inset ring-[#64c5eb]' : ''}`}>
+                              <p className="line-clamp-1 whitespace-pre-wrap wrap-anywhere text-[12.5px] font-bold text-[#f1f5fb]">{task.title}</p>
+                              {task.dueDate ? (
+                                <p className="font-mono text-[11px] text-[#99a8c6]">
+                                  <time dateTime={task.dueDate}>{formatDate(task.dueDate)}</time>
+                                  {task.dueDate < board.summary.asOfDate && <span className="ml-2 font-sans font-semibold text-[#e76f78]">Quá hạn</span>}
                                 </p>
+                              ) : (
+                                <p className="text-[11px] text-[#99a8c6]">Không có hạn</p>
                               )}
                             </li>
                           );
@@ -389,154 +418,176 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
                       </ul>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-100 px-3 py-2">
-                    <Button type="button" variant="outline" className="px-2.5" disabled={locked || page === 0}
-                      onClick={() => setPages(value => ({ ...value, [group.priorityGroup]: page - 1 }))}>Trước</Button>
-                    <span className="text-xs text-slate-600">
-                      {pending === group.priorityGroup ? 'Đang tải…' : `Trang ${page + 1}`}
-                    </span>
-                    <Button type="button" variant="outline" className="px-2.5" disabled={locked || !hasNext}
-                      onClick={() => void nextPage({ ...group, items }, page)}>Sau</Button>
-                  </div>
+                  <TablePagination start={page * pageSize + 1} end={visible.length ? page * pageSize + visible.length : 0}
+                    total={group.nextCursor ? undefined : items.length} page={page + 1} label="task" pending={locked || isCreating}
+                    pageCount={group.nextCursor ? undefined : Math.max(1, Math.ceil(items.length / pageSize))}
+                    previous={page > 0 ? () => setPages(value => ({ ...value, [group.priorityGroup]: page - 1 })) : undefined}
+                    next={hasNext ? () => void nextPage({ ...group, items }, page) : undefined} />
                 </section>
               );
             })}
           </div>
         )}
 
-        {board && activeTab === 'stats' && (
-          <div role="tabpanel" aria-label="Thống kê" className="min-h-0 flex-1 space-y-5 overflow-auto pr-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900">Thống kê công việc</h2>
-              <p className="text-xs text-slate-500">Tính đến ngày {formatDate(board.summary.asOfDate)}</p>
-            </div>
-
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <dt className="text-sm font-medium text-slate-600">Tổng task hiện tại</dt>
-                <dd className="mt-2 text-3xl font-bold tabular-nums text-slate-900">{board.summary.totalOpen}</dd>
+        {board && activeTab === 'summary' && (
+          <div role="tabpanel" aria-label="Thống kê và Completed Tasks" className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+            <dl className="grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <div className="rounded-[4px] border border-[#94aed7]/13 bg-[#323954] px-3.5 py-3">
+                <dt className="text-[11px] font-medium text-[#99a8c6]">Tổng task đang mở</dt>
+                <dd className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#f1f5fb]">{board.summary.totalOpen}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <dt className="text-sm font-medium text-slate-600">Quá hạn</dt>
-                <dd className="mt-2 flex items-baseline gap-2">
-                  <span className="text-3xl font-bold tabular-nums text-red-700">{board.summary.overdueOpen}</span>
+              <div className="rounded-[4px] border border-[#94aed7]/13 bg-[#323954] px-3.5 py-3">
+                <dt className="text-[11px] font-medium text-[#99a8c6]">Quá hạn</dt>
+                <dd className="mt-1 flex items-baseline gap-1.5">
+                  <span className="font-mono text-2xl font-bold tabular-nums text-[#e76f78]">{board.summary.overdueOpen}</span>
                   {board.summary.totalOpen > 0 && (
-                    <span className="text-xs font-medium text-red-600">({overdueRate}%)</span>
+                    <span className="font-mono text-xs font-medium text-[#e76f78]">({overdueRate}%)</span>
                   )}
                 </dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <dt className="text-sm font-medium text-slate-600">Trong hạn</dt>
-                <dd className="mt-2 text-3xl font-bold tabular-nums text-teal-800">{onTimeOpen}</dd>
+              <div className="rounded-[4px] border border-[#94aed7]/13 bg-[#323954] px-3.5 py-3">
+                <dt className="text-[11px] font-medium text-[#99a8c6]">Trong hạn</dt>
+                <dd className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#2ecc8f]">{onTimeOpen}</dd>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <dt className="text-sm font-medium text-slate-600">Đã hoàn thành</dt>
-                <dd className="mt-2 text-3xl font-bold tabular-nums text-emerald-700">{board.completed.total}</dd>
+              <div className="rounded-[4px] border border-[#94aed7]/13 bg-[#323954] px-3.5 py-3">
+                <dt className="text-[11px] font-medium text-[#99a8c6]">Đã hoàn thành</dt>
+                <dd className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#64c5eb]">{board.completed.total}</dd>
               </div>
             </dl>
 
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold text-slate-800">Phân bổ theo 4 nhóm ưu tiên</h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {board.groups.map(group => {
-                  const overdueInGroup = group.items.filter(
-                    task => task.dueDate !== null && task.dueDate < board.summary.asOfDate,
-                  ).length;
-                  return (
-                    <div key={group.priorityGroup} className="rounded-xl border border-slate-200 bg-white p-4">
-                      <p className="text-sm font-semibold text-slate-900">{taskGroupLabels[group.priorityGroup]}</p>
-                      <div className="mt-3 flex items-center justify-between gap-4 text-sm">
-                        <span className="text-slate-600">Đang mở</span>
-                        <span className="font-bold tabular-nums text-slate-900">
-                          {group.items.length}{group.nextCursor ? '+' : ''}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-4 text-sm">
-                        <span className="text-slate-600">Quá hạn</span>
-                        <span className={`font-bold tabular-nums ${overdueInGroup > 0 ? 'text-red-700' : 'text-slate-500'}`}>
-                          {overdueInGroup}{group.nextCursor ? '+' : ''}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {board && activeTab === 'completed' && (
-          <div role="tabpanel" aria-label="Completed Tasks" className="min-h-0 flex-1 space-y-3 overflow-auto pr-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900">Completed Tasks</h2>
-              <span className="rounded-full bg-slate-200/80 px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
-                {board.completed.total} task
-              </span>
-            </div>
-
-            {board.completed.items.length === 0 ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-                Chưa có công việc nào đã hoàn thành.
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <ul className="divide-y divide-slate-100">
-                  {board.completed.items.map(task => (
-                    <li key={task.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="whitespace-pre-wrap wrap-anywhere text-sm font-semibold text-slate-900">{task.title}</p>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                            {taskGroupLabels[task.priorityGroup]}
-                          </span>
-                          {task.dueDate && (
-                            <span>
-                              Hạn <time dateTime={task.dueDate}>{formatDate(task.dueDate)}</time>
-                            </span>
-                          )}
-                          {task.completedAt && (
-                            <span>
-                              Hoàn thành lúc <time dateTime={task.completedAt}>{formatCompletedAt(task.completedAt)}</time>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {canWrite && (
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Button type="button" variant="outline" className="min-h-9 px-3 text-xs" disabled={busy}
-                            onClick={() => void restore(task)}>
-                            <RotateCcw size={15} aria-hidden="true" />
-                            Khôi phục
-                          </Button>
-                          <Button type="button" variant="outline" className="min-h-9 px-2.5 text-red-700 hover:bg-red-50"
-                            aria-label={`Xóa task ${task.title}`} title="Xóa" disabled={busy}
-                            onClick={() => void remove(task)}>
-                            <Trash2 size={15} aria-hidden="true" />
-                          </Button>
-                        </div>
-                      )}
-                    </li>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[4px] border border-[#94aed7]/13 bg-[#323954] p-3.5">
+              <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="section-title-accent">Completed Tasks</h2>
+                  <span className="rounded-[3px] bg-[#64c5eb]/14 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#a6e3f7]">
+                    {board.completed.total} task
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-[#99a8c6]">
+                  <span>Phân bổ mở:</span>
+                  {board.groups.map((group, idx) => (
+                    <span key={group.priorityGroup}>
+                      {idx > 0 && <span className="mr-2">·</span>}
+                      <strong className={`font-mono ${groupTheme[group.priorityGroup].head}`}>
+                        {group.items.length}{group.nextCursor ? '+' : ''}
+                      </strong>{' '}
+                      {taskGroupLabels[group.priorityGroup]}
+                    </span>
                   ))}
-                </ul>
+                </div>
               </div>
-            )}
 
-            {board.completed.nextCursor && (
-              <div className="flex justify-center pt-1">
-                <Button type="button" variant="outline" disabled={locked} onClick={() => void loadMoreCompleted()}>
-                  {pending === 'completed' ? 'Đang tải…' : 'Tải thêm'}
-                </Button>
-              </div>
-            )}
+              {board.completed.items.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[#99a8c6]">Chưa có công việc nào đã hoàn thành.</p>
+              ) : (
+                <div className="flex-1 paged-table-scroll rounded-[4px] border border-[#94aed7]/13">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-[#262d46] text-[11px] font-semibold text-[#99a8c6]">
+                      <tr>
+                        <th className="px-3 py-2.5">Tên công việc</th>
+                        <th className="px-3 py-2.5">Nhóm ưu tiên</th>
+                        <th className="px-3 py-2.5">Hạn</th>
+                        <th className="px-3 py-2.5">Hoàn thành lúc</th>
+                        {canWrite && <th className="px-3 py-2.5 text-right">Thao tác</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#94aed7]/12">
+                      {board.completed.items.map(task => (
+                        <tr key={task.id} className="hover:bg-[#64c5eb]/5">
+                          <td className="px-3 py-2.5 font-semibold text-[#f1f5fb]">{task.title}</td>
+                          <td className="px-3 py-2.5">
+                            <span className={`rounded-[3px] px-2 py-0.5 text-[11px] font-semibold ${groupTheme[task.priorityGroup].badge}`}>
+                              {taskGroupLabels[task.priorityGroup]}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[#a2b0cc]">
+                            {task.dueDate ? formatDate(task.dueDate) : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[#99a8c6]">
+                            {task.completedAt ? formatCompletedAt(task.completedAt) : '—'}
+                          </td>
+                          {canWrite && (
+                            <td className="px-3 py-2.5 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="min-h-7 px-2.5 text-xs"
+                                  disabled={busy}
+                                  onClick={() => void restore(task)}
+                                >
+                                  <RotateCcw size={13} aria-hidden="true" /> Khôi phục
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="min-h-7 border-[#e76f78]/35 px-2 text-[#e76f78] hover:bg-[#e76f78]/15"
+                                  aria-label={`Xóa task ${task.title}`}
+                                  title="Xóa"
+                                  disabled={busy}
+                                  onClick={() => void remove(task)}
+                                >
+                                  <Trash2 size={13} aria-hidden="true" />
+                                </Button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <TablePagination start={completedPages.offset + 1}
+                end={board.completed.items.length ? completedPages.offset + board.completed.items.length : 0}
+                total={board.completed.total} page={completedPages.page} label="task" pending={locked}
+                pageCount={Math.max(1, Math.ceil(board.completed.total / completedPageSize))}
+                previous={completedPages.page > 1 ? () => void loadCompleted(completedPages.previousCursor, "previous") : undefined}
+                next={board.completed.nextCursor ? () => void loadCompleted(board.completed.nextCursor!, "next") : undefined} />
+
+            </div>
           </div>
         )}
       </div>
 
-      <div className="fixed right-5 bottom-5 z-40 flex items-center gap-2">
+      {/* Draggable Floating Bar */}
+      <div
+        ref={barRef}
+        className="floating-ta-bar"
+        style={barPos ? { left: barPos.x, top: barPos.y, right: 'auto', bottom: 'auto' } : undefined}
+      >
+        <button
+          type="button"
+          aria-label="Kéo thanh công cụ"
+          title="Kéo để di chuyển thanh công cụ"
+          onPointerDown={event => {
+            const bar = barRef.current;
+            if (!bar) return;
+            const rect = bar.getBoundingClientRect();
+            const offsetX = event.clientX - rect.left;
+            const offsetY = event.clientY - rect.top;
+            const onMove = (e: PointerEvent) => {
+              const x = Math.max(8, Math.min(window.innerWidth - rect.width - 8, e.clientX - offsetX));
+              const y = Math.max(8, Math.min(window.innerHeight - rect.height - 8, e.clientY - offsetY));
+              setBarPos({ x, y });
+            };
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          }}
+          className="grid size-7 cursor-grab place-items-center rounded text-[#99a8c6] hover:text-white active:cursor-grabbing"
+        >
+          <GripVertical size={15} aria-hidden="true" />
+        </button>
+
         <div
           role="tablist"
           aria-label="Chuyển tab Task Assignment"
-          className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-lg backdrop-blur"
+          className="seg-tabs"
         >
           {tabs.map(tab => (
             <button
@@ -545,11 +596,7 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-9 rounded-lg px-3.5 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                activeTab === tab.id
-                  ? 'bg-teal-800 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
+              className="seg-btn"
             >
               {tab.label}
             </button>
@@ -559,21 +606,17 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
         <button
           type="button"
           aria-pressed={layoutMode === 'quadrants'}
-          aria-label={layoutMode === 'columns' ? 'Chuyển sang giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
-          title={layoutMode === 'columns' ? 'Chuyển sang giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
+          aria-label={layoutMode === 'columns' ? 'Chuyển sang giao diện 2x2' : 'Chuyển sang giao diện 4 cột'}
+          title={layoutMode === 'columns' ? 'Chuyển sang giao diện 2x2' : 'Chuyển sang giao diện 4 cột'}
           onClick={() => {
             setLayoutMode(current => (current === 'columns' ? 'quadrants' : 'columns'));
             if (activeTab !== 'tasks') setActiveTab('tasks');
           }}
-          className={`inline-flex size-12 items-center justify-center rounded-xl border shadow-lg backdrop-blur transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-            layoutMode === 'quadrants'
-              ? 'border-teal-700 bg-teal-800 text-white hover:bg-teal-900'
-              : 'border-slate-200 bg-white/95 text-slate-800 hover:bg-slate-100'
-          }`}
+          className="icon-action-btn size-8"
         >
           {layoutMode === 'columns'
-            ? <LayoutGrid size={18} aria-hidden="true" />
-            : <Columns4 size={18} aria-hidden="true" />}
+            ? <LayoutGrid size={15} aria-hidden="true" />
+            : <Columns4 size={15} aria-hidden="true" />}
         </button>
       </div>
 

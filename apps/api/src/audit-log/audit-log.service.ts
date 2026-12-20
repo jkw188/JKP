@@ -25,7 +25,8 @@ function toDto(row: AuditEvent): AuditEventDto {
 export class AuditLogService {
   constructor(private readonly prisma: PrismaService, private readonly preferences: UserPreferencesService) {}
 
-  async list(user: SessionUser, { scope, from, to, eventType, objectId, cursor }: AuditListQuery): Promise<AuditListDto> {
+  async list(user: SessionUser, { scope, from, to, eventType, objectId, cursor, pageSize: size }: AuditListQuery): Promise<AuditListDto> {
+    const pageSize = Number(size ?? auditPageSize);
     if (!canRead(user, scope)) throw new ForbiddenException('Bạn không có quyền xem phạm vi này.');
 
     const conditions = [
@@ -54,9 +55,9 @@ export class AuditLogService {
       FROM "AuditEvent"
       WHERE ${Prisma.join(conditions, ' AND ')}
       ORDER BY "occurredAt" DESC, "id" DESC
-      LIMIT ${auditPageSize + 1}`;
-    const items = rows.slice(0, auditPageSize).map(toDto);
-    if (rows.length <= auditPageSize) return { items };
+      LIMIT ${pageSize + 1}`;
+    const items = rows.slice(0, pageSize).map(toDto);
+    if (rows.length <= pageSize) return { items };
     const last = items[items.length - 1];
     return { items, nextCursor: `${last.occurredAt}~${last.id}` };
   }

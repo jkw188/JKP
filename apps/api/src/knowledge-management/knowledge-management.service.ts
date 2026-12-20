@@ -8,7 +8,6 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 
-const pageSize = 25;
 const inactiveStatuses: KnowledgeStatus[] = ['FINISHED', 'ON_HOLD'];
 const mappingSelect = { id: true, accountId: true, field: true, technology: true, prefix: true } satisfies Prisma.TechnologyMappingSelect;
 const itemInclude = {
@@ -75,7 +74,8 @@ export class KnowledgeManagementService {
     }
   }
 
-  async listItems(accountId: string, { q, field, mappingId, status, priority, overdue, cursor }: KnowledgeItemQuery): Promise<KnowledgeItemPage> {
+  async listItems(accountId: string, { q, field, mappingId, status, priority, overdue, cursor, pageSize: size }: KnowledgeItemQuery): Promise<KnowledgeItemPage> {
+    const pageSize = Number(size ?? 25);
     if (mappingId) await this.requireMapping(this.prisma, accountId, mappingId);
     const today = await this.preferences.getToday(accountId);
     const filters: Prisma.KnowledgeItemWhereInput[] = [];

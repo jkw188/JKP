@@ -13,7 +13,8 @@ export default async function PreferencesPage() {
   ])].sort();
 
   return (
-    <section className="space-y-6">
+    <section className="card personal-panel flex-1">
+      <h1 className="section-head"><span className="section-title-accent">Cài đặt cá nhân</span></h1>
       <PreferencesForm key={userId} preferences={preferences} timeZones={timeZones} />
     </section>
   );

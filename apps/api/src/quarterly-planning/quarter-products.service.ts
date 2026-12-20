@@ -21,6 +21,7 @@ const productSelect = {
   name: true,
   progress: true,
   linkedProjectId: true,
+  learningSubjectId: true,
   linkedProject: { select: { name: true } },
 } as const;
 
@@ -31,6 +32,7 @@ function serializeProduct(row: {
   name: string;
   progress: string | null;
   linkedProjectId: string | null;
+  learningSubjectId: string | null;
   linkedProject: { name: string } | null;
 }): ProductDto {
   return {
@@ -40,6 +42,7 @@ function serializeProduct(row: {
     name: row.linkedProject?.name ?? row.name,
     progress: row.progress,
     linkedProjectId: row.linkedProjectId,
+    ...(row.learningSubjectId && { learningSubjectId: row.learningSubjectId }),
   };
 }
 
@@ -148,9 +151,12 @@ export class QuarterProductsService {
     if (!allowLinked) {
       const existing = await this.prisma.quarterProduct.findUnique({
         where: quarterProductScope(accountId, projectId, productId),
-        select: { linkedProjectId: true },
+        select: { linkedProjectId: true, learningSubjectId: true },
       });
       if (!existing) throw quarterProductNotFound();
+      if (existing.learningSubjectId) {
+        throw new BadRequestException('Tên sản phẩm được cập nhật theo môn học trong lộ trình.');
+      }
       if (existing.linkedProjectId) {
         throw new BadRequestException('Không thể chỉnh sửa trực tiếp sản phẩm liên kết từ dự án.');
       }
@@ -171,6 +177,12 @@ export class QuarterProductsService {
   }
 
   async remove(accountId: string, projectId: string, productId: string): Promise<void> {
+    const existing = await this.prisma.quarterProduct.findUnique({
+      where: quarterProductScope(accountId, projectId, productId), select: { learningSubjectId: true },
+    });
+    if (existing?.learningSubjectId) {
+      throw new BadRequestException('Sản phẩm này được quản lý qua lộ trình học tập.');
+    }
     try {
       await this.prisma.quarterProduct.delete({
         where: quarterProductScope(accountId, projectId, productId),

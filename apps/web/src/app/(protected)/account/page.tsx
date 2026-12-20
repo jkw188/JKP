@@ -13,8 +13,9 @@ export default async function AccountPage() {
   if (!account) redirect('/access-denied');
 
   return (
-    <section>
-      <div className="mt-6 max-w-lg rounded-xl border border-slate-200 bg-white p-6">
+    <section className="card personal-panel flex-1">
+      <h1 className="section-head"><span className="section-title-accent">Tài khoản</span></h1>
+      <div className="max-w-[500px]">
         <AccountForm account={account} canWrite={user.permissions.includes(Permission.AccountWrite)} />
       </div>
     </section>

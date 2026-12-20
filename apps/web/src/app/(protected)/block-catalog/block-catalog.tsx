@@ -1,5 +1,7 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
+import { TableCard } from '@/components/ui/table-card';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { blockCreateSchema, type Block, type BlockCreate } from '@jkp/contracts';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -110,6 +112,8 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
   const filtered = blocks?.filter(block => block.id === editor?.block?.id ||
     matchesSearch(`${block.code} ${block.name} ${block.description ?? ''}`, query));
 
+  const page = useTablePage(filtered ?? [], { resetKey: query, label: 'khối', pending: !!editor });
+
   function openEditor(block?: Block) {
     if (!canChange) return;
     setMenu(undefined);
@@ -146,7 +150,12 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
 
   return (
     <section className="workspace-page">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+      <header className="toolbar-bar">
+        <div className="filter-group">
+          <h1 className="section-title-accent">Danh mục khối</h1>
+          {blocks && <input aria-label="Tìm trong danh mục khối" placeholder="Tìm mã hoặc tên khối"
+        className="form-input max-w-sm" value={query} onChange={event => setQuery(event.target.value)} />}
+        </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/blocking" variant="outline">Thiết lập Blocking</ButtonLink>
           {canWrite && blocks && <Button disabled={!canChange} onClick={() => openEditor()}>
@@ -156,52 +165,52 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
       </header>
       {loadFailed && !blocks && <div><Button variant="outline" onClick={() => void load()}>Thử lại</Button></div>}
       {!blocks && !loadFailed && <p role="status" className="text-sm text-slate-600">Đang tải danh mục…</p>}
-      {blocks && <input aria-label="Tìm trong danh mục khối" placeholder="Tìm mã hoặc tên khối"
-        className="form-input max-w-sm" value={query} onChange={event => setQuery(event.target.value)} />}
-      {filtered && <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
-        role="region" aria-label="Danh sách khối" tabIndex={0} onDoubleClick={event => {
-          if (event.target === event.currentTarget) openEditor();
-        }}>
-        <table className="w-full min-w-[28rem] table-fixed text-left text-sm">
-          <thead className="bg-slate-50 text-slate-700">
-            <tr><th scope="col" className="w-1/4 px-4 py-3">Mã khối</th>
-              <th scope="col" className="w-1/3 px-4 py-3">Tên khối</th>
-              <th scope="col" className="px-4 py-3">Mô tả</th></tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.map(block => editor?.block?.id === block.id ? (
-              <BlockEditorRow key={block.id} block={block} onSaved={saved} onCancel={() => setEditor(undefined)} />
-            ) : <tr key={block.id} tabIndex={canChange ? 0 : undefined} aria-haspopup={canChange ? 'menu' : undefined}
-              className={canChange ? 'cursor-default hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700' : undefined}
-              onDoubleClick={() => openEditor(block)} onContextMenu={event => {
-                if (!canChange) return;
-                event.preventDefault();
-                setMenu({ block, x: event.clientX, y: event.clientY, row: event.currentTarget });
-              }} onKeyDown={event => {
-                if (!canChange) return;
-                if (event.key === 'Enter') {
+      {filtered && <TableCard count={filtered.length} compact pagination={page.footer}>
+        <div className="table-wrap"
+          role="region" aria-label="Danh sách khối" tabIndex={0} onDoubleClick={event => {
+            if (event.target === event.currentTarget) openEditor();
+          }}>
+          <table className="d-table w-full min-w-[28rem] table-fixed text-left text-sm">
+            <thead className="bg-slate-50 text-slate-700">
+              <tr><th scope="col" className="w-1/4 px-4 py-3">Mã khối</th>
+                <th scope="col" className="w-1/3 px-4 py-3">Tên khối</th>
+                <th scope="col" className="px-4 py-3">Mô tả</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {page.rows.map(block => editor?.block?.id === block.id ? (
+                <BlockEditorRow key={block.id} block={block} onSaved={saved} onCancel={() => setEditor(undefined)} />
+              ) : <tr key={block.id} tabIndex={canChange ? 0 : undefined} aria-haspopup={canChange ? 'menu' : undefined}
+                className={canChange ? 'cursor-default hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700' : undefined}
+                onDoubleClick={() => openEditor(block)} onContextMenu={event => {
+                  if (!canChange) return;
                   event.preventDefault();
-                  openEditor(block);
-                } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-                  event.preventDefault();
-                  const row = event.currentTarget;
-                  const bounds = row.getBoundingClientRect();
-                  setMenu({ block, x: bounds.left, y: bounds.bottom, row });
-                }
-              }}>
-              <td className="break-all px-4 py-3 font-mono text-xs font-medium text-teal-900">{block.code}</td>
-              <td className="wrap-break-word px-4 py-3 font-medium">{block.name}</td>
-              <td className="wrap-break-word px-4 py-3 text-slate-600">{block.description || '—'}</td>
-            </tr>)}
-            {editor && !editor.block && <BlockEditorRow onSaved={saved} onCancel={() => setEditor(undefined)} />}
-            {((canChange && filtered.length > 0) || (!editor && filtered.length === 0)) && <tr><td colSpan={3}
-              className={`h-14 px-4 py-5 text-slate-600 ${canChange ? 'cursor-text hover:bg-teal-50' : ''}`}
-              onDoubleClick={canChange ? () => openEditor() : undefined}>
-              {!filtered.length && (blocks?.length ? 'Không tìm thấy khối phù hợp.' : 'Chưa có khối nào.')}
-            </td></tr>}
-          </tbody>
-        </table>
-      </div>}
+                  setMenu({ block, x: event.clientX, y: event.clientY, row: event.currentTarget });
+                }} onKeyDown={event => {
+                  if (!canChange) return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    openEditor(block);
+                  } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                    event.preventDefault();
+                    const row = event.currentTarget;
+                    const bounds = row.getBoundingClientRect();
+                    setMenu({ block, x: bounds.left, y: bounds.bottom, row });
+                  }
+                }}>
+                <td className="break-all px-4 py-3 font-mono text-xs font-medium text-teal-900"><span className="badge badge-cyan badge-mono">{block.code}</span></td>
+                <td className="wrap-break-word px-4 py-3 font-bold">{block.name}</td>
+                <td className="wrap-break-word px-4 py-3 text-slate-600">{block.description || '—'}</td>
+              </tr>)}
+              {editor && !editor.block && <BlockEditorRow onSaved={saved} onCancel={() => setEditor(undefined)} />}
+              {(!editor && filtered.length === 0) && <tr><td colSpan={3}
+                className={`h-14 px-4 py-5 text-slate-600 ${canChange ? 'cursor-text hover:bg-teal-50' : ''}`}
+                onDoubleClick={canChange ? () => openEditor() : undefined}>
+                {!filtered.length && (blocks?.length ? 'Không tìm thấy khối phù hợp.' : 'Chưa có khối nào.')}
+              </td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </TableCard>}
       {menu && <div ref={menuRef} role="menu" aria-label={`Thao tác cho khối ${menu.block.code}`}
         className="fixed z-50 w-32 rounded-md border border-slate-200 bg-white p-1 shadow-lg"
         style={{ left: `clamp(0px, ${menu.x}px, calc(100vw - 8rem))`, top: `clamp(0px, ${menu.y}px, calc(100vh - 6rem))` }}

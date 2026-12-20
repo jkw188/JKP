@@ -1,3 +1,4 @@
+import { PaginatedTable } from '@/components/ui/table-pagination';
 import { ButtonLink } from '@/components/ui/button';
 import { getTechnologyMappings, requireKnowledgeAccess } from '@/lib/knowledge-management';
 import { technologyFields } from '../_components/knowledge-options';
@@ -15,30 +16,23 @@ export default async function TechnologiesPage() {
         </div>
       </header>
       {canWrite && <TechnologyMappingForm existingFields={technologyFields(items)} />}
-      <div className="workspace-panel rounded-xl border border-slate-200 bg-white"
-        role="region" aria-label="Danh sách ánh xạ công nghệ" tabIndex={0}>
-        {items.length === 0 ? (
-          <p className="p-5 text-sm text-slate-700">Chưa có ánh xạ công nghệ.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-              <tr>
-                <th scope="col" className="px-4 py-3">Field</th>
-                <th scope="col" className="px-4 py-3">Technology</th>
-                <th scope="col" className="px-4 py-3">Prefix</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map(item => (
-                <tr key={item.id}>
-                  <td className="px-4 py-3 wrap-break-word">{item.field}</td>
-                  <td className="px-4 py-3 wrap-break-word">{item.technology}</td>
-                  <td className="px-4 py-3 font-mono wrap-break-word">{item.prefix}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <div className="card paginated-table-card flex flex-col">
+        <PaginatedTable label="Danh sách ánh xạ công nghệ"
+          empty={<p className="p-5 text-sm text-slate-700">Chưa có ánh xạ công nghệ.</p>}
+          header={<thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+            <tr>
+              <th scope="col" className="px-4 py-3">Field</th>
+              <th scope="col" className="px-4 py-3">Technology</th>
+              <th scope="col" className="px-4 py-3">Prefix</th>
+            </tr>
+          </thead>}
+          rows={items.map(item => (
+            <tr key={item.id}>
+              <td className="px-4 py-3 wrap-break-word">{item.field}</td>
+              <td className="px-4 py-3 wrap-break-word">{item.technology}</td>
+              <td className="px-4 py-3 font-mono wrap-break-word">{item.prefix}</td>
+            </tr>
+          ))} />
       </div>
     </section>
   );

@@ -64,6 +64,7 @@ export class KnowledgeManagementController {
   @ApiQuery({ name: 'priority', required: false, schema: openApiSchema(knowledgeItemQuerySchema.shape.priority.unwrap()) })
   @ApiQuery({ name: 'overdue', required: false, schema: openApiSchema(knowledgeItemQuerySchema.shape.overdue.unwrap()) })
   @ApiQuery({ name: 'cursor', required: false, schema: openApiSchema(knowledgeItemQuerySchema.shape.cursor.unwrap()) })
+  @ApiQuery({ name: 'pageSize', required: false, schema: openApiSchema(knowledgeItemQuerySchema.shape.pageSize.unwrap()) })
   @ApiOkResponse({ schema: openApiSchema(knowledgeItemPageSchema) })
   @ApiBadRequestResponse(invalidInput)
   @ApiNotFoundResponse(missing)

@@ -7,6 +7,7 @@ import {
   type SubjectDetailDto, type SubjectDto, type SubjectUpdate,
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { lockLearningProductChanges, syncLearningProducts } from '../quarterly-planning/learning-products';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 
 type LessonCounts = Pick<LearningProgressDto, 'completedLessons' | 'totalLessons'>;
@@ -199,6 +200,7 @@ export class LearningManagementService {
 
   async updateRoadmap(accountId: string, id: string, { quarterProjectIds, ...data }: RoadmapUpdate): Promise<RoadmapDto> {
     return this.prisma.$transaction(async tx => {
+      if (quarterProjectIds !== undefined) await lockLearningProductChanges(tx, accountId);
       const existing = await tx.learningRoadmap.findUnique({
         where: { id, accountId },
         select: { id: true },
@@ -216,6 +218,7 @@ export class LearningManagementService {
             skipDuplicates: true,
           });
         }
+        await syncLearningProducts(tx, accountId, id);
       }
 
       const updated = await tx.learningRoadmap.update({
@@ -229,6 +232,7 @@ export class LearningManagementService {
 
   async linkQuarterProject(accountId: string, roadmapId: string, quarterProjectId: string): Promise<RoadmapDto> {
     return this.prisma.$transaction(async tx => {
+      await lockLearningProductChanges(tx, accountId);
       const [roadmap, project] = await Promise.all([
         tx.learningRoadmap.findUnique({ where: { id: roadmapId, accountId }, select: { id: true } }),
         tx.quarterProject.findUnique({ where: { id: quarterProjectId, accountId }, select: { id: true } }),
@@ -241,6 +245,7 @@ export class LearningManagementService {
         create: { accountId, quarterProjectId, roadmapId },
         update: {},
       });
+      await syncLearningProducts(tx, accountId, roadmapId);
 
       const updated = await tx.learningRoadmap.findUniqueOrThrow({ where: { id: roadmapId }, select: roadmapSelect });
       return toRoadmapDto(updated);
@@ -249,12 +254,14 @@ export class LearningManagementService {
 
   async unlinkQuarterProject(accountId: string, roadmapId: string, quarterProjectId: string): Promise<RoadmapDto> {
     return this.prisma.$transaction(async tx => {
+      await lockLearningProductChanges(tx, accountId);
       const roadmap = await tx.learningRoadmap.findUnique({ where: { id: roadmapId, accountId }, select: { id: true } });
       if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
 
       await tx.quarterProjectLearningRoadmap.deleteMany({
         where: { accountId, roadmapId, quarterProjectId },
       });
+      await syncLearningProducts(tx, accountId, roadmapId);
 
       const updated = await tx.learningRoadmap.findUniqueOrThrow({ where: { id: roadmapId }, select: roadmapSelect });
       return toRoadmapDto(updated);
@@ -263,6 +270,7 @@ export class LearningManagementService {
 
   createSubject(accountId: string, roadmapId: string, { position, ...input }: SubjectCreate): Promise<SubjectDto> {
     return this.prisma.$transaction(async tx => {
+      await lockLearningProductChanges(tx, accountId);
       const [roadmap] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "LearningRoadmap"
         WHERE "id" = ${roadmapId}::uuid AND "accountId" = ${accountId}::uuid
@@ -271,7 +279,9 @@ export class LearningManagementService {
       const assigned = position ?? nextPosition(await tx.learningSubject.findFirst({
         where: { roadmapId }, orderBy: { position: 'desc' }, select: { position: true },
       }));
-      return tx.learningSubject.create({ data: { ...input, position: assigned, roadmapId } });
+      const subject = await tx.learningSubject.create({ data: { ...input, position: assigned, roadmapId } });
+      await syncLearningProducts(tx, accountId, roadmapId);
+      return subject;
     });
   }
 
@@ -291,9 +301,13 @@ export class LearningManagementService {
   }
 
   async updateSubject(accountId: string, id: string, data: SubjectUpdate): Promise<SubjectDto> {
-    const [subject] = await this.prisma.learningSubject.updateManyAndReturn({ where: { id, roadmap: { accountId } }, data });
-    if (!subject) throw new NotFoundException('Môn học không khả dụng.');
-    return subject;
+    return this.prisma.$transaction(async tx => {
+      await lockLearningProductChanges(tx, accountId);
+      const [subject] = await tx.learningSubject.updateManyAndReturn({ where: { id, roadmap: { accountId } }, data });
+      if (!subject) throw new NotFoundException('Môn học không khả dụng.');
+      if (data.title !== undefined) await syncLearningProducts(tx, accountId, subject.roadmapId);
+      return subject;
+    });
   }
 
   createRoadmapLesson(accountId: string, roadmapId: string, { position, ...input }: LessonCreate): Promise<LessonDto> {

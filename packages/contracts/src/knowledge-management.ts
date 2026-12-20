@@ -84,6 +84,7 @@ export const knowledgeItemQuerySchema = z.strictObject({
   priority: knowledgePrioritySchema.optional(),
   overdue: z.enum(['true', 'false'], 'Chọn bộ lọc quá hạn hợp lệ.').optional(),
   cursor: cursor.optional(),
+  pageSize: z.string().regex(/^(?:[1-9]|[1-4]\d|50)$/).optional(),
 });
 export const knowledgeItemPageSchema = z.strictObject({
   items: z.array(knowledgeItemDtoSchema),

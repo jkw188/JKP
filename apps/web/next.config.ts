@@ -9,6 +9,7 @@ const config: NextConfig = {
     return [
       { source: '/api/auth/:action(register|login|me|session|logout)', destination: `${api}/auth/:action` },
       { source: '/api/account', destination: `${api}/account` },
+      { source: '/api/account/avatar', destination: `${api}/account/avatar` },
       { source: '/api/plan-periods/:path*', destination: `${api}/plan-periods/:path*` },
       { source: '/api/action-plan/:path*', destination: `${api}/action-plan/:path*` },
       { source: '/api/action-logs/:path*', destination: `${api}/action-logs/:path*` },

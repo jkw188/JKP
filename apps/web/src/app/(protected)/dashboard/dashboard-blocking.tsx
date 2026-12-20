@@ -1,7 +1,8 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
+import { Glyph } from '@/components/ui/glyph';
 import type { BlockingSlot, DashboardCurrentBlockingDto } from '@jkp/contracts';
-import { Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -13,17 +14,26 @@ import { TodayBlockingPanel } from './today-blocking';
 function CompactSlotRow({ slot, active }: { slot: BlockingSlot; active?: boolean }) {
   return (
     <li
-      className={`flex items-start gap-2.5 rounded-lg px-2.5 py-1.5 ${
-        active ? 'border border-teal-200/80 bg-teal-50/60' : 'opacity-70'
+      className={`row-item ${
+        active ? 'active-slot' : ''
       }`}
     >
-      <span className="w-24 shrink-0 text-xs font-medium tabular-nums text-slate-600">
-        {formatBlockingTime(slot.startMinute)}–{formatBlockingTime(slot.endMinute)}
-      </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold text-slate-900">{slot.label}</p>
-        {slot.note && <p className="truncate text-[11px] text-slate-600">{slot.note}</p>}
+        <p className="truncate text-[12.5px] font-bold text-[#f1f5fb]">
+          <span className="font-mono text-xs">
+            {formatBlockingTime(slot.startMinute)}–{formatBlockingTime(slot.endMinute)}
+          </span>{' '}
+          · {slot.label}
+        </p>
+        {slot.note && <p className="truncate text-[11px] text-[#a2b0cc]">{slot.note}</p>}
       </div>
+      <span
+        className={`badge ${
+          active ? 'badge-ok' : 'bg-white/6 text-[#a2b0cc]'
+        }`}
+      >
+        {active ? 'Đang chạy' : 'Sắp tới'}
+      </span>
     </li>
   );
 }
@@ -78,25 +88,25 @@ export function DashboardBlocking({ canWrite }: { canWrite: boolean }) {
     };
   }, [attempt, router]);
 
+  const page = useTablePage(result && 'data' in result ? result.data.upcoming : [], { size: 2, label: 'khung giờ sắp tới' });
+
   return (
     <>
-      <section aria-labelledby="dashboard-blocking-title" className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
-          <div className="flex items-center gap-2">
-            <Clock size={15} aria-hidden="true" className="text-teal-700" />
-            <h2 id="dashboard-blocking-title" className="text-sm font-semibold text-slate-900">Blocking hôm nay</h2>
-          </div>
-          <Button
+      <section aria-labelledby="dashboard-blocking-title" className="flex h-full min-h-0 flex-col rounded-[4px] border border-[#94aed7]/13 bg-[#323954]">
+        <div className="flex shrink-0 items-center justify-between gap-2 px-3.5 pb-2 pt-3">
+          <h2 id="dashboard-blocking-title" className="section-title-accent">Blocking hôm nay</h2>
+          <button
             type="button"
-            variant="outline"
             onClick={() => setDetailOpen(true)}
-            className="min-h-7 px-2.5 py-0.5 text-xs"
+            title="Chi tiết Blocking hôm nay"
+            aria-label="Chi tiết Blocking hôm nay"
+            className="icon-action-btn"
           >
-            Chi tiết
-          </Button>
+            <Glyph name="arrow" />
+          </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" aria-live="polite">
+        <div className="min-h-0 flex-1 p-3" aria-live="polite">
           {!result && <p className="text-xs text-slate-600">Đang tải block…</p>}
           {result && 'error' in result && (
             <div className="flex flex-wrap items-center gap-2">
@@ -117,7 +127,7 @@ export function DashboardBlocking({ canWrite }: { canWrite: boolean }) {
             </div>
           )}
           {result && 'data' in result && (
-            <ul className="space-y-1.5">
+            <ul className="day-list min-h-full">
               {result.data.slot ? (
                 <CompactSlotRow slot={result.data.slot} active />
               ) : (
@@ -125,12 +135,13 @@ export function DashboardBlocking({ canWrite }: { canWrite: boolean }) {
                   Không có block hiện tại
                 </li>
               )}
-              {result.data.upcoming.map(slot => (
+              {page.rows.map(slot => (
                 <CompactSlotRow key={slot.startMinute} slot={slot} />
               ))}
             </ul>
           )}
         </div>
+        {result && 'data' in result && page.footer}
       </section>
 
       {detailOpen && (
