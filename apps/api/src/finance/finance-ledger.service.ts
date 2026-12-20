@@ -6,6 +6,7 @@ import { PrismaService } from '../database/prisma.service';
 interface LedgerPeriod {
   from?: string;
   through: string;
+  categoryId?: string;
 }
 
 interface CategoryTotal {
@@ -19,7 +20,7 @@ export class FinanceLedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
   // Use the same transaction as the budget, opening balances and reconciliation when building an overview.
-  async getTotals(accountId: string, { from, through }: LedgerPeriod, db: Prisma.TransactionClient = this.prisma) {
+  async getTotals(accountId: string, { from, through, categoryId }: LedgerPeriod, db: Prisma.TransactionClient = this.prisma) {
     const categoryTotals = await db.$queryRaw<CategoryTotal[]>`
       SELECT entry."categoryId", entry."type"::text, SUM(entry."amountVnd")::text AS "amountVnd"
       FROM "FinanceTransaction" AS entry
@@ -29,6 +30,7 @@ export class FinanceLedgerService {
         AND entry."transactionDate" <= CAST(${through} AS date)
         AND (tracking."startDate" IS NULL OR entry."transactionDate" >= tracking."startDate")
         ${from ? Prisma.sql`AND entry."transactionDate" >= CAST(${from} AS date)` : Prisma.empty}
+        ${categoryId ? Prisma.sql`AND entry."categoryId" = CAST(${categoryId} AS uuid)` : Prisma.empty}
       GROUP BY entry."categoryId", entry."type"
       ORDER BY entry."categoryId", entry."type"
     `;

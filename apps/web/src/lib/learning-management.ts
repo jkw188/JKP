@@ -1,5 +1,8 @@
 import 'server-only';
-import { Permission, type LearningScheduleDto, type RoadmapDetailDto, type RoadmapList, type SubjectDetailDto } from '@jkp/contracts';
+import {
+  Permission, type LearningScheduleDto, type RoadmapDetailDto, type RoadmapList, type RoadmapQuarterProjects,
+  type SubjectDetailDto,
+} from '@jkp/contracts';
 import { notFound, redirect } from 'next/navigation';
 import { ApiError } from './api';
 import { authenticatedGet, requireSession } from './session';
@@ -23,7 +26,10 @@ async function readLearningData<T>(path: string): Promise<T> {
   }
 }
 
-export const getRoadmaps = () => readLearningData<RoadmapList>('/learning/roadmaps');
+export const getRoadmaps = (quarterProjectId?: string) => readLearningData<RoadmapList>(
+  quarterProjectId ? `/learning/roadmaps?quarterProjectId=${encodeURIComponent(quarterProjectId)}` : '/learning/roadmaps',
+);
+export const getLearningQuarterProjects = () => readLearningData<RoadmapQuarterProjects>('/learning/quarter-projects');
 export const getRoadmap = (id: string) => readLearningData<RoadmapDetailDto>(`/learning/roadmaps/${encodeURIComponent(id)}`);
 export const getLearningSchedule = (roadmapId: string) =>
   readLearningData<LearningScheduleDto>(`/learning/roadmaps/${encodeURIComponent(roadmapId)}/sessions`);

@@ -5,19 +5,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { statusLabels } from '@/lib/action-management';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { ProductActionSelector } from './product-action-selector';
 
 export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: string; canWrite: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const [data, setData] = useState<ProductActionsDto | null>(null);
   const [readError, setReadError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [choosing, setChoosing] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [removeError, setRemoveError] = useState('');
-  const [message, setMessage] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,18 +37,16 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
 
   async function remove(actionId: string) {
     setRemovingId(actionId);
-    setRemoveError('');
-    setMessage('');
     try {
       await api<void>(`${actionsPath}/${actionId}`, { method: 'DELETE' });
       setData(current => current && { ...current, items: current.items.filter(item => item.actionId !== actionId) });
-      setMessage('Đã gỡ liên kết.');
+      toast.success('Đã gỡ liên kết.');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         router.replace('/login');
         return;
       }
-      setRemoveError(apiMessage(error));
+      toast.error(apiMessage(error));
     } finally {
       setRemovingId(null);
     }
@@ -59,11 +57,7 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="product-actions-heading" className="text-lg font-bold">Action liên kết</h2>
         {canWrite && data && !choosing && (
-          <Button type="button" variant="outline" disabled={!!removingId} onClick={() => {
-            setMessage('');
-            setRemoveError('');
-            setChoosing(true);
-          }}>Chọn Action</Button>
+          <Button type="button" variant="outline" disabled={!!removingId} onClick={() => setChoosing(true)}>Chọn Action</Button>
         )}
       </div>
       {readError && (
@@ -81,11 +75,9 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
           onCancel={() => setChoosing(false)} onSaved={result => {
             setData(result);
             setChoosing(false);
-            setMessage('Đã lưu liên kết.');
+            toast.success('Đã lưu liên kết.');
           }} />
       )}
-      {message && <p role="status" className="mt-3 text-sm text-teal-900">{message}</p>}
-      {removeError && <p role="alert" className="mt-3 text-sm text-red-700">{removeError}</p>}
       {data && (data.items.length === 0 ? (
         <p className="mt-3 text-sm text-slate-600">Sản phẩm chưa có Action liên kết.</p>
       ) : (
@@ -109,7 +101,7 @@ export function ProductActionsPanel({ actionsPath, canWrite }: { actionsPath: st
                     </Link>
                   </td>
                   <td className="whitespace-pre-wrap px-3 py-2 align-top">{item.quarterlyTarget}</td>
-                  <td className="px-3 py-2 align-top">{item.status === null ? null : statusLabels[item.status]}</td>
+                  <td className="px-3 py-2 align-top">{item.status === null ? null : (statusLabels[item.status] ?? item.status)}</td>
                   {canWrite && (
                     <td className="px-3 py-2 text-right align-top">
                       <Button type="button" variant="outline" disabled={choosing || !!removingId}

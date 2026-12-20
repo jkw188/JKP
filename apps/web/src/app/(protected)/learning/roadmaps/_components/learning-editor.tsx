@@ -2,8 +2,8 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  lessonCreateSchema, lessonStatusSchema, lessonUpdateSchema, maxLearningPosition, type LessonDto,
-  type RoadmapDto, type SubjectDto,
+  formatCalendarDateVn, lessonCreateSchema, lessonStatusSchema, lessonUpdateSchema, maxLearningPosition,
+  type LearningQuarterProjectRef, type LessonDto, type RoadmapDto, type SubjectDto,
 } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition, type ReactNode } from 'react';
@@ -32,6 +32,17 @@ function formValues(item?: LearningItem): EditorInput {
   };
 }
 
+function initialQuarterIds(item?: LearningItem, defaults: string[] = []): string[] {
+  if (item && 'quarterProjectIds' in item) return [...item.quarterProjectIds];
+  return [...defaults];
+}
+
+function sameIdSet(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  return b.every(id => setA.has(id));
+}
+
 function LearningField({ label, error, help, children }: {
   label: string;
   error?: string;
@@ -53,30 +64,56 @@ function LearningField({ label, error, help, children }: {
   );
 }
 
-export function LearningEditor({ kind, path, item }: {
+export function LearningEditor({
+  kind,
+  path,
+  item,
+  quarterProjects = [],
+  defaultQuarterProjectIds = [],
+  triggerClassName,
+}: {
   kind: 'lộ trình' | 'môn học' | 'bài học';
   path: string;
   item?: LearningItem;
+  quarterProjects?: LearningQuarterProjectRef[];
+  defaultQuarterProjectIds?: string[];
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const hasProgress = !!item && 'status' in item;
+  const isRoadmap = kind === 'lộ trình';
   const [open, setOpen] = useState(hasProgress);
   const [saved, setSaved] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [selectedQuarterIds, setSelectedQuarterIds] = useState<string[]>(() => initialQuarterIds(item, defaultQuarterProjectIds));
   const heading = `${item ? 'Sửa' : 'Thêm'} ${kind}`;
   const { register, handleSubmit, reset, setError, formState: { dirtyFields, errors, isDirty, isSubmitting } } =
     useForm<EditorInput>({ resolver: zodResolver(editorSchema), defaultValues: formValues(item) });
+
+  const originalQuarterIds = initialQuarterIds(item, defaultQuarterProjectIds);
+  const quarterLinksDirty = isRoadmap && !sameIdSet(selectedQuarterIds, originalQuarterIds);
+  const hasAnyChanges = isDirty || quarterLinksDirty;
   const busy = isSubmitting || refreshing;
+
+  function toggleQuarterProject(id: string) {
+    setSelectedQuarterIds(previous => (
+      previous.includes(id) ? previous.filter(itemId => itemId !== id) : [...previous, id]
+    ));
+  }
+
   const submit = handleSubmit(async input => {
     setSaved(false);
     setMissing(false);
     if (item && 'position' in item && input.position === undefined) {
       return setError('position', { message: 'Nhập thứ tự.' }, { shouldFocus: true });
     }
-    const body = item
+    const baseBody = item
       ? Object.fromEntries(editFields.filter(field => dirtyFields[field]).map(field => [field, input[field]]))
       : input;
+    const body = isRoadmap && (!item || quarterLinksDirty)
+      ? { ...baseBody, quarterProjectIds: selectedQuarterIds }
+      : baseBody;
     if (item && Object.keys(body).length === 0) return;
 
     try {
@@ -93,6 +130,9 @@ export function LearningEditor({ kind, path, item }: {
         return;
       }
       reset(formValues(item ? result : undefined));
+      if (isRoadmap) {
+        setSelectedQuarterIds(initialQuarterIds(item ? result : undefined, defaultQuarterProjectIds));
+      }
       setSaved(true);
       if (!hasProgress) setOpen(false);
       startRefresh(() => router.refresh());
@@ -138,6 +178,45 @@ export function LearningEditor({ kind, path, item }: {
         <LearningField label="Mô tả" error={errors.description?.message}>
           {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })} rows={3} />}
         </LearningField>
+
+        {isRoadmap && quarterProjects.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-900">Liên kết dự án quý</span>
+              <span className="text-xs text-slate-500">Đã chọn {selectedQuarterIds.length} dự án quý</span>
+            </div>
+            <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+              {quarterProjects.map(project => {
+                const checked = selectedQuarterIds.includes(project.id);
+                return (
+                  <label
+                    key={project.id}
+                    className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
+                      checked
+                        ? 'border-teal-300 bg-teal-50/80 text-teal-950'
+                        : 'border-transparent bg-white text-slate-700 hover:border-slate-200'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-teal-700"
+                      checked={checked}
+                      onChange={() => toggleQuarterProject(project.id)}
+                    />
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {project.quarterLabel}
+                      {project.name ? ` · ${project.name}` : ''}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-[11px] text-slate-500">
+                      {formatCalendarDateVn(project.startDate)} – {formatCalendarDateVn(project.endDate)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {hasProgress && (
           <div className="grid gap-4 sm:grid-cols-2">
             <LearningField label="Trạng thái" error={errors.status?.message}>
@@ -154,7 +233,7 @@ export function LearningEditor({ kind, path, item }: {
         )}
         {errors.root?.message && <p className="text-sm text-red-700" role="alert">{errors.root.message}</p>}
         <div className="workspace-form-actions">
-          <Button type="submit" disabled={!!item && !isDirty}>{busy ? 'Đang lưu…' : 'Lưu'}</Button>
+          <Button type="submit" disabled={!!item && !hasAnyChanges}>{busy ? 'Đang lưu…' : 'Lưu'}</Button>
           <Button type="button" variant="outline" onClick={close}>Hủy</Button>
           {missing && <ButtonLink href="/learning/roadmaps" variant="outline">Tải lại danh sách</ButtonLink>}
         </div>
@@ -165,11 +244,20 @@ export function LearningEditor({ kind, path, item }: {
   return (
     <div>
       {(!open || !hasProgress) && (
-        <Button type="button" variant={item ? 'outline' : 'primary'} disabled={busy || open} onClick={() => {
-          reset(formValues(item));
-          setSaved(false);
-          setOpen(true);
-        }}>{heading}</Button>
+        <Button
+          type="button"
+          variant={item ? 'outline' : 'primary'}
+          className={triggerClassName}
+          disabled={busy || open}
+          onClick={() => {
+            reset(formValues(item));
+            setSelectedQuarterIds(initialQuarterIds(item, defaultQuarterProjectIds));
+            setSaved(false);
+            setOpen(true);
+          }}
+        >
+          {heading}
+        </Button>
       )}
       {open && (hasProgress ? form : <WorkspaceDialog title={heading} onClose={close}>{form}</WorkspaceDialog>)}
       {saved && <p className="mt-2 text-sm font-medium text-teal-800" role="status">{item ? 'Đã lưu thay đổi.' : 'Đã thêm vào danh sách.'}</p>}

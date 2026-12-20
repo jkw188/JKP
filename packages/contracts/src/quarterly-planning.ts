@@ -39,6 +39,7 @@ export const quarterProjectCreateSchema = z.strictObject({
   code: z.string().trim().min(1, 'Nhập mã dự án.').max(80, 'Mã tối đa 80 ký tự.'),
   name: z.string().trim().min(1, 'Nhập tên dự án.'),
   objective: z.string().trim().min(1, 'Nhập mục tiêu quý.'),
+  fieldId: z.guid('Chọn lĩnh vực hiện có.'),
   quarterPeriodId: z.guid('Chọn kỳ quý hợp lệ.'),
 });
 
@@ -52,6 +53,11 @@ export const quarterProductCreateSchema = z.strictObject({
   name: z.string().trim().min(1, 'Nhập tên sản phẩm.'),
 });
 
+export const quarterProductLinkProjectSchema = z.strictObject({
+  field: productFieldSchema,
+  linkedProjectId: z.guid('Chọn dự án hợp lệ.'),
+});
+
 export const quarterProductUpdateSchema = quarterProductCreateSchema.partial()
   .refine(input => Object.keys(input).length > 0, 'Nhập ít nhất một trường cần sửa.');
 
@@ -61,6 +67,13 @@ export const planPeriodDtoSchema = planPeriodFields.extend({ id: z.guid() });
 
 export const quarterProjectDtoSchema = quarterProjectCreateSchema.extend({
   id: z.guid(),
+  code: z.string().nullable(),
+  name: z.string().nullable(),
+  objective: z.string().nullable(),
+  fieldId: z.guid().nullable(),
+  fieldName: z.string().nullable(),
+  status: z.enum(['UNLINKED', 'LINKED']),
+  threeYearPlan: planPeriodDtoSchema.nullable(),
   quarterLabel: periodLabel,
   startDate: calendarDateSchema,
   endDate: calendarDateSchema,
@@ -70,6 +83,7 @@ export const productDtoSchema = quarterProductCreateSchema.extend({
   id: z.guid(),
   quarterProjectId: z.guid(),
   progress: z.string().nullable(),
+  linkedProjectId: z.guid().nullable(),
 });
 
 export const quarterProductProgressSchema = z.strictObject({
@@ -83,6 +97,7 @@ export type PlanPeriodInput = z.infer<typeof planPeriodInputSchema>;
 export type QuarterProjectCreate = z.infer<typeof quarterProjectCreateSchema>;
 export type QuarterProjectUpdate = z.infer<typeof quarterProjectUpdateSchema>;
 export type QuarterProductCreate = z.infer<typeof quarterProductCreateSchema>;
+export type QuarterProductLinkProject = z.infer<typeof quarterProductLinkProjectSchema>;
 export type QuarterProductUpdate = z.infer<typeof quarterProductUpdateSchema>;
 
 export type PlanPeriodDto = z.infer<typeof planPeriodDtoSchema>;

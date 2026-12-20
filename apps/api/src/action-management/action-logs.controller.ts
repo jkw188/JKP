@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe,
-  Patch, Post, Query, Res,
+  Patch, Post, Put, Query, Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse,
@@ -9,12 +9,13 @@ import {
 } from '@nestjs/swagger';
 import {
   actionLogCreateSchema, actionLogDtoSchema, actionLogInputErrorSchema, actionLogListSchema, actionLogQuerySchema,
-  actionLogUpdateSchema, featureAccessErrorSchema, Permission, type SessionUser,
+  actionLogUpdateSchema, actionLogRegistrationInputSchema, actionLogRegistrationSchema, actionLogProjectsSchema,
+  actionLogCustomFieldInputSchema, actionLogUnlinkQuerySchema, featureAccessErrorSchema, Permission, type SessionUser,
 } from '@jkp/contracts';
 import type { Response } from 'express';
 import type { ZodType } from 'zod';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
-import { openApiSchema } from '../http/openapi-schema';
+import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
 import { ActionLogsService } from './action-logs.service';
 
 const idPipe = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
@@ -45,6 +46,52 @@ function validateLogInput<T>(schema: ZodType<T>, input: unknown): T {
 @Controller('action-logs')
 export class ActionLogsController {
   constructor(private readonly logs: ActionLogsService) {}
+
+  @Get('registrations')
+  @ApiQuery({ name: 'quarterProjectId', required: false, schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ schema: openApiListSchema(actionLogRegistrationSchema) })
+  async listRegistrations(@Query('quarterProjectId') quarterProjectId: string | undefined, @CurrentUser() user: SessionUser) {
+    return { items: await this.logs.listRegistrations(user.userId, quarterProjectId) };
+  }
+
+  @Get('projects')
+  @ApiOkResponse({ schema: openApiSchema(actionLogProjectsSchema) })
+  listProjects(@CurrentUser() user: SessionUser) {
+    return this.logs.listProjects(user.userId);
+  }
+
+  @Put('registrations/:actionId')
+  @RequirePermissions(Permission.ActionLogWrite)
+  @ApiFeatureLocked()
+  @ApiBody({ schema: openApiSchema(actionLogRegistrationInputSchema) })
+  @ApiOkResponse({ schema: openApiSchema(actionLogRegistrationSchema) })
+  register(@Param('actionId', idPipe) actionId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    const { quarterProjectId } = validateLogInput(actionLogRegistrationInputSchema, body);
+    return this.logs.register(user.userId, actionId, quarterProjectId);
+  }
+
+  @Delete('registrations/:actionId')
+  @RequirePermissions(Permission.ActionLogWrite)
+  @ApiFeatureLocked()
+  @ApiQuery({ name: 'quarterProjectId', required: true, schema: { type: 'string', format: 'uuid' } })
+  @ApiQuery({ name: 'scope', required: true, enum: ['CURRENT_QUARTER', 'FROM_CURRENT_TO_END'] })
+  unregister(
+    @Param('actionId', idPipe) actionId: string,
+    @Query() query: unknown,
+    @CurrentUser() user: SessionUser,
+  ) {
+    const { quarterProjectId, scope } = validateLogInput(actionLogUnlinkQuerySchema, query);
+    return this.logs.unregister(user.userId, actionId, quarterProjectId, scope);
+  }
+
+  @Post('registrations/:actionId/fields')
+  @RequirePermissions(Permission.ActionLogWrite)
+  @ApiFeatureLocked()
+  @ApiBody({ schema: openApiSchema(actionLogCustomFieldInputSchema) })
+  addField(@Param('actionId', idPipe) actionId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    const { label } = validateLogInput(actionLogCustomFieldInputSchema, body);
+    return this.logs.addField(user.userId, actionId, label);
+  }
 
   @Get()
   @ApiQuery({ name: 'actionId', required: false, schema: openApiSchema(queryFields.actionId.unwrap()) })

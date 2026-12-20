@@ -1,15 +1,16 @@
 'use client';
 
-import { actionLogCategoryLabels, type ActionLogDto } from '@jkp/contracts';
+import { actionLogCategoryLabels, formatCalendarDateVn, type ActionLogDto, type ActionLogProjects } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { ActionLogForm } from '../action-log-form';
 import { ActionLogNotice } from '../action-log-notice';
+import { ActionLogSource } from '../action-log-source';
 
-export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today }: {
-  initialLog: ActionLogDto; canWrite: boolean; locked: boolean; timeZone: string; today: string;
+export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today, projects }: {
+  initialLog: ActionLogDto; canWrite: boolean; locked: boolean; timeZone: string; today: string; projects: ActionLogProjects;
 }) {
   const router = useRouter();
   const [checkingAccess, checkAccess] = useTransition();
@@ -19,6 +20,7 @@ export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today 
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const log = savedLog ?? initialLog;
+  const project = projects.items.find(item => item.id === log.quarterProjectId);
   const listUrl = `/action-logs?actionId=${log.actionId}`;
 
   async function remove() {
@@ -48,7 +50,8 @@ export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today 
     return (
       <div className="space-y-6">
         {locked && <><ActionLogNotice /><Button type="button" variant="outline" onClick={() => setEditing(false)}>Về chi tiết</Button></>}
-        <ActionLogForm log={log} timeZone={timeZone} today={today} canWrite={canWrite} onCancel={() => setEditing(false)} onSave={saved => {
+        <ActionLogForm log={log} timeZone={timeZone} today={today} canWrite={canWrite} projects={projects}
+          onCancel={() => setEditing(false)} onSave={saved => {
           setSavedLog(saved);
           setEditing(false);
         }} />
@@ -60,7 +63,7 @@ export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today 
     <div className="space-y-6">
       <div>
         <p className="text-sm font-semibold text-slate-600">{log.category === 'BOOK' ? 'Sách' : 'Tiêu đề'}</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight wrap-anywhere">{log.title}</h1>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight wrap-anywhere">{log.title || 'Chi tiết Action Log'}</h1>
       </div>
       {locked && <ActionLogNotice />}
       {savedLog && <p role="status" className="text-sm text-teal-800">Đã lưu Action Log.</p>}
@@ -68,8 +71,9 @@ export function ActionLogDetail({ initialLog, canWrite, locked, timeZone, today 
         {[
           { label: 'Action', value: log.actionName },
           { label: 'Ngày thực hiện', value: log.logDate },
-          { label: 'Nhóm', value: actionLogCategoryLabels[log.category] },
-          { label: 'Nguồn', value: log.source },
+          { label: 'Dự án quý', value: project && `${project.name ? `${project.name} · ` : ''}${project.quarterLabel} · ${formatCalendarDateVn(project.startDate)}` },
+          { label: 'Nhóm', value: log.category ? actionLogCategoryLabels[log.category] : null },
+          { label: 'Nguồn', value: log.source ? <ActionLogSource source={log.source} /> : null },
           { label: 'Nội dung', value: log.content, wide: true },
           { label: 'Ghi chú', value: log.note, wide: true },
         ].map(({ label, value, wide }) => (

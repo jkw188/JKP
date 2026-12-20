@@ -7,6 +7,7 @@ import {
 import { Columns4, LayoutGrid, RotateCcw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { TaskAssignmentForm, TaskCreateRow, taskGroupLabels, type TaskEditor } from './task-assignment-form';
@@ -70,13 +71,15 @@ async function getSelectedTask(taskId?: string, signal?: AbortSignal) {
 }
 
 export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; taskId?: string }) {
+  const toast = useToast();
   const [board, setBoard] = useState<Board>();
   const [pending, setPending] = useState<Pending>('board');
   const [loadError, setLoadError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [notice, setNotice] = useState('');
+  const notice = '';
+  const setNotice = (message: string) => { if (message) toast.success(message); };
+  const setActionError = (message: string) => { if (message) toast.error(message); };
   const [activeTab, setActiveTab] = useState<BoardTab>('tasks');
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>('quadrants');
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('columns');
   const [pageSize, setPageSize] = useState(4);
   const listRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<TaskEditor>();
@@ -301,8 +304,6 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
             Task không còn trong bảng đang mở.
           </p>
         )}
-        {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
-        {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
         {loadError && (
           <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-red-700">{loadError}</p>
@@ -557,15 +558,15 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
 
         <button
           type="button"
-          aria-pressed={layoutMode === 'columns'}
-          aria-label={layoutMode === 'columns' ? 'Khôi phục giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
-          title={layoutMode === 'columns' ? 'Khôi phục giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
+          aria-pressed={layoutMode === 'quadrants'}
+          aria-label={layoutMode === 'columns' ? 'Chuyển sang giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
+          title={layoutMode === 'columns' ? 'Chuyển sang giao diện 4 góc' : 'Chuyển sang giao diện 4 cột'}
           onClick={() => {
-            setLayoutMode(current => (current === 'quadrants' ? 'columns' : 'quadrants'));
+            setLayoutMode(current => (current === 'columns' ? 'quadrants' : 'columns'));
             if (activeTab !== 'tasks') setActiveTab('tasks');
           }}
-          className={`inline-flex min-h-12 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold shadow-lg backdrop-blur transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-            layoutMode === 'columns'
+          className={`inline-flex size-12 items-center justify-center rounded-xl border shadow-lg backdrop-blur transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+            layoutMode === 'quadrants'
               ? 'border-teal-700 bg-teal-800 text-white hover:bg-teal-900'
               : 'border-slate-200 bg-white/95 text-slate-800 hover:bg-slate-100'
           }`}
@@ -573,7 +574,6 @@ export function TaskAssignmentBoard({ canWrite, taskId }: { canWrite: boolean; t
           {layoutMode === 'columns'
             ? <LayoutGrid size={18} aria-hidden="true" />
             : <Columns4 size={18} aria-hidden="true" />}
-          <span className="hidden sm:inline">{layoutMode === 'columns' ? '4 góc' : '4 cột'}</span>
         </button>
       </div>
 

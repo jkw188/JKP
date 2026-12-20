@@ -139,7 +139,19 @@ async function main() {
   try {
     const { password, ...account } = input.data;
     const passwordHash = await hashPassword(password);
-    const user = await prisma.user.create({ data: { ...account, passwordHash }, select: { email: true } });
+    const user = await prisma.user.create({
+      data: {
+        ...account,
+        passwordHash,
+        blocks: {
+          create: [
+            { code: 'SHORT_BREAK', name: 'Nghỉ ngắn', description: 'Khối mặc định cho phiên nghỉ ngắn Pomodoro' },
+            { code: 'LONG_BREAK', name: 'Nghỉ dài', description: 'Khối mặc định cho phiên nghỉ dài Pomodoro' },
+          ],
+        },
+      },
+      select: { email: true },
+    });
     const granted = [
       `tài khoản ${access}`, `dự án quý ${quarterAccess}`, `Action Plan ${actionAccess}`,
       `Task Assignment ${taskAccess}`, `Blocking ${blockingAccess}`, `Action Log ${logAccess}`, `Pomodoro ${pomodoroAccess}`,

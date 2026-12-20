@@ -11,6 +11,19 @@ export default async function ReflectionsPage() {
   if (!user.permissions.includes(Permission.ReflectionRead)) redirect('/access-denied');
   const { timeZone } = await getEffectivePreferences();
   const today = calendarDateFormatter(timeZone)(new Date());
-  return <ReflectionJournal key={user.userId} initialToday={today} timeZone={timeZone}
-    canWrite={user.permissions.includes(Permission.ReflectionWrite)} />;
+  const canWrite = user.permissions.includes(Permission.ReflectionWrite);
+  const canLinkActionPlan =
+    canWrite &&
+    user.permissions.includes(Permission.ActionPlanRead) &&
+    user.permissions.includes(Permission.ActionPlanWrite);
+
+  return (
+    <ReflectionJournal
+      key={user.userId}
+      initialToday={today}
+      timeZone={timeZone}
+      canWrite={canWrite}
+      canLinkActionPlan={canLinkActionPlan}
+    />
+  );
 }

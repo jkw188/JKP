@@ -10,11 +10,12 @@ import { api, ApiError, apiMessage } from '@/lib/api';
 const productFields = ['field', 'name'] as const;
 
 export function ProductForm({
-  projectId, product, initialField, onSaved, onCancel,
+  projectId, product, initialField, fieldOptions = [], onSaved, onCancel,
 }: {
   projectId: string;
   product?: ProductDto;
   initialField: string;
+  fieldOptions?: string[];
   onSaved: (message: string) => void;
   onCancel: () => void;
 }) {
@@ -52,8 +53,13 @@ export function ProductForm({
       <fieldset disabled={isSubmitting} className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="product-field" className="mb-2 block text-sm font-semibold">Lĩnh vực</label>
-          <input id="product-field" className="form-input" required {...register('field')}
+          <input id="product-field" list="product-field-options" className="form-input" required {...register('field')}
             aria-invalid={!!errors.field} aria-describedby={errors.field ? 'product-field-error' : undefined} />
+          {fieldOptions.length > 0 && (
+            <datalist id="product-field-options">
+              {fieldOptions.map(option => <option key={option} value={option} />)}
+            </datalist>
+          )}
           {errors.field && <p id="product-field-error" className="mt-1 text-sm text-red-700">{errors.field.message}</p>}
         </div>
         <div>

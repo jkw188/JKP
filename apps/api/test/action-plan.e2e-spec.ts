@@ -61,6 +61,12 @@ describe('US-02', () => {
     prisma = app.get(PrismaService);
     const passwordHash = await hashPassword(password);
     await prisma.user.createMany({ data: accounts.map(user => ({ ...user, passwordHash, displayName: 'US-02 tester' })) });
+    await prisma.trackingStatus.createMany({ data: [owner, other].flatMap(({ id: accountId }) => [
+      { accountId, code: 'FINISHED', label: 'Hoàn thành', color: 'emerald' },
+      { accountId, code: 'PARTIAL', label: 'Một phần', color: 'amber' },
+      { accountId, code: 'NEW', label: 'Mới', color: 'sky' },
+      { accountId, code: 'REST', label: 'Nghỉ', color: 'slate' },
+    ]) });
     await prisma.planPeriod.createMany({
       data: [...periods.map(period => ({ ...period, accountId: owner.id })), { ...foreignPeriod, accountId: other.id }]
         .map(period => ({ ...period, startDate: new Date(period.startDate), endDate: new Date(period.endDate) })),
@@ -112,10 +118,17 @@ describe('US-02', () => {
       .send({ fieldId: field.id, name: 'Xây dựng thói quen' }).expect(201);
     const goal: ActionGoalDto = goalResponse.body;
     const input = {
-      fieldId: field.id, goalId: goal.id, name: 'Đọc sách', note: 'Ghi chú tiếng Việt', blockLabel: 'Buổi sáng', targets,
+      fieldId: field.id, name: 'Đọc sách', note: 'Ghi chú tiếng Việt', blockLabel: 'Buổi sáng', targets,
     };
     const { body: action } = await client().post('/action-plan/actions').set('Cookie', ownerCookie).send(input).expect(201);
-    expect(action).toEqual({ ...input, id: expect.any(String) });
+    expect(action).toMatchObject({
+      id: expect.any(String),
+      fieldId: field.id,
+      name: 'Đọc sách',
+      note: 'Ghi chú tiếng Việt',
+      targets,
+    });
+    expect(action).not.toHaveProperty('goalId');
 
     await client().get('/action-plan').set('Cookie', ownerCookie).expect(200)
       .expect(({ body }) => {
@@ -211,7 +224,7 @@ describe('US-02', () => {
     const foreignField = await createField('Lĩnh vực của B', otherCookie);
     const foreignAction = await createAction(foreignField.id, 'Action của B', otherCookie);
     const project = await app.get(QuarterProjectsService).create(owner.id, {
-      code: 'JKQP001', name: 'Kế hoạch quý', objective: 'Hoàn thành bài review sách', quarterPeriodId: quarter.id,
+      code: 'JKQP001', name: 'Kế hoạch quý', objective: 'Hoàn thành bài review sách', quarterPeriodId: quarter.id, fieldId: field.id,
     });
     const batch = app.get(PlanTrackingService);
     const ids = [action.id, untargeted.id, action.id, review.itemId, foreignAction.id];
@@ -259,7 +272,7 @@ describe('US-02', () => {
     expect((await tracking(week.id)).items.find(item => item.itemId === action.id)?.status).toBeNull();
   });
 
-  it('keeps a goal in the Action field and accepts explicit unlinking before relocation', async () => {
+  it('links Action directly to Field while allowing Goal to link or move across Fields independently', async () => {
     const first = await createField('Lĩnh vực A');
     const second = await createField('Lĩnh vực B');
     const { body: goal } = await client().post('/action-plan/goals').set('Cookie', ownerCookie)
@@ -267,15 +280,17 @@ describe('US-02', () => {
     const goalPath = `/action-plan/goals/${goal.id}`;
     const action = await createAction(first.id, 'Cùng lĩnh vực');
     const path = `/action-plan/actions/${action.id}`;
-    await client().patch(path).set('Cookie', ownerCookie).send({ fieldId: second.id, goalId: goal.id }).expect(400);
-    await client().patch(path).set('Cookie', ownerCookie).send({ goalId: goal.id }).expect(200, { ...action, goalId: goal.id });
+    await client().patch(path).set('Cookie', ownerCookie).send({ goalId: goal.id }).expect(400);
     await client().patch(goalPath).set('Cookie', ownerCookie).send({ name: 'Tên mục tiêu mới' })
       .expect(200, { ...goal, name: 'Tên mục tiêu mới' });
-    await client().patch(goalPath).set('Cookie', ownerCookie).send({ fieldId: second.id }).expect(400);
-    await client().patch(path).set('Cookie', ownerCookie).send({ fieldId: second.id, goalId: null })
+    await client().patch(goalPath).set('Cookie', ownerCookie).send({ fieldIds: [first.id, second.id] })
+      .expect(200).expect(({ body }) => {
+        expect(body).toEqual({ id: goal.id, name: 'Tên mục tiêu mới', fieldIds: expect.arrayContaining([first.id, second.id]) });
+      });
+    await client().patch(path).set('Cookie', ownerCookie).send({ fieldId: second.id })
       .expect(200, { ...action, fieldId: second.id });
     await client().patch(goalPath).set('Cookie', ownerCookie).send({ fieldId: second.id })
-      .expect(200, { ...goal, fieldId: second.id, name: 'Tên mục tiêu mới' });
+      .expect(200, { id: goal.id, name: 'Tên mục tiêu mới', fieldIds: [second.id] });
   });
 
   it('documents the Action Plan and Plan Tracking API in OpenAPI', () => {
@@ -322,16 +337,32 @@ describe('US-02', () => {
             blockLabel: null,
             targets: { DAY: 'Protein 135g', TRIENNIALLY: 'Duy trì 3 năm' },
           },
+          {
+            fieldName: 'Sức khỏe tinh thần',
+            goalName: '- Khỏe mạnh\r\n\r\n  - Thư giãn - mỗi ngày',
+          },
+          {
+            fieldName: 'Sức khỏe tinh thần',
+            goalName: 'Ngủ đủ giấc',
+          },
         ],
       })
       .expect(201);
 
     expect(imported.summary).toEqual({
-      fieldsCreated: 1,
-      goalsCreated: 1,
+      fieldsCreated: 2,
+      goalsCreated: 4,
       actionsCreated: 2,
       actionsUpdated: 0,
     });
+    const physical = imported.plan.fields.find((field: ActionFieldDto) => field.name === 'Sức khỏe thể chất');
+    const mental = imported.plan.fields.find((field: ActionFieldDto) => field.name === 'Sức khỏe tinh thần');
+    expect(imported.plan.goals).toEqual(expect.arrayContaining([
+      { id: expect.any(String), name: 'Khỏe mạnh', fieldIds: expect.arrayContaining([physical.id, mental.id]) },
+      { id: expect.any(String), name: 'Vóc dáng lý tưởng', fieldIds: [physical.id] },
+      { id: expect.any(String), name: 'Thư giãn - mỗi ngày', fieldIds: [mental.id] },
+      { id: expect.any(String), name: 'Ngủ đủ giấc', fieldIds: [mental.id] },
+    ]));
 
     const { body: reimported } = await client()
       .post('/action-plan/import')

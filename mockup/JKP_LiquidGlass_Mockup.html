@@ -1,0 +1,2365 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JiKang Productivity — Liquid Glass UI Mockup v2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,800;1,900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #090616;
+      /* Glass surface inspired 1:1 by JK GYM .jk-hero-cards>a adapted to Violet */
+      --glass-bg: linear-gradient(140deg, rgba(167, 139, 250, 0.26), rgba(24, 14, 58, 0.72));
+      --glass-bg-elevated: linear-gradient(140deg, rgba(167, 139, 250, 0.32), rgba(20, 12, 48, 0.86));
+      --glass-bg-dark: linear-gradient(140deg, rgba(139, 92, 246, 0.22), rgba(14, 8, 36, 0.82));
+      --glass-bg-soft: rgba(233, 213, 255, 0.08);
+      --glass-border: rgba(216, 180, 254, 0.39);
+      --glass-border-strong: rgba(233, 213, 255, 0.54);
+      --glass-highlight: inset 0 1px rgba(243, 232, 255, 0.37);
+      --glass-shadow: 0 16px 38px rgba(7, 3, 22, 0.42);
+
+      --accent: #a78bfa;
+      --accent-bright: #c4b5fd;
+      --accent-vivid: #8b5cf6;
+      --accent-deep: #6d28d9;
+
+      --text-primary: #ffffff;
+      --text-secondary: #e9ddff;
+      --text-muted: rgba(226, 212, 255, 0.68);
+
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --info: #60a5fa;
+
+      --radius-card: 18px;
+      --radius-inner: 14px;
+      --radius-pill: 9999px;
+      --blur-glass: blur(14px);
+      --blur-heavy: blur(22px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ============================================================
+       1. SHARP HD WALLPAPER — PRESERVES ASPECT RATIO (NO DISTORTION)
+       ============================================================ */
+    .wallpaper-layer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: #0a0618;
+    }
+
+    .wallpaper-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;       /* Giữ đúng tỷ lệ 16:9, không kéo méo ảnh */
+      object-position: center;
+      display: block;
+      image-rendering: -webkit-optimize-contrast;
+    }
+
+    .wallpaper-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(9, 5, 22, 0.50) 0%, rgba(9, 5, 22, 0.24) 45%, rgba(8, 4, 20, 0.58) 100%);
+    }
+
+    /* ============================================================
+       2. APP SHELL
+       ============================================================ */
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100dvh;
+      padding: 12px 18px 14px;
+      gap: 10px;
+    }
+
+    /* ============================================================
+       3. COMPACT MILKISS TOP HEADER
+          - Left: Pure floating JiKang wordmark (gym-management exact font, NO bg)
+          - Right: Compact pill nav toolbar + Search + Bell + Profile (NO Setting, NO Tổng quan)
+       ============================================================ */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      min-height: 40px;
+      z-index: 40;
+    }
+
+    /* Exact JK GYM .jk-wordmark style (Arial Black / Segoe UI Black italic, skew -5deg, larger size, NO background) */
+    .jk-wordmark {
+      display: inline-block;
+      font-family: 'Arial Black', 'Segoe UI Black', Arial, sans-serif;
+      font-size: clamp(32px, 3.2vw, 42px);
+      font-style: italic;
+      font-weight: 950;
+      line-height: 0.95;
+      letter-spacing: -0.105em;
+      transform: skew(-5deg);
+      padding-right: 0.12em;
+      color: #ffffff;
+      text-decoration: none;
+      cursor: pointer;
+      user-select: none;
+      text-shadow: 0 4px 18px rgba(8, 4, 24, 0.55);
+      transition: transform 0.18s ease, opacity 0.18s ease;
+    }
+
+    .jk-wordmark span {
+      color: #c4b5fd;
+    }
+
+    .jk-wordmark:hover {
+      transform: skew(-5deg) translateY(-1px);
+      opacity: 0.94;
+    }
+
+    /* Compact right-aligned toolbar cluster */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .nav-pill-bar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-highlight), 0 8px 22px rgba(6, 3, 18, 0.32);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+    }
+
+    .nav-item-wrap { position: relative; }
+
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+
+    .nav-pill:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.10);
+    }
+
+    .nav-pill.active {
+      background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 4px 12px rgba(124, 58, 237, 0.45);
+    }
+
+    .nav-pill svg { width: 12px; height: 12px; opacity: 0.8; }
+
+    .nav-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 215px;
+      padding: 6px;
+      border-radius: 16px;
+      background: rgba(16, 10, 38, 0.90);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-highlight), 0 18px 44px rgba(5, 2, 16, 0.70);
+      backdrop-filter: var(--blur-heavy);
+      -webkit-backdrop-filter: var(--blur-heavy);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-5px) scale(0.98);
+      transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 60;
+    }
+
+    .nav-item-wrap.open .nav-dropdown {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+    }
+
+    .dropdown-link {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .dropdown-link:hover, .dropdown-link.active-sub {
+      background: rgba(167, 139, 250, 0.22);
+      color: #ffffff;
+    }
+
+    .dropdown-sep {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.10);
+      margin: 4px 6px;
+    }
+
+    .header-search-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-highlight);
+      backdrop-filter: var(--blur-glass);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .header-search-btn:hover {
+      background: rgba(32, 20, 68, 0.78);
+      border-color: var(--glass-border-strong);
+      color: #ffffff;
+    }
+
+    .header-search-btn kbd {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--accent-bright);
+    }
+
+    .header-icon-btn {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-highlight);
+      backdrop-filter: var(--blur-glass);
+      color: var(--text-primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.18s ease;
+    }
+
+    .header-icon-btn:hover {
+      background: rgba(32, 20, 68, 0.80);
+      border-color: var(--glass-border-strong);
+    }
+
+    .notif-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: #9333ea;
+      border: 1.5px solid #140c2c;
+      font-size: 10px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      color: #fff;
+    }
+
+    /* ============================================================
+       4. MAIN WORKSPACE STAGE + PAGE TRANSITIONS
+       ============================================================ */
+    .workspace-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 2px 2px 8px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(196, 181, 253, 0.28) transparent;
+    }
+
+    .workspace-stage::-webkit-scrollbar { width: 6px; height: 6px; }
+    .workspace-stage::-webkit-scrollbar-thumb { background: rgba(196, 181, 253, 0.28); border-radius: 99px; }
+
+    .page-view {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 100%;
+    }
+
+    .page-view.active {
+      display: flex;
+      animation: glassPageIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes glassPageIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(4px); }
+      100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+
+    /* ============================================================
+       5. LIQUID GLASS DESIGN SYSTEM PRIMITIVES
+       ============================================================ */
+    .glass-card {
+      position: relative;
+      border-radius: var(--radius-card);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-highlight), var(--glass-shadow);
+      backdrop-filter: var(--blur-glass);
+      -webkit-backdrop-filter: var(--blur-glass);
+      padding: 14px 16px;
+    }
+
+    .glass-card-dark {
+      background: var(--glass-bg-dark);
+      border-color: rgba(196, 181, 253, 0.22);
+    }
+
+    .glass-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 16px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-highlight);
+      backdrop-filter: var(--blur-glass);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .card-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .pill-violet { background: rgba(139, 92, 246, 0.22); border-color: rgba(196, 181, 253, 0.35); color: #e9d5ff; }
+    .pill-ok { background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.35); color: #6ee7b7; }
+    .pill-warn { background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.35); color: #fcd34d; }
+    .pill-danger { background: rgba(251, 113, 133, 0.18); border-color: rgba(251, 113, 133, 0.36); color: #fda4af; }
+    .pill-info { background: rgba(96, 165, 250, 0.18); border-color: rgba(96, 165, 250, 0.35); color: #bfdbfe; }
+    .pill-mono { font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(216, 180, 254, 0.45);
+      background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(109, 40, 217, 0.40);
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-0.5px); }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .btn-outline:hover { background: rgba(167, 139, 250, 0.20); border-color: var(--glass-border-strong); }
+    .btn-danger-outline { border-color: rgba(251, 113, 133, 0.40); color: #fda4af; }
+    .btn-danger-outline:hover { background: rgba(251, 113, 133, 0.18); }
+
+    .glass-input, .glass-select {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(226, 206, 255, 0.20);
+      background: rgba(10, 6, 24, 0.62);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .glass-input:focus, .glass-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.25);
+    }
+    .glass-select option { background: #160e32; color: #fff; }
+
+    /* WorkspaceTabs (Glass Pill Tabs) */
+    .tab-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: rgba(14, 9, 32, 0.65);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: var(--blur-glass);
+    }
+
+    .tab-btn {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(124, 58, 237, 0.42);
+    }
+
+    .subtab-pane { display: none; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+    .subtab-pane.active { display: flex; }
+
+    /* Grid utilities */
+    .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .span-5 { grid-column: span 5; }
+    .span-7 { grid-column: span 7; }
+    .span-12 { grid-column: span 12; }
+
+    /* KPI mini card */
+    .kpi-card {
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(226, 206, 255, 0.14);
+    }
+    .kpi-card .k-lbl { font-size: 11px; color: var(--text-muted); }
+    .kpi-card .k-val { font-size: 20px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+    /* Glass Data Tables */
+    .table-wrap {
+      overflow: auto;
+      border-radius: 14px;
+      border: 1px solid rgba(226, 206, 255, 0.15);
+      background: rgba(10, 6, 24, 0.50);
+      flex: 1;
+      min-height: 0;
+    }
+
+    table.g-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    table.g-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: rgba(34, 18, 76, 0.94);
+      color: #e9d5ff;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(216, 180, 254, 0.24);
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      white-space: nowrap;
+    }
+
+    table.g-table tbody td {
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      border-right: 1px solid rgba(255, 255, 255, 0.05);
+      vertical-align: middle;
+    }
+
+    table.g-table tbody tr:hover td { background: rgba(167, 139, 250, 0.09); }
+
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      z-index: 4;
+      background: rgba(18, 11, 40, 0.95);
+    }
+
+    /* Tracking cell button */
+    .track-cell {
+      width: 100%;
+      min-width: 44px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .track-cell:hover { border-color: rgba(216, 180, 254, 0.45); background: rgba(167, 139, 250, 0.16); color: #fff; }
+    .track-cell.st-fin { background: rgba(52, 211, 153, 0.20); border-color: rgba(52, 211, 153, 0.42); color: #6ee7b7; }
+    .track-cell.st-part { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.40); color: #fcd34d; }
+    .track-cell.st-rest { background: rgba(167, 139, 250, 0.20); border-color: rgba(167, 139, 250, 0.40); color: #ddd6fe; }
+    .track-cell.st-early { background: rgba(96, 165, 250, 0.20); border-color: rgba(96, 165, 250, 0.40); color: #bfdbfe; cursor: default; }
+
+    /* Task Assignment floating bottom-right pill bar (exact real UX) */
+    .floating-bottom-bar {
+      position: fixed;
+      right: 22px;
+      bottom: 18px;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px;
+      border-radius: var(--radius-pill);
+      background: rgba(16, 10, 38, 0.86);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-highlight), 0 16px 40px rgba(4, 2, 16, 0.65);
+      backdrop-filter: var(--blur-heavy);
+    }
+    .floating-bottom-bar.show { display: flex; }
+
+    /* Eisenhower quadrant cards */
+    .eisen-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0; }
+    .eisen-grid-2x2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0; }
+
+    .eisen-panel {
+      display: flex;
+      flex-direction: column;
+      border-radius: 20px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: var(--blur-glass);
+      overflow: hidden;
+      min-height: 240px;
+    }
+
+    .eisen-head {
+      padding: 10px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .eisen-body { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+    .eisen-foot {
+      padding: 6px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .list-item {
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background 0.14s ease;
+    }
+    .list-item:hover { background: rgba(167, 139, 250, 0.15); border-color: rgba(196, 181, 253, 0.28); }
+    .list-item.active-slot {
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.34), rgba(88, 28, 135, 0.44));
+      border-color: rgba(216, 180, 254, 0.45);
+    }
+
+    /* Progress bar */
+    .prog-track { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.10); overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #a78bfa, #c084fc); }
+
+    /* Pomodoro Ring */
+    .pomo-ring {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      display: grid;
+      place-items: center;
+      margin: 6px auto;
+    }
+    .pomo-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .pomo-digits { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+
+    /* Modals & Popovers */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(6, 3, 18, 0.60);
+      backdrop-filter: blur(8px);
+      display: none;
+      place-items: center;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .glass-modal {
+      width: 100%;
+      max-width: 680px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      border-radius: 24px;
+      background: rgba(16, 10, 38, 0.90);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-highlight), 0 28px 70px rgba(4, 2, 16, 0.75);
+      backdrop-filter: var(--blur-heavy);
+    }
+
+    .popover-panel {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 310px;
+      border-radius: 18px;
+      background: rgba(16, 10, 38, 0.92);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-highlight), 0 20px 50px rgba(4, 2, 16, 0.72);
+      backdrop-filter: var(--blur-heavy);
+      padding: 12px;
+      display: none;
+      z-index: 80;
+    }
+    .popover-panel.open { display: block; }
+
+    /* Mockup quick switcher for Public Auth screens (Login / Register / Workspace) */
+    .mockup-auth-dock {
+      position: fixed;
+      left: 18px;
+      bottom: 14px;
+      z-index: 45;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-bg-elevated);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-highlight), 0 12px 30px rgba(4, 2, 16, 0.55);
+      backdrop-filter: var(--blur-glass);
+    }
+
+    @media (max-width: 1120px) {
+      .span-5, .span-7 { grid-column: span 12; }
+      .eisen-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <!-- PERSISTENT HD WALLPAPER (object-fit: cover — zero distortion) -->
+  <div class="wallpaper-layer">
+    <img src="../apps/web/public/images/jkp-wallpaper-violet-hd.png" alt="JKP Saigon Violet HD Wallpaper" />
+  </div>
+  <div class="wallpaper-vignette"></div>
+
+  <div class="app-shell">
+    <!-- COMPACT MILKISS HEADER: Pure JiKang logo left | Compact Nav + Search + Bell + Profile right -->
+    <header class="top-header" id="mainHeader">
+      <!-- Pure floating JiKang wordmark (gym-management exact font, NO background) — click to go Dashboard -->
+      <a href="#dashboard" class="jk-wordmark" onclick="switchPage('dashboard'); return false;" title="Về Tổng quan (Dashboard)">
+        Ji<span>Kang</span>
+      </a>
+
+      <div class="header-right">
+        <nav class="nav-pill-bar" aria-label="Điều hướng chính">
+          <div class="nav-item-wrap" data-group="plan">
+            <button class="nav-pill" data-group-btn="plan" onclick="toggleDropdown(this)">
+              Kế hoạch 3 năm
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('action-plan')"><span>Action Plan</span></button>
+              <button class="dropdown-link" onclick="switchPage('action-logs')"><span>Action Log</span></button>
+              <div class="dropdown-sep"></div>
+              <button class="dropdown-link" onclick="openTracking('DAY')"><span>Daily</span><span class="pill pill-violet">Tracking</span></button>
+              <button class="dropdown-link" onclick="openTracking('WEEK')"><span>Weekly</span></button>
+              <button class="dropdown-link" onclick="openTracking('MONTH')"><span>Monthly</span></button>
+              <button class="dropdown-link" onclick="openTracking('QUARTER')"><span>Quarterly</span></button>
+              <button class="dropdown-link" onclick="openTracking('YEAR')"><span>Yearly</span></button>
+              <button class="dropdown-link" onclick="openTracking('TRIENNIALLY')"><span>Triennially</span></button>
+              <div class="dropdown-sep"></div>
+              <button class="dropdown-link" onclick="switchPage('performance-report')"><span>Báo cáo hiệu suất</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="work">
+            <button class="nav-pill" data-group-btn="work" onclick="toggleDropdown(this)">
+              Công việc
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('task-assignments')"><span>Task Assignment</span></button>
+              <button class="dropdown-link" onclick="switchPage('quarter-projects')"><span>Dự án quý</span></button>
+              <button class="dropdown-link" onclick="switchPage('projects')"><span>Dự án</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="time">
+            <button class="nav-pill" data-group-btn="time" onclick="toggleDropdown(this)">
+              Thời gian
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('blocking')"><span>Thiết lập Blocking</span></button>
+              <button class="dropdown-link" onclick="switchPage('block-catalog')"><span>Danh mục khối</span></button>
+              <button class="dropdown-link" onclick="switchPage('pomodoro')"><span>Pomodoro</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="learning">
+            <button class="nav-pill" data-group-btn="learning" onclick="toggleDropdown(this)">
+              Học tập
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('learning')"><span>Lộ trình học tập</span></button>
+              <button class="dropdown-link" onclick="switchPage('knowledge')"><span>Knowledge Backlog</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="finance">
+            <button class="nav-pill" data-group-btn="finance" onclick="toggleDropdown(this)">
+              Tài chính
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('finance-overview')"><span>Tổng quan tài chính</span></button>
+              <button class="dropdown-link" onclick="switchPage('finance-transactions')"><span>Nhật ký thu chi</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="personal">
+            <button class="nav-pill" data-group-btn="personal" onclick="toggleDropdown(this)">
+              Cá nhân
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('reflections')"><span>Nhật ký cá nhân</span></button>
+              <button class="dropdown-link" onclick="switchPage('account')"><span>Tài khoản</span></button>
+              <button class="dropdown-link" onclick="switchPage('settings')"><span>Cài đặt cá nhân</span></button>
+            </div>
+          </div>
+
+          <div class="nav-item-wrap" data-group="admin">
+            <button class="nav-pill" data-group-btn="admin" onclick="toggleDropdown(this)">
+              Quản trị
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-dropdown">
+              <button class="dropdown-link" onclick="switchPage('audit-events')"><span>Lịch sử thao tác</span></button>
+              <button class="dropdown-link" onclick="switchPage('feature-policies')"><span>Quản trị chức năng</span></button>
+            </div>
+          </div>
+        </nav>
+
+        <!-- Compact Search Engine (Ctrl+F) -->
+        <button class="header-search-btn" onclick="openSearch()" title="Tìm trang nhanh (Ctrl+F)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <kbd>Ctrl+F</kbd>
+        </button>
+
+        <!-- Notification Bell -->
+        <div style="position:relative;">
+          <button class="header-icon-btn" onclick="togglePopover('notifPopover')" aria-label="Thông báo">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span class="notif-badge">2</span>
+          </button>
+          <div class="popover-panel" id="notifPopover">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong>Thông báo</strong>
+              <label style="font-size:11px;color:var(--text-secondary);display:flex;align-items:center;gap:5px;"><input type="checkbox" checked /> Chỉ chưa đọc</label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <div class="list-item" style="cursor:pointer;" onclick="switchPage('task-assignments'); closePopovers();">
+                <div>
+                  <div style="font-weight:700;font-size:12px;">Task quá hạn <span class="pill pill-violet" style="margin-left:4px;">Chưa đọc</span></div>
+                  <div style="font-size:11.5px;margin-top:2px;">Duyệt Mockup Liquid Glass JKP v2</div>
+                  <div class="card-sub">Hạn 19/12/2026</div>
+                </div>
+              </div>
+              <div class="list-item" style="cursor:pointer;" onclick="switchPage('task-assignments'); closePopovers();">
+                <div>
+                  <div style="font-weight:700;font-size:12px;">Task quá hạn</div>
+                  <div style="font-size:11.5px;margin-top:2px;">Đối chiếu lịch Plan Period Quý 1</div>
+                  <div class="card-sub">Hạn 18/12/2026</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Profile / Account Menu -->
+        <div style="position:relative;">
+          <button class="header-icon-btn" onclick="togglePopover('profilePopover')" aria-label="Tài khoản">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </button>
+          <div class="popover-panel" id="profilePopover" style="width:210px;">
+            <div style="padding:4px 6px 8px;border-bottom:1px solid rgba(255,255,255,0.10);margin-bottom:6px;">
+              <div style="font-weight:700;">Cường</div>
+              <div class="card-sub">cuong@jikang.vn</div>
+            </div>
+            <button class="dropdown-link" onclick="switchPage('account'); closePopovers();"><span>Tài khoản</span></button>
+            <button class="dropdown-link" onclick="switchPage('settings'); closePopovers();"><span>Cài đặt cá nhân</span></button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-link" onclick="switchPage('login'); closePopovers();"><span>Đăng xuất (Xem Login)</span></button>
+            <button class="dropdown-link" onclick="switchPage('register'); closePopovers();"><span>Xem Đăng ký</span></button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ============================================================
+         WORKSPACE STAGE — ALL 17 JKP MODULES (EXACT ELEMENTS & TABS)
+         ============================================================ -->
+    <main class="workspace-stage">
+
+      <!-- 1. DASHBOARD (/dashboard) — EXACT REAL WIDGETS -->
+      <section class="page-view active" id="page-dashboard">
+        <!-- Lối tắt (F1, F2, F3) -->
+        <div class="glass-card" style="padding:10px 14px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="card-title">⚡ Lối tắt</span>
+              <span class="card-sub">Nhấn F1, F2, F3 để chuyển nhanh</span>
+            </div>
+            <button class="btn-outline" style="height:26px;font-size:11px;" onclick="openModal('shortcutModal')">Tùy chỉnh</button>
+          </div>
+          <div class="grid-3">
+            <button class="list-item" style="cursor:pointer;color:inherit;font-family:inherit;" onclick="switchPage('pomodoro')">
+              <span style="display:flex;align-items:center;gap:8px;"><span class="pill pill-violet pill-mono">F1</span><strong>Pomodoro</strong></span>
+              <span style="color:var(--accent-bright);">↗</span>
+            </button>
+            <button class="list-item" style="cursor:pointer;color:inherit;font-family:inherit;" onclick="openTracking('DAY')">
+              <span style="display:flex;align-items:center;gap:8px;"><span class="pill pill-violet pill-mono">F2</span><strong>Daily</strong></span>
+              <span style="color:var(--accent-bright);">↗</span>
+            </button>
+            <button class="list-item" style="cursor:pointer;color:inherit;font-family:inherit;" onclick="switchPage('task-assignments')">
+              <span style="display:flex;align-items:center;gap:8px;"><span class="pill pill-violet pill-mono">F3</span><strong>Task Assignment</strong></span>
+              <span style="color:var(--accent-bright);">↗</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 12-col, 2-row Bento Grid (Blocking hôm nay + Task Assignment / Action chưa đánh dấu hôm nay) -->
+        <div class="grid-12" style="flex:1;min-height:0;">
+          <!-- Blocking hôm nay (col-span-5) -->
+          <div class="glass-card span-5" style="display:flex;flex-direction:column;">
+            <div class="card-head">
+              <span class="card-title">🕒 Blocking hôm nay</span>
+              <button class="btn-outline" style="height:26px;" onclick="openModal('todayBlockingModal')">Chi tiết</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;flex:1;">
+              <div class="list-item active-slot">
+                <div>
+                  <div style="font-weight:700;">09:00–11:30 · JKP_DEV</div>
+                  <div class="card-sub" style="color:var(--text-secondary);">Hoàn thiện Mockup v2 chuẩn 17 module</div>
+                </div>
+                <span class="pill pill-ok">Đang diễn ra</span>
+              </div>
+              <div class="list-item">
+                <div>
+                  <div style="font-weight:600;">14:00–16:30 · DEEP_WORK</div>
+                  <div class="card-sub">Triển khai Design System Liquid Glass</div>
+                </div>
+                <span class="pill">Sắp tới</span>
+              </div>
+              <div class="list-item">
+                <div>
+                  <div style="font-weight:600;">19:30–21:00 · ENG_HSK_KOR</div>
+                  <div class="card-sub">Luyện nghe & đọc 3 ngoại ngữ</div>
+                </div>
+                <span class="pill">Sắp tới</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Task Assignment (col-span-7) -->
+          <div class="glass-card glass-card-dark span-7" style="display:flex;flex-direction:column;">
+            <div class="card-head">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;">
+                <span class="card-title">📋 Task Assignment</span>
+                <span class="pill pill-violet">6 đang mở</span>
+                <span class="pill pill-danger">2 quá hạn</span>
+              </div>
+              <button class="btn-outline" style="height:26px;" onclick="switchPage('task-assignments')">Chi tiết</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
+              <div class="list-item">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="pill pill-danger">Quan trọng & gấp</span>
+                  <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Chốt Mockup Liquid Glass JKP v2</strong>
+                </div>
+                <span class="pill pill-danger">19/12/2026</span>
+              </div>
+              <div class="list-item">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="pill pill-danger">Quan trọng & gấp</span>
+                  <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Kiểm tra tỷ lệ ảnh nền 2560×1440</strong>
+                </div>
+                <span class="pill pill-warn">20/12/2026</span>
+              </div>
+              <div class="list-item">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="pill pill-warn">Quan trọng chưa gấp</span>
+                  <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cập nhật Plan Period năm 2027</strong>
+                </div>
+                <span class="pill">24/12/2026</span>
+              </div>
+              <div class="list-item">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="pill pill-info">Gấp ít quan trọng</span>
+                  <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Đối chiếu số dư ví tháng 12</strong>
+                </div>
+                <span class="pill">25/12/2026</span>
+              </div>
+            </div>
+            <div class="card-sub" style="margin-top:8px;">Hiển thị 4 / 6 task ưu tiên cao nhất. <a href="#" style="color:var(--accent-bright);" onclick="switchPage('task-assignments');return false;">Xem tất cả</a></div>
+          </div>
+
+          <!-- Action chưa đánh dấu hôm nay (col-span-12) -->
+          <div class="glass-card span-12">
+            <div class="card-head">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="card-title">📅 Action chưa đánh dấu hôm nay</span>
+                <span class="pill pill-warn">3 / 6 chưa đánh dấu</span>
+              </div>
+              <button class="btn-outline" style="height:26px;" onclick="openTracking('DAY')">Chi tiết</button>
+            </div>
+            <div class="grid-3">
+              <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:5px;">
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                  <strong>Đọc sách chuyên môn</strong>
+                  <span class="pill pill-violet">Phát triển</span>
+                </div>
+                <div class="card-sub">Chỉ tiêu: 15–30 phút</div>
+                <div style="display:flex;gap:4px;"><span class="pill pill-mono pill-info">READ_BOOK</span></div>
+              </div>
+              <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:5px;">
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                  <strong>Luyện ENG + HSK + KOR</strong>
+                  <span class="pill pill-violet">Ngoại ngữ</span>
+                </div>
+                <div class="card-sub">Chỉ tiêu: 45 phút</div>
+                <div style="display:flex;gap:4px;"><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></div>
+              </div>
+              <div class="list-item" style="flex-direction:column;align-items:flex-start;gap:5px;">
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                  <strong>Viết nhật ký cá nhân</strong>
+                  <span class="pill pill-violet">Tinh thần</span>
+                </div>
+                <div class="card-sub">Chỉ tiêu: 1 bản ghi + chấm điểm</div>
+                <div style="display:flex;gap:4px;"><span class="pill pill-mono pill-info">REFLECTION</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. ACTION PLAN (/action-plan) — EXACT 2-ROW STICKY MATRIX TABLE -->
+      <section class="page-view" id="page-action-plan">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <span style="font-weight:700;">📅</span>
+            <input type="date" class="glass-input" value="2026-11-09" />
+            <span class="card-sub">→ 08/11/2029</span>
+            <button class="btn-outline">+ Kế hoạch 3 năm</button>
+            <input type="search" class="glass-input" placeholder="Tìm nhanh…" style="width:150px;" />
+            <select class="glass-select">
+              <option>Tất cả lĩnh vực (4)</option>
+              <option>Phát triển bản thân</option>
+              <option>Ngoại ngữ</option>
+              <option>Sự nghiệp</option>
+              <option>Sức khỏe</option>
+            </select>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <button class="btn-outline">Tải Excel</button>
+            <button class="btn-outline">Import Excel</button>
+            <button class="btn-primary">+ Lĩnh vực</button>
+          </div>
+        </div>
+
+        <div class="glass-card" style="flex:1;display:flex;flex-direction:column;padding:10px;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead>
+                <tr>
+                  <th rowspan="2" class="sticky-col" style="min-width:130px;">Field</th>
+                  <th rowspan="2" style="min-width:170px;">GOAL</th>
+                  <th rowspan="2" style="min-width:170px;">ACTION</th>
+                  <th colspan="6" style="text-align:center;">Quantity / Quality (Estimate)</th>
+                  <th rowspan="2" style="min-width:140px;">NOTE</th>
+                  <th rowspan="2" style="min-width:120px;">BLOCK</th>
+                </tr>
+                <tr>
+                  <th>TRIENNIALLY</th>
+                  <th>YEARLY</th>
+                  <th>QUARTERLY</th>
+                  <th>MONTHLY</th>
+                  <th>WEEKLY</th>
+                  <th>DAILY</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td rowspan="2" class="sticky-col" style="font-weight:700;color:#c4b5fd;">Phát triển bản thân</td>
+                  <td rowspan="2">⋮⋮ Đọc 36 cuốn sách nền tảng kỹ thuật & tư duy</td>
+                  <td><strong>Đọc sách chuyên môn</strong></td>
+                  <td>36 cuốn</td>
+                  <td>12 cuốn</td>
+                  <td>3 cuốn</td>
+                  <td>1 cuốn</td>
+                  <td>1/4 cuốn</td>
+                  <td>15–30 phút</td>
+                  <td class="card-sub">Ghi chú tóm tắt vào Knowledge</td>
+                  <td><span class="pill pill-mono pill-violet">READ_BOOK</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Viết nhật ký cá nhân</strong></td>
+                  <td>1095 ngày</td>
+                  <td>365 ngày</td>
+                  <td>90 ngày</td>
+                  <td>30 ngày</td>
+                  <td>7 ngày</td>
+                  <td>1 bản ghi</td>
+                  <td class="card-sub">3 điều biết ơn + tự đánh giá</td>
+                  <td><span class="pill pill-mono pill-violet">REFLECTION</span></td>
+                </tr>
+                <tr>
+                  <td class="sticky-col" style="font-weight:700;color:#93c5fd;">Ngoại ngữ</td>
+                  <td>⋮⋮ Đạt IELTS 7.5, HSK 5, TOPIK 4</td>
+                  <td><strong>ENG + HSK + KOR</strong></td>
+                  <td>3 chứng chỉ</td>
+                  <td>1 cấp độ/năm</td>
+                  <td>450 từ mới</td>
+                  <td>150 từ mới</td>
+                  <td>5 buổi</td>
+                  <td>45 phút</td>
+                  <td class="card-sub">Nghe chủ động buổi tối</td>
+                  <td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td>
+                </tr>
+                <tr>
+                  <td class="sticky-col" style="font-weight:700;color:#6ee7b7;">Sự nghiệp</td>
+                  <td>⋮⋮ Xây dựng hệ sinh thái JKP V1</td>
+                  <td><strong>Phát triển JKP</strong> <span class="pill pill-ok" style="margin-left:4px;">Action Log</span></td>
+                  <td>3 phiên bản</td>
+                  <td>V1 hoàn chỉnh</td>
+                  <td>4 Sprint</td>
+                  <td>1 module lớn</td>
+                  <td>12 giờ</td>
+                  <td>2 Pomodoro</td>
+                  <td class="card-sub">Hoàn thiện UI Liquid Glass</td>
+                  <td><span class="pill pill-mono pill-ok">JKP_DEV</span></td>
+                </tr>
+                <tr>
+                  <td colspan="11" style="color:var(--text-muted);font-style:italic;cursor:pointer;">
+                    + Nhấp đúp thêm lĩnh vực… (Nhấp đúp mọi ô để sửa trực tiếp · Chuột phải mở menu thao tác · Kéo thả GOAL sang lĩnh vực khác)
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. PLAN TRACKING (/plan-tracking/daily..triennially) — EXACT HORIZONTAL MATRIX -->
+      <section class="page-view" id="page-plan-tracking">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <strong id="trackingSheetTitle" style="font-size:13.5px;margin-right:4px;">Daily</strong>
+            <div class="tab-group" id="trackingPeriodTabs">
+              <button class="tab-btn active" onclick="openTracking('DAY')">Daily</button>
+              <button class="tab-btn" onclick="openTracking('WEEK')">Weekly</button>
+              <button class="tab-btn" onclick="openTracking('MONTH')">Monthly</button>
+              <button class="tab-btn" onclick="openTracking('QUARTER')">Quarterly</button>
+              <button class="tab-btn" onclick="openTracking('YEAR')">Yearly</button>
+              <button class="tab-btn" onclick="openTracking('TRIENNIALLY')">Triennially</button>
+            </div>
+            <div class="tab-group">
+              <button class="tab-btn active">Tháng</button>
+              <button class="tab-btn">Quý</button>
+              <button class="tab-btn">Năm</button>
+            </div>
+            <select class="glass-select"><option>Tháng 12/2026</option><option>Tháng 11/2026</option></select>
+            <button class="btn-outline">⌖ Hôm nay</button>
+            <input type="search" class="glass-input" placeholder="Tìm action…" style="width:125px;" />
+            <select class="glass-select"><option>Tất cả lĩnh vực</option></select>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;">
+            <span class="pill pill-ok" draggable="true">⋮⋮ FIN</span>
+            <span class="pill pill-warn" draggable="true">⋮⋮ PART</span>
+            <span class="pill pill-violet" draggable="true">⋮⋮ REST</span>
+            <span class="pill pill-info">🔒 EARLY</span>
+            <span class="pill" style="border-style:dashed;">⌫ Xóa</span>
+            <button class="btn-outline" onclick="openModal('statusManagerModal')">⚙ Trạng thái</button>
+          </div>
+        </div>
+
+        <div class="glass-card" style="flex:1;display:flex;flex-direction:column;padding:10px;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead>
+                <tr>
+                  <th class="sticky-col" style="min-width:220px;">ACTION (nhấn ô để đổi trạng thái)</th>
+                  <th style="text-align:center;">T2 14/12</th>
+                  <th style="text-align:center;">T3 15/12</th>
+                  <th style="text-align:center;">T4 16/12</th>
+                  <th style="text-align:center;">T5 17/12</th>
+                  <th style="text-align:center;">T6 18/12</th>
+                  <th style="text-align:center;">T7 19/12</th>
+                  <th style="text-align:center;background:rgba(124,58,237,0.85);color:#fff;">CN 20/12 (Hôm nay)</th>
+                  <th style="text-align:center;">T2 21/12</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="sticky-col"><strong>[READ_BOOK] Đọc sách chuyên môn</strong><div class="card-sub">15–30 phút</div></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-part" onclick="cycleTrack(this)">PART</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>[ENG_HSK_KOR] Ngoại ngữ</strong><div class="card-sub">45 phút</div></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-part" onclick="cycleTrack(this)">PART</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-rest" onclick="cycleTrack(this)">REST</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-part" onclick="cycleTrack(this)">PART</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>[JKP_DEV] Phát triển dự án JKP</strong><div class="card-sub">2 Pomodoro</div></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>[GYM] Tập Gym / Cardio</strong><div class="card-sub">45 phút</div></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-rest" onclick="cycleTrack(this)">REST</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-rest" onclick="cycleTrack(this)">REST</button></td>
+                  <td><button class="track-cell st-fin" onclick="cycleTrack(this)">FIN</button></td>
+                  <td><button class="track-cell st-early">EARLY</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                  <td><button class="track-cell" onclick="cycleTrack(this)">·</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ACTION LOGS (/action-logs) — TRANSPOSED QUARTER DATE GRID -->
+      <section class="page-view" id="page-action-logs">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <div class="tab-group">
+              <button class="tab-btn active">Đọc sách chuyên môn</button>
+              <button class="tab-btn">Phát triển JKP</button>
+              <button class="tab-btn">ENG + HSK + KOR</button>
+            </div>
+            <select class="glass-select"><option>JKQP001 · Quý 1 (09/11/2026–08/02/2027)</option></select>
+            <button class="btn-outline">⌖ Hôm nay</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="card-sub">18/92 ngày có ghi chép</span>
+            <button class="btn-outline">+ Thêm trường</button>
+            <button class="btn-outline btn-danger-outline">Ngắt liên kết</button>
+          </div>
+        </div>
+
+        <div class="glass-card" style="flex:1;display:flex;flex-direction:column;padding:10px;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead>
+                <tr>
+                  <th class="sticky-col" style="min-width:140px;">Trường dữ liệu</th>
+                  <th>T5 17/12 ↗</th>
+                  <th>T6 18/12 ↗</th>
+                  <th>T7 19/12 ↗</th>
+                  <th style="background:rgba(124,58,237,0.85);color:#fff;">CN 20/12 (Hôm nay)</th>
+                  <th style="opacity:0.5;">T2 21/12</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="sticky-col"><strong>Tiêu đề</strong></td>
+                  <td>Designing Data-Intensive Apps</td>
+                  <td>Designing Data-Intensive Apps</td>
+                  <td>System Design Interview</td>
+                  <td style="color:var(--text-muted);">Nhấp đúp để nhập…</td>
+                  <td style="opacity:0.4;">—</td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>Nội dung</strong></td>
+                  <td>Chương 5: Replication & Leaderless</td>
+                  <td>Chương 6: Partitioning</td>
+                  <td>Rate Limiter & Consistent Hashing</td>
+                  <td style="color:var(--text-muted);">Nhấp đúp để nhập…</td>
+                  <td style="opacity:0.4;">—</td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>Nguồn</strong></td>
+                  <td>O'Reilly PDF</td>
+                  <td>O'Reilly PDF</td>
+                  <td>ByteByteGo</td>
+                  <td style="color:var(--text-muted);">—</td>
+                  <td style="opacity:0.4;">—</td>
+                </tr>
+                <tr>
+                  <td class="sticky-col"><strong>Ghi chú</strong></td>
+                  <td>Áp dụng cho cache JKP</td>
+                  <td>Tóm tắt vào Knowledge</td>
+                  <td>Hay, cần vẽ sơ đồ</td>
+                  <td style="color:var(--text-muted);">—</td>
+                  <td style="opacity:0.4;">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PERFORMANCE REPORT (/performance-report) -->
+      <section class="page-view" id="page-performance-report">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <strong style="font-size:14px;">Báo cáo hiệu suất</strong>
+            <select class="glass-select"><option>Loại kỳ: Quý</option><option>Ngày</option><option>Tuần</option><option>Tháng</option><option>Năm</option><option>3 năm</option></select>
+            <select class="glass-select"><option>Quý 1 (09/11/2026–08/02/2027)</option></select>
+            <span class="pill pill-violet">09/11/2026 – 08/02/2027</span>
+          </div>
+          <button class="btn-outline">↻ Làm mới</button>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">Hiệu suất Action</span>
+            <button class="btn-outline" onclick="openTracking('QUARTER')">Mở kỳ trong Plan Tracking ↗</button>
+          </div>
+          <div class="grid-4" style="margin-bottom:10px;">
+            <div class="kpi-card"><div class="k-lbl">Tổng Action</div><div class="k-val">12</div></div>
+            <div class="kpi-card"><div class="k-lbl">NEW</div><div class="k-val">1</div></div>
+            <div class="kpi-card"><div class="k-lbl">PARTIAL</div><div class="k-val" style="color:var(--warn);">2</div></div>
+            <div class="kpi-card"><div class="k-lbl">FINISHED</div><div class="k-val" style="color:var(--ok);">7</div></div>
+            <div class="kpi-card"><div class="k-lbl">REST</div><div class="k-val" style="color:var(--accent-bright);">1</div></div>
+            <div class="kpi-card"><div class="k-lbl">Chưa ghi</div><div class="k-val">1</div></div>
+            <div class="kpi-card"><div class="k-lbl">Đủ điều kiện</div><div class="k-val">11</div></div>
+            <div class="kpi-card"><div class="k-lbl">Tỷ lệ hoàn tất</div><div class="k-val" style="color:var(--accent-bright);">63.6%</div></div>
+          </div>
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead><tr><th>Lĩnh vực</th><th>Tổng</th><th>NEW</th><th>PARTIAL</th><th>FINISHED</th><th>REST</th><th>Chưa ghi</th><th>Đủ ĐK</th><th>Tỷ lệ</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Phát triển bản thân</strong></td><td>4</td><td>0</td><td>1</td><td>3</td><td>0</td><td>0</td><td>4</td><td><span class="pill pill-ok">75.0%</span></td></tr>
+                <tr><td><strong>Sự nghiệp</strong></td><td>5</td><td>0</td><td>1</td><td>3</td><td>1</td><td>0</td><td>4</td><td><span class="pill pill-ok">75.0%</span></td></tr>
+                <tr><td><strong>Ngoại ngữ</strong></td><td>3</td><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td><td>3</td><td><span class="pill pill-warn">33.3%</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="glass-card">
+            <div class="card-head">
+              <span class="card-title">Action Log</span>
+              <button class="btn-outline" onclick="switchPage('action-logs')">Xem Action Log trong kỳ ↗</button>
+            </div>
+            <div class="grid-2">
+              <div class="kpi-card"><div class="k-lbl">Lượt ghi</div><div class="k-val">42</div></div>
+              <div class="kpi-card"><div class="k-lbl">Action có log</div><div class="k-val">3</div></div>
+            </div>
+          </div>
+          <div class="glass-card">
+            <div class="card-head">
+              <span class="card-title">Sản phẩm quý</span>
+              <span class="pill pill-violet">Tổng: 4 · Có Action: 3</span>
+            </div>
+            <div class="table-wrap">
+              <table class="g-table">
+                <thead><tr><th>Sản phẩm</th><th>Lĩnh vực</th><th>Tiến độ</th><th>Action liên kết</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>JKP Web Liquid Glass</strong></td><td>Sự nghiệp</td><td>70%</td><td>2</td></tr>
+                  <tr><td><strong>Bộ ghi chú System Design</strong></td><td>Phát triển</td><td>85%</td><td>1</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. TASK ASSIGNMENTS (/task-assignments) — 4 EISENHOWER + FLOATING BOTTOM-RIGHT BAR -->
+      <section class="page-view" id="page-task-assignments">
+        <div class="subtab-pane active" id="ta-tab-tasks">
+          <div class="eisen-grid-4" id="eisenGrid">
+            <div class="eisen-panel">
+              <div class="eisen-head" style="color:#fda4af;"><span>Quan trọng và gấp</span><span class="pill pill-danger">2</span></div>
+              <div class="eisen-body">
+                <div class="list-item"><div><strong>Chốt Mockup Liquid Glass JKP v2</strong><div class="card-sub">Hạn 19/12/2026 <span class="pill pill-danger">Quá hạn</span></div></div></div>
+                <div class="list-item"><div><strong>Kiểm tra tỷ lệ ảnh nền HD</strong><div class="card-sub">Hạn 20/12/2026</div></div></div>
+                <div class="card-sub" style="margin-top:auto;padding:8px;text-align:center;opacity:0.7;">Nhấp đúp vùng trống để thêm task…</div>
+              </div>
+              <div class="eisen-foot"><span>Trước</span><span>Trang 1</span><span>Sau</span></div>
+            </div>
+            <div class="eisen-panel">
+              <div class="eisen-head" style="color:#fcd34d;"><span>Quan trọng chưa gấp</span><span class="pill pill-warn">2</span></div>
+              <div class="eisen-body">
+                <div class="list-item"><div><strong>Đóng gói Design Tokens sang globals.css</strong><div class="card-sub">Hạn 23/12/2026</div></div></div>
+                <div class="list-item"><div><strong>Cập nhật Plan Period 2027</strong><div class="card-sub">Hạn 28/12/2026</div></div></div>
+              </div>
+              <div class="eisen-foot"><span>Trước</span><span>Trang 1</span><span>Sau</span></div>
+            </div>
+            <div class="eisen-panel">
+              <div class="eisen-head" style="color:#bfdbfe;"><span>Gấp ít quan trọng</span><span class="pill pill-info">1</span></div>
+              <div class="eisen-body">
+                <div class="list-item"><div><strong>Đối chiếu số dư ví tháng 12</strong><div class="card-sub">Hạn 25/12/2026</div></div></div>
+              </div>
+              <div class="eisen-foot"><span>Trước</span><span>Trang 1</span><span>Sau</span></div>
+            </div>
+            <div class="eisen-panel">
+              <div class="eisen-head" style="color:var(--text-secondary);"><span>Không quan trọng không gấp</span><span class="pill">1</span></div>
+              <div class="eisen-body">
+                <div class="list-item"><div><strong>Dọn thư mục scratch cũ</strong><div class="card-sub">Không có hạn</div></div></div>
+              </div>
+              <div class="eisen-foot"><span>Trước</span><span>Trang 1</span><span>Sau</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="ta-tab-stats">
+          <div class="glass-card">
+            <div class="card-head"><span class="card-title">Thống kê công việc</span><span class="card-sub">Tính đến ngày 20/12/2026</span></div>
+            <div class="grid-4" style="margin-bottom:12px;">
+              <div class="kpi-card"><div class="k-lbl">Tổng task hiện tại</div><div class="k-val">6</div></div>
+              <div class="kpi-card"><div class="k-lbl">Quá hạn</div><div class="k-val" style="color:var(--danger);">1 (16.7%)</div></div>
+              <div class="kpi-card"><div class="k-lbl">Trong hạn</div><div class="k-val" style="color:var(--ok);">5</div></div>
+              <div class="kpi-card"><div class="k-lbl">Đã hoàn thành</div><div class="k-val" style="color:var(--accent-bright);">28</div></div>
+            </div>
+            <div class="grid-2">
+              <div class="kpi-card"><div class="k-lbl">Quan trọng và gấp</div><div class="k-val">2 đang mở · 1 quá hạn</div></div>
+              <div class="kpi-card"><div class="k-lbl">Quan trọng chưa gấp</div><div class="k-val">2 đang mở · 0 quá hạn</div></div>
+              <div class="kpi-card"><div class="k-lbl">Gấp ít quan trọng</div><div class="k-val">1 đang mở · 0 quá hạn</div></div>
+              <div class="kpi-card"><div class="k-lbl">Không quan trọng không gấp</div><div class="k-val">1 đang mở · 0 quá hạn</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="ta-tab-done">
+          <div class="glass-card">
+            <div class="card-head"><span class="card-title">Completed Tasks</span><span class="pill pill-violet">28 task</span></div>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              <div class="list-item">
+                <div><strong>Hoàn thiện toàn bộ Backend API Sprint 05</strong><div class="card-sub"><span class="pill pill-danger">Quan trọng & gấp</span> · Hoàn thành lúc 18/12/2026 21:40</div></div>
+                <div style="display:flex;gap:6px;"><button class="btn-outline">↺ Khôi phục</button><button class="btn-outline btn-danger-outline">Xóa</button></div>
+              </div>
+              <div class="list-item">
+                <div><strong>Chốt ảnh nền Sài Gòn Violet HD</strong><div class="card-sub"><span class="pill pill-warn">Quan trọng chưa gấp</span> · Hoàn thành lúc 20/12/2026 09:44</div></div>
+                <div style="display:flex;gap:6px;"><button class="btn-outline">↺ Khôi phục</button><button class="btn-outline btn-danger-outline">Xóa</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. QUARTER PROJECTS (/quarter-projects + Detail tabs Thông tin / Sản phẩm) -->
+      <section class="page-view" id="page-quarter-projects">
+        <div class="glass-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:14px;">Dự án quý</strong>
+            <div class="tab-group">
+              <button class="tab-btn active" onclick="switchSubTab('qp', 'list', this)">Danh sách</button>
+              <button class="tab-btn" onclick="switchSubTab('qp', 'detail', this)">Chi tiết JKQP001 (Thông tin / Sản phẩm)</button>
+            </div>
+          </div>
+          <button class="btn-primary">+ Tạo dự án</button>
+        </div>
+
+        <div class="subtab-pane active" id="qp-tab-list">
+          <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+            <div class="table-wrap">
+              <table class="g-table">
+                <thead><tr><th>Mã</th><th>Tên dự án</th><th>Lĩnh vực</th><th>Kế hoạch 3 năm</th><th>Kỳ</th><th>Khoảng ngày</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><span class="pill pill-mono pill-violet">JKQP001</span></td>
+                    <td><strong>Ra mắt JKP V1.0 Liquid Glass</strong></td>
+                    <td>Sự nghiệp</td>
+                    <td>2026–2029</td>
+                    <td>Quý 1</td>
+                    <td>09/11/2026–08/02/2027</td>
+                    <td><span class="pill pill-ok">Đã liên kết</span></td>
+                    <td><button class="btn-outline" style="height:26px;" onclick="switchSubTab('qp','detail',document.querySelector('#page-quarter-projects .tab-btn:nth-child(2)'))">Sửa</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="qp-tab-detail">
+          <div class="glass-card">
+            <div class="card-head">
+              <div><span class="pill pill-mono pill-violet">JKQP001</span> <strong style="font-size:15px;margin-left:6px;">Ra mắt JKP V1.0 Liquid Glass</strong></div>
+              <div class="tab-group">
+                <button class="tab-btn active" onclick="switchSubTab('qpdetail','info',this)">Thông tin</button>
+                <button class="tab-btn" onclick="switchSubTab('qpdetail','products',this)">Sản phẩm</button>
+              </div>
+            </div>
+            <div class="subtab-pane active" id="qpdetail-tab-info">
+              <div class="grid-3">
+                <div class="kpi-card"><div class="k-lbl">Kỳ quý</div><div style="font-weight:700;margin-top:4px;">Quý 1 (09/11/2026–08/02/2027)</div></div>
+                <div class="kpi-card"><div class="k-lbl">Lĩnh vực</div><div style="font-weight:700;margin-top:4px;">Sự nghiệp</div></div>
+                <div class="kpi-card"><div class="k-lbl">Mục tiêu quý</div><div style="font-weight:700;margin-top:4px;">Hoàn thiện toàn bộ UI/UX & triển khai sử dụng thực tế</div></div>
+              </div>
+            </div>
+            <div class="subtab-pane" id="qpdetail-tab-products">
+              <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                <select class="glass-select"><option>Lọc theo lĩnh vực: Tất cả</option></select>
+                <div style="display:flex;gap:6px;"><button class="btn-outline">Liên kết dự án quý</button><button class="btn-primary">+ Thêm sản phẩm</button></div>
+              </div>
+              <div class="table-wrap">
+                <table class="g-table">
+                  <thead><tr><th>Lĩnh vực</th><th>Sản phẩm</th><th>Tiến độ</th><th>Thao tác</th></tr></thead>
+                  <tbody>
+                    <tr><td>Sự nghiệp</td><td><strong>JKP Web Application</strong> <span class="pill pill-violet">Dự án</span></td><td>70% — Đang làm UI</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr>
+                    <tr><td>Phát triển</td><td><strong>Sổ tay System Design</strong></td><td>85%</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. PROJECTS (/projects — NO FAKE TABS, EXACT REAL TABLE) -->
+      <section class="page-view" id="page-projects">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <input class="glass-input" placeholder="Tên dự án…" style="width:180px;" />
+            <select class="glass-select"><option>Tất cả trạng thái</option><option>Đang thực hiện</option><option>Hoàn thành</option></select>
+            <button class="btn-outline">Tìm kiếm</button>
+            <button class="btn-outline">Xóa bộ lọc</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="card-sub">Đúp chuột vào ô để sửa trực tiếp</span>
+            <button class="btn-outline">Liên kết dự án quý</button>
+            <button class="btn-primary">+ Tạo dự án</button>
+          </div>
+        </div>
+        <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead><tr><th>Tên dự án</th><th>Trạng thái</th><th>Ngày bắt đầu</th><th>Ngày dự kiến kết thúc</th><th>Nguồn dự án</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>JiKang Productivity (JKP)</strong></td>
+                  <td><span class="pill pill-ok">Đang thực hiện</span></td>
+                  <td>09/11/2026</td>
+                  <td>08/02/2027</td>
+                  <td><a href="#" style="color:var(--accent-bright);">github.com/jikang/jkp ↗</a></td>
+                  <td><button class="btn-outline" style="height:25px;">Chi tiết</button> <button class="btn-outline" style="height:25px;">Liên kết quý</button></td>
+                </tr>
+                <tr>
+                  <td><strong>Gym Management System</strong></td>
+                  <td><span class="pill pill-violet">Hoàn thành</span></td>
+                  <td>01/08/2026</td>
+                  <td>30/10/2026</td>
+                  <td><a href="#" style="color:var(--accent-bright);">github.com/jikang/gm ↗</a></td>
+                  <td><button class="btn-outline" style="height:25px;">Chi tiết</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. BLOCKING (/blocking) — EXACT 7-DAY × 3-SUBCOLUMN TABLE -->
+      <section class="page-view" id="page-blocking">
+        <div class="glass-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:14px;">Thiết lập Blocking</strong>
+            <span class="card-sub">Lịch lặp hằng tuần từ Thứ Hai đến Chủ nhật</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline">Tải mẫu Excel</button>
+            <button class="btn-outline">Nhập Excel</button>
+            <button class="btn-primary" onclick="switchPage('block-catalog')">Danh mục khối →</button>
+          </div>
+        </div>
+        <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead>
+                <tr>
+                  <th colspan="3" style="text-align:center;">Thứ Hai</th>
+                  <th colspan="3" style="text-align:center;">Thứ Ba</th>
+                  <th colspan="3" style="text-align:center;">Thứ Tư</th>
+                  <th colspan="3" style="text-align:center;">Thứ Năm</th>
+                  <th colspan="3" style="text-align:center;">Thứ Sáu</th>
+                  <th colspan="3" style="text-align:center;">Thứ Bảy</th>
+                  <th colspan="3" style="text-align:center;background:rgba(124,58,237,0.85);">Chủ nhật</th>
+                </tr>
+                <tr>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                  <th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>06:30</td><td>07:30</td><td><span class="pill pill-mono pill-ok">GYM</span></td>
+                  <td>08:30</td><td>12:00</td><td><span class="pill pill-mono pill-violet">DEEP_WORK</span></td>
+                  <td>06:30</td><td>07:30</td><td><span class="pill pill-mono pill-ok">GYM</span></td>
+                  <td>08:30</td><td>12:00</td><td><span class="pill pill-mono pill-violet">DEEP_WORK</span></td>
+                  <td>06:30</td><td>07:30</td><td><span class="pill pill-mono pill-ok">GYM</span></td>
+                  <td>09:00</td><td>11:30</td><td><span class="pill pill-mono pill-info">LEARNING</span></td>
+                  <td>09:00</td><td>11:30</td><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td>
+                </tr>
+                <tr>
+                  <td>08:30</td><td>12:00</td><td><span class="pill pill-mono pill-violet">DEEP_WORK</span></td>
+                  <td>19:30</td><td>21:00</td><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td>
+                  <td>08:30</td><td>12:00</td><td><span class="pill pill-mono pill-violet">DEEP_WORK</span></td>
+                  <td>19:30</td><td>21:00</td><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td>
+                  <td>20:00</td><td>22:00</td><td><span class="pill pill-mono pill-warn">REVIEW</span></td>
+                  <td>21:00</td><td>23:30</td><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td>
+                  <td>19:30</td><td>21:00</td><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. BLOCK CATALOG (/block-catalog) -->
+      <section class="page-view" id="page-block-catalog">
+        <div class="glass-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:14px;">Danh mục khối</strong>
+            <input class="glass-input" placeholder="Tìm mã hoặc tên khối…" style="width:200px;" />
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline" onclick="switchPage('blocking')">← Thiết lập Blocking</button>
+            <button class="btn-primary">+ Tạo khối</button>
+          </div>
+        </div>
+        <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead><tr><th>Mã khối</th><th>Tên khối</th><th>Mô tả</th></tr></thead>
+              <tbody>
+                <tr><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td><td><strong>Phát triển dự án JKP</strong></td><td class="card-sub">Thiết kế UI/UX, code Next.js & NestJS</td></tr>
+                <tr><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td><td><strong>Ngoại ngữ tổng hợp</strong></td><td class="card-sub">Tiếng Anh, Tiếng Trung HSK, Tiếng Hàn TOPIK</td></tr>
+                <tr><td><span class="pill pill-mono pill-ok">GYM</span></td><td><strong>Tập luyện thể chất</strong></td><td class="card-sub">Gym & Cardio sáng</td></tr>
+                <tr><td><span class="pill pill-mono pill-warn">READ_BOOK</span></td><td><strong>Đọc sách</strong></td><td class="card-sub">Sách kỹ thuật & phát triển bản thân</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. POMODORO (/pomodoro) — EXACT 3 TABS: Đồng hồ / Tracking / Lịch sử phiên -->
+      <section class="page-view" id="page-pomodoro">
+        <div class="glass-bar">
+          <div class="tab-group">
+            <button class="tab-btn active" onclick="switchSubTab('pomo','clock',this)">Đồng hồ</button>
+            <button class="tab-btn" onclick="switchSubTab('pomo','tracking',this)">Tracking</button>
+            <button class="tab-btn" onclick="switchSubTab('pomo','history',this)">Lịch sử phiên</button>
+          </div>
+          <button class="btn-outline">❐ Cửa sổ nổi</button>
+        </div>
+
+        <div class="subtab-pane active" id="pomo-tab-clock">
+          <div class="glass-card" style="max-width:680px;width:100%;margin:0 auto;text-align:center;padding:24px;">
+            <div style="display:flex;justify-content:center;align-items:center;gap:8px;">
+              <strong style="font-size:16px;">Tập trung</strong>
+              <span class="pill pill-violet">2/4 phiên tập trung trong chu kỳ</span>
+            </div>
+            <div class="pomo-ring">
+              <svg width="210" height="210" viewBox="0 0 210 210">
+                <circle cx="105" cy="105" r="92" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="9" stroke-dasharray="6 6"/>
+                <circle id="pomoRingArc" cx="105" cy="105" r="92" fill="none" stroke="#a78bfa" stroke-width="9" stroke-linecap="round" stroke-dasharray="578" stroke-dashoffset="120"/>
+              </svg>
+              <div>
+                <div class="pomo-digits" id="pomoDigits">25:00</div>
+                <div class="card-sub" id="pomoStatus">Sẵn sàng bắt đầu</div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0 14px;">
+              <span class="card-sub" style="width:100%;">Block tập trung:</span>
+              <button class="pill pill-violet" style="cursor:pointer;">✓ JKP_DEV</button>
+              <button class="pill" style="cursor:pointer;">ENG_HSK_KOR</button>
+              <button class="pill" style="cursor:pointer;">READ_BOOK</button>
+              <button class="pill" style="cursor:pointer;">DEEP_WORK</button>
+            </div>
+            <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px;">
+              <button class="btn-primary" id="pomoStartBtn" onclick="togglePomo()" style="height:38px;padding:0 22px;">▶ Bắt đầu tập trung</button>
+              <button class="btn-outline" onclick="resetPomo()" style="height:38px;">Dừng sớm</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px;font-size:11.5px;color:var(--text-secondary);padding-top:10px;border-top:1px solid rgba(255,255,255,0.10);">
+              <label><input type="checkbox" checked /> Tự động chuyển giữa tập trung và nghỉ</label>
+              <label><input type="checkbox" /> Tự bật cửa sổ nổi khi chuyển trang</label>
+              <label><input type="checkbox" checked /> Âm thanh đếm ngược 3 giây</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="pomo-tab-tracking">
+          <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;flex:1;">
+            <div class="card-head" style="margin-bottom:0;">
+              <span class="card-title">Tracking theo Block</span>
+              <div class="tab-group"><button class="tab-btn active">Hôm nay</button><button class="tab-btn">7 ngày</button><button class="tab-btn">30 ngày</button><button class="tab-btn">Tháng này</button><button class="tab-btn">Tất cả</button></div>
+            </div>
+            <div class="grid-4">
+              <div class="kpi-card"><div class="k-lbl">Phiên hoàn tất</div><div class="k-val">18</div></div>
+              <div class="kpi-card"><div class="k-lbl">Phiên dừng sớm</div><div class="k-val">2</div></div>
+              <div class="kpi-card"><div class="k-lbl">Tổng thời gian tập trung</div><div class="k-val">485 phút</div></div>
+              <div class="kpi-card"><div class="k-lbl">Block đã sử dụng</div><div class="k-val">4</div></div>
+            </div>
+            <div class="table-wrap">
+              <table class="g-table">
+                <thead><tr><th>Block</th><th>Hoàn tất</th><th>Dừng sớm</th><th>Tổng phiên</th><th>Thời gian</th><th>Tỉ trọng</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td><td>10</td><td>1</td><td>11</td><td>265 phút</td><td style="width:180px;"><div class="prog-track"><div class="prog-fill" style="width:55%"></div></div></td></tr>
+                  <tr><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td><td>5</td><td>1</td><td>6</td><td>145 phút</td><td><div class="prog-track"><div class="prog-fill" style="width:30%"></div></div></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="pomo-tab-history">
+          <div class="glass-card" style="display:flex;flex-direction:column;gap:10px;flex:1;">
+            <div class="card-head" style="margin-bottom:0;">
+              <span class="card-title">Lịch sử theo ngày (Asia/Ho_Chi_Minh)</span>
+              <div style="display:flex;gap:6px;"><input type="date" class="glass-input" value="2026-12-20" /><button class="btn-outline">Hôm nay</button></div>
+            </div>
+            <div class="grid-3">
+              <div class="kpi-card"><div class="k-lbl">Phiên tập trung hoàn tất</div><div class="k-val">3</div></div>
+              <div class="kpi-card"><div class="k-lbl">Phút tập trung hoàn tất</div><div class="k-val">75 phút</div></div>
+              <div class="kpi-card"><div class="k-lbl">Tổng thời gian tập trung</div><div class="k-val">87 phút</div></div>
+            </div>
+            <div class="table-wrap">
+              <table class="g-table">
+                <thead><tr><th>Kết thúc</th><th>Loại phiên</th><th>Block</th><th>Thời gian tập trung</th><th>Kết quả</th></tr></thead>
+                <tbody>
+                  <tr><td>09:35</td><td>Tập trung</td><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td><td>25 phút</td><td><span class="pill pill-ok">Hoàn tất</span></td></tr>
+                  <tr><td>08:50</td><td>Tập trung</td><td><span class="pill pill-mono pill-info">ENG_HSK_KOR</span></td><td>25 phút</td><td><span class="pill pill-ok">Hoàn tất</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12. LEARNING ROADMAPS (/learning/roadmaps + Schedule split view) -->
+      <section class="page-view" id="page-learning">
+        <div class="glass-bar">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:14px;">Lộ trình học tập</strong>
+            <div class="tab-group">
+              <button class="tab-btn active" onclick="switchSubTab('learn','list',this)">Danh sách lộ trình</button>
+              <button class="tab-btn" onclick="switchSubTab('learn','schedule',this)">Lịch học (Calendar + Bài học)</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline">Gắn lộ trình vào quý này</button>
+            <button class="btn-primary">+ Tạo lộ trình</button>
+          </div>
+        </div>
+
+        <div class="subtab-pane active" id="learn-tab-list">
+          <div class="glass-bar" style="padding:6px 12px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="btn-outline">‹ Quý trước</button>
+              <strong>Quý 1 · JKQP001</strong> <span class="pill pill-ok">Quý hiện tại</span>
+              <button class="btn-outline">Quý sau ›</button>
+            </div>
+            <div style="display:flex;gap:6px;"><button class="btn-outline">Quý hiện tại</button><button class="btn-outline">Xem tất cả (3)</button></div>
+          </div>
+          <div class="grid-2">
+            <div class="glass-card">
+              <div class="card-head"><strong>Backend Architecture (NestJS & Prisma)</strong><button class="btn-outline" style="height:24px;">Gỡ</button></div>
+              <div class="card-sub" style="margin-bottom:8px;">Quý 1 · 12/20 bài hoàn tất (60%)</div>
+              <div class="prog-track" style="margin-bottom:12px;"><div class="prog-fill" style="width:60%"></div></div>
+              <div style="display:flex;gap:6px;"><button class="btn-primary">Mở lộ trình</button><button class="btn-outline" onclick="switchSubTab('learn','schedule',document.querySelector('#page-learning .tab-btn:nth-child(2)'))">Lịch học</button></div>
+            </div>
+            <div class="glass-card">
+              <div class="card-head"><strong>TOPIK II & HSK 5 Mastery</strong><button class="btn-outline" style="height:24px;">Gỡ</button></div>
+              <div class="card-sub" style="margin-bottom:8px;">Quý 1 · 8/25 bài hoàn tất (32%)</div>
+              <div class="prog-track" style="margin-bottom:12px;"><div class="prog-fill" style="width:32%"></div></div>
+              <div style="display:flex;gap:6px;"><button class="btn-primary">Mở lộ trình</button><button class="btn-outline">Lịch học</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subtab-pane" id="learn-tab-schedule">
+          <div class="grid-12" style="flex:1;">
+            <div class="glass-card span-7">
+              <div class="card-head">
+                <div style="display:flex;align-items:center;gap:6px;"><button class="btn-outline">‹</button><strong>Tháng 12, 2026</strong><button class="btn-outline">›</button><button class="btn-outline">Hôm nay</button></div>
+                <span class="pill pill-ok">14/20 buổi hoàn thành</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:11px;">
+                <div class="card-sub" style="text-align:center;">T2</div><div class="card-sub" style="text-align:center;">T3</div><div class="card-sub" style="text-align:center;">T4</div><div class="card-sub" style="text-align:center;">T5</div><div class="card-sub" style="text-align:center;">T6</div><div class="card-sub" style="text-align:center;">T7</div><div class="card-sub" style="text-align:center;">CN</div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">14<div class="pill pill-ok" style="margin-top:4px;font-size:9.5px;">✓ Prisma TX</div></div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">15</div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">16<div class="pill pill-ok" style="margin-top:4px;font-size:9.5px;">✓ Guards</div></div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">17</div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">18<div class="pill pill-violet" style="margin-top:4px;font-size:9.5px;">Ôn tự động</div></div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;">19</div>
+                <div class="kpi-card" style="padding:6px;min-height:68px;border-color:var(--accent);"><strong>20</strong><div class="pill pill-warn" style="margin-top:4px;font-size:9.5px;">Caching</div></div>
+              </div>
+            </div>
+            <div class="glass-card glass-card-dark span-5">
+              <div class="card-head"><span class="card-title">Danh sách bài học</span><input class="glass-input" placeholder="Tìm bài học…" style="width:130px;height:28px;" /></div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <div class="card-sub">Môn học: NestJS Core</div>
+                <div class="list-item" draggable="true"><span>⋮⋮ Pipes & Validation</span><span class="pill pill-ok">Xong</span></div>
+                <div class="list-item" draggable="true"><span>⋮⋮ Redis Caching Strategy</span><span class="pill pill-warn">Đang học</span></div>
+                <div class="list-item" draggable="true"><span>⋮⋮ BullMQ Background Jobs</span><span class="pill">Chưa học</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 13. KNOWLEDGE BACKLOG (/knowledge) — EXACT 8-COL TABLE -->
+      <section class="page-view" id="page-knowledge">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <input class="glass-input" placeholder="Mã, Topic hoặc Subtopic…" style="width:210px;" />
+            <button class="btn-outline">Tìm kiếm</button>
+            <button class="btn-outline">Bộ lọc (0)</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline">Danh mục công nghệ</button>
+            <button class="btn-primary">+ Tạo mục</button>
+          </div>
+        </div>
+        <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead><tr><th>Mã</th><th>Subtopic</th><th>Field / Technology</th><th>Learning Status</th><th>Priority</th><th>Active Days</th><th>Proficiency</th><th>Target Date</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="pill pill-mono pill-violet">DB-001</span></td>
+                  <td><strong>Prisma Interactive Transactions</strong><div class="card-sub">ORM & Concurrency</div></td>
+                  <td>Database / Prisma</td>
+                  <td><span class="pill pill-ok">In Progress</span></td>
+                  <td><span class="pill pill-danger">High</span></td>
+                  <td>12</td>
+                  <td><span class="pill pill-info">Working Knowledge</span></td>
+                  <td>25/12/2026</td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-mono pill-violet">FE-004</span></td>
+                  <td><strong>CSS backdrop-filter Performance</strong><div class="card-sub">Liquid Glass UI</div></td>
+                  <td>Frontend / CSS</td>
+                  <td><span class="pill pill-ok">Done</span></td>
+                  <td><span class="pill pill-warn">Medium</span></td>
+                  <td>4</td>
+                  <td><span class="pill pill-violet">Basic Exposure</span></td>
+                  <td>20/12/2026</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 14. FINANCE OVERVIEW (/finance/overview) — EXACT 5 TABS -->
+      <section class="page-view" id="page-finance-overview">
+        <div class="glass-bar">
+          <div class="tab-group">
+            <button class="tab-btn active" onclick="switchSubTab('fin','overview',this)">Tổng quan</button>
+            <button class="tab-btn" onclick="switchSubTab('fin','budget',this)">Ngân sách</button>
+            <button class="tab-btn" onclick="switchSubTab('fin','categories',this)">Danh mục khoản chi</button>
+            <button class="tab-btn" onclick="switchSubTab('fin','funds',this)">Quỹ</button>
+            <button class="tab-btn" onclick="switchSubTab('fin','reconcile',this)">Đối chiếu số dư</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="month" class="glass-input" value="2026-12" />
+            <button class="btn-outline">Tải lại</button>
+            <button class="btn-primary" onclick="switchPage('finance-transactions')">Nhật ký thu chi →</button>
+          </div>
+        </div>
+
+        <div class="subtab-pane active" id="fin-tab-overview">
+          <div class="grid-3">
+            <div class="glass-card"><div class="card-sub">Thực tế tháng — Thu</div><div class="kpi-card" style="margin-top:6px;"><div class="k-val" style="color:var(--ok);">28.000.000 ₫</div></div></div>
+            <div class="glass-card"><div class="card-sub">Thực tế tháng — Chi</div><div class="kpi-card" style="margin-top:6px;"><div class="k-val" style="color:var(--danger);">9.450.000 ₫</div></div></div>
+            <div class="glass-card"><div class="card-sub">Thực tế tháng — Góp ròng</div><div class="kpi-card" style="margin-top:6px;"><div class="k-val" style="color:var(--accent-bright);">12.000.000 ₫</div></div></div>
+          </div>
+          <div class="glass-card">
+            <div class="card-head"><span class="card-title">Ngân sách theo khoản mục</span><span class="pill pill-violet">Tổng tài sản: 164.500.000 ₫</span></div>
+            <div class="table-wrap">
+              <table class="g-table">
+                <thead><tr><th>Khoản mục</th><th>Kế hoạch</th><th>Thực tế</th><th>Còn lại</th><th>Tỷ lệ lương</th><th>Trạng thái</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Sinh hoạt & Ăn uống</strong></td><td>6.000.000 ₫</td><td>4.800.000 ₫</td><td>1.200.000 ₫</td><td>21.4%</td><td><span class="pill pill-ok">Trong hạn mức</span></td></tr>
+                  <tr><td><strong>Quỹ đầu tư dài hạn</strong></td><td>10.000.000 ₫</td><td>12.000.000 ₫</td><td>+2.000.000 ₫</td><td>35.7%</td><td><span class="pill pill-violet">Góp vượt kế hoạch</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="subtab-pane" id="fin-tab-budget"><div class="glass-card"><div class="card-title" style="margin-bottom:8px;">Bảng phân bổ ngân sách nhiều tháng</div><div class="table-wrap"><table class="g-table"><thead><tr><th>Tháng</th><th>Thu nhập kế hoạch</th><th>Sinh hoạt</th><th>Học tập</th><th>Quỹ đầu tư</th><th>Tổng phân bổ</th><th>Chưa phân bổ</th></tr></thead><tbody><tr><td><strong>12/2026</strong></td><td>28.000.000</td><td>6.000.000</td><td>2.000.000</td><td>10.000.000</td><td>18.000.000</td><td>10.000.000</td></tr></tbody></table></div></div></div>
+        <div class="subtab-pane" id="fin-tab-categories"><div class="glass-card"><div class="card-head"><span class="card-title">Danh mục khoản chi</span><button class="btn-primary">+ Thêm khoản chi</button></div><div class="table-wrap"><table class="g-table"><thead><tr><th>STT</th><th>Tên khoản chi</th><th>Thao tác</th></tr></thead><tbody><tr><td>1</td><td>Sinh hoạt & Ăn uống</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr><tr><td>2</td><td>Sách & Khóa học</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr></tbody></table></div></div></div>
+        <div class="subtab-pane" id="fin-tab-funds"><div class="glass-card"><div class="card-head"><span class="card-title">Số dư và mục tiêu quỹ</span><button class="btn-primary">+ Thêm quỹ</button></div><div class="table-wrap"><table class="g-table"><thead><tr><th>Tên quỹ</th><th>Số dư đầu kỳ</th><th>Mục tiêu</th><th>Số dư</th><th>Còn thiếu</th><th>Tiến độ</th></tr></thead><tbody><tr><td><strong>Quỹ dự phòng</strong></td><td>50.000.000</td><td>100.000.000</td><td>86.000.000</td><td>14.000.000</td><td>86%</td></tr></tbody></table></div></div></div>
+        <div class="subtab-pane" id="fin-tab-reconcile"><div class="glass-card"><div class="card-title" style="margin-bottom:10px;">Đối chiếu số dư ngoài quỹ</div><div class="grid-4"><div class="kpi-card"><div class="k-lbl">Ngày đo</div><div class="k-val">20/12/2026</div></div><div class="kpi-card"><div class="k-lbl">Theo sổ</div><div class="k-val">18.550.000</div></div><div class="kpi-card"><div class="k-lbl">Thực tế</div><div class="k-val">18.550.000</div></div><div class="kpi-card"><div class="k-lbl">Chênh lệch</div><div class="k-val" style="color:var(--ok);">0 ₫</div></div></div></div></div>
+      </section>
+
+      <!-- 15. FINANCE TRANSACTIONS (/finance/transactions) -->
+      <section class="page-view" id="page-finance-transactions">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <input type="month" class="glass-input" value="2026-12" />
+            <select class="glass-select"><option>Tất cả loại</option><option>Thu</option><option>Chi</option><option>Góp quỹ</option><option>Rút quỹ</option></select>
+            <select class="glass-select"><option>Tất cả khoản mục</option></select>
+            <button class="btn-outline">Tải lại</button>
+          </div>
+          <button class="btn-primary">+ Thêm giao dịch (Ctrl+N)</button>
+        </div>
+        <div class="glass-card" style="flex:1;padding:10px;display:flex;flex-direction:column;">
+          <div class="table-wrap">
+            <table class="g-table">
+              <thead><tr><th>Ngày</th><th>Loại</th><th>Khoản mục</th><th style="text-align:right;">Số tiền</th><th>Nội dung</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                <tr><td>19/12/2026</td><td><span class="pill pill-violet">Góp quỹ</span></td><td>Quỹ đầu tư</td><td style="text-align:right;font-weight:700;">8.000.000 ₫</td><td>Góp định kỳ T12</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr>
+                <tr><td>18/12/2026</td><td><span class="pill pill-danger">Chi</span></td><td>Sách & Khóa học</td><td style="text-align:right;font-weight:700;">320.000 ₫</td><td>Sách System Design</td><td><button class="btn-outline" style="height:24px;">Sửa</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 16. PERSONAL REFLECTIONS (/reflections) -->
+      <section class="page-view" id="page-reflections">
+        <div class="glass-bar">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button class="btn-outline">‹ Tuần trước</button>
+            <strong>Tuần 14/12/2026 – 20/12/2026</strong>
+            <span class="pill pill-violet">Tuần này</span>
+            <button class="btn-outline">Tuần sau ›</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-outline">Action Plan: Tinh thần</button>
+            <button class="btn-primary">+ Thêm nhật ký</button>
+          </div>
+        </div>
+        <div class="glass-card">
+          <div class="card-head"><strong>Thứ Bảy, 19/12/2026</strong><span class="pill pill-ok">5/5 · Rất tốt</span></div>
+          <p style="color:var(--text-secondary);">Biết ơn vì đã hoàn thành xong toàn bộ Backend API của JKP và chốt được phong cách thiết kế Liquid Glass Violet Sài Gòn rất ưng ý.</p>
+        </div>
+        <div class="glass-card">
+          <div class="card-head"><strong>Thứ Sáu, 18/12/2026</strong><span class="pill pill-violet">4/5 · Tốt</span></div>
+          <p style="color:var(--text-secondary);">Hoàn tất bộ test E2E cho US-22 và US-23. Cần ngủ sớm hơn trước 23:45.</p>
+        </div>
+      </section>
+
+      <!-- 17. ACCOUNT, SETTINGS, AUDIT, FEATURE POLICIES, LOGIN, REGISTER -->
+      <section class="page-view" id="page-account">
+        <div class="glass-card" style="max-width:520px;">
+          <div class="card-head"><span class="card-title">Tài khoản</span></div>
+          <div style="display:grid;gap:12px;">
+            <div><div class="card-sub" style="margin-bottom:4px;">Email</div><input class="glass-input" style="width:100%;opacity:0.7;" value="cuong@jikang.vn" readonly /></div>
+            <div><div class="card-sub" style="margin-bottom:4px;">Tên hiển thị</div><input class="glass-input" style="width:100%;" value="Cường" /></div>
+            <div><button class="btn-primary">Lưu thay đổi</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-settings">
+        <div class="glass-card" style="max-width:620px;">
+          <div class="card-head"><span class="card-title">Cài đặt cá nhân</span></div>
+          <div style="display:grid;gap:12px;">
+            <div><div class="card-sub" style="margin-bottom:4px;">Múi giờ</div><input class="glass-input" style="width:100%;" value="Asia/Ho_Chi_Minh" /></div>
+            <strong style="font-size:13px;">Thời lượng Pomodoro (phút)</strong>
+            <div class="grid-3">
+              <div><div class="card-sub" style="margin-bottom:4px;">Tập trung</div><input class="glass-input" style="width:100%;" value="25" /></div>
+              <div><div class="card-sub" style="margin-bottom:4px;">Nghỉ ngắn</div><input class="glass-input" style="width:100%;" value="5" /></div>
+              <div><div class="card-sub" style="margin-bottom:4px;">Nghỉ dài</div><input class="glass-input" style="width:100%;" value="15" /></div>
+            </div>
+            <div style="display:flex;gap:8px;"><button class="btn-primary">Lưu</button><button class="btn-outline">Khôi phục mặc định</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-audit-events">
+        <div class="glass-bar">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <select class="glass-select"><option>Phạm vi: Cá nhân</option><option>Phạm vi: Hệ thống</option></select>
+            <input type="date" class="glass-input" value="2026-12-01" />
+            <input type="date" class="glass-input" value="2026-12-20" />
+            <input class="glass-input" placeholder="ID đối tượng…" />
+            <button class="btn-primary">Lọc</button>
+          </div>
+          <span class="card-sub">Múi giờ Asia/Ho_Chi_Minh</span>
+        </div>
+        <div class="glass-card">
+          <div class="list-item" style="margin-bottom:6px;"><div><strong>PLAN_TRACKING_UPDATED</strong> · <span class="card-sub">action-read-book · 20/12/2026 09:15</span></div><span class="pill">Chi tiết ▾</span></div>
+          <div class="list-item"><div><strong>FEATURE_POLICY_CHANGED</strong> · <span class="card-sub">ACTION_LOG · 19/12/2026 18:02</span></div><span class="pill">Chi tiết ▾</span></div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-feature-policies">
+        <div class="glass-bar">
+          <strong style="font-size:14px;">Quản trị chức năng</strong>
+          <button class="btn-outline" onclick="switchPage('audit-events')">Lịch sử thao tác →</button>
+        </div>
+        <div class="glass-card" style="max-width:560px;">
+          <div class="card-head"><strong>Action Log</strong><span class="pill pill-ok">Đang Bật · Phiên bản 1</span></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <select class="glass-select" style="flex:1;"><option>Bật</option><option>Khóa (chỉ đọc)</option><option>Tắt</option></select>
+            <button class="btn-primary">Lưu trạng thái</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-login">
+        <div style="flex:1;display:grid;place-items:center;padding:16px;">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,430px);gap:44px;align-items:center;max-width:960px;width:100%;">
+            <div>
+              <span class="jk-wordmark" style="font-size:clamp(42px,4.2vw,56px);cursor:default;">Ji<span>Kang</span></span>
+              <h1 style="font-size:clamp(30px,3.2vw,42px);font-weight:800;margin-top:18px;line-height:1.12;letter-spacing:-0.025em;text-shadow:0 6px 24px rgba(0,0,0,0.65);">Đăng nhập JKP</h1>
+              <p style="font-size:14px;margin-top:10px;color:var(--text-secondary);max-width:400px;">Không gian quản lý kế hoạch 3 năm, thời gian, học tập và tài chính cá nhân của JiKang.</p>
+            </div>
+            <div class="glass-card" style="padding:30px 28px;border-radius:24px;">
+              <div class="pill pill-ok" style="width:100%;justify-content:flex-start;padding:8px 12px;border-radius:12px;margin-bottom:16px;font-size:12px;">
+                ✓ Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.
+              </div>
+              <div style="display:grid;gap:14px;">
+                <div>
+                  <div class="card-sub" style="margin-bottom:5px;color:var(--text-secondary);font-weight:600;">Email</div>
+                  <input class="glass-input" style="width:100%;height:40px;padding:0 12px;" placeholder="ten@vidu.vn" value="cuong@jikang.vn" />
+                </div>
+                <div>
+                  <div class="card-sub" style="margin-bottom:5px;color:var(--text-secondary);font-weight:600;">Mật khẩu</div>
+                  <input class="glass-input" type="password" style="width:100%;height:40px;padding:0 12px;" value="••••••••••••" />
+                </div>
+                <button class="btn-primary" style="height:40px;justify-content:center;font-size:13px;margin-top:4px;" onclick="switchPage('dashboard')">Đăng nhập →</button>
+                <div class="card-sub" style="text-align:center;margin-top:4px;">
+                  Chưa có tài khoản? <a href="#" style="color:var(--accent-bright);font-weight:700;" onclick="switchPage('register');return false;">Đăng ký</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="page-view" id="page-register">
+        <div style="flex:1;display:grid;place-items:center;padding:16px;">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,430px);gap:44px;align-items:center;max-width:960px;width:100%;">
+            <div>
+              <span class="jk-wordmark" style="font-size:clamp(42px,4.2vw,56px);cursor:default;">Ji<span>Kang</span></span>
+              <h1 style="font-size:clamp(30px,3.2vw,42px);font-weight:800;margin-top:18px;line-height:1.12;letter-spacing:-0.025em;text-shadow:0 6px 24px rgba(0,0,0,0.65);">Đăng ký tài khoản JKP</h1>
+              <p style="font-size:14px;margin-top:10px;color:var(--text-secondary);max-width:400px;">Khởi tạo tài khoản với đầy đủ quyền sử dụng không gian làm việc JiKang Productivity.</p>
+            </div>
+            <div class="glass-card" style="padding:30px 28px;border-radius:24px;">
+              <div style="display:grid;gap:14px;">
+                <div>
+                  <div class="card-sub" style="margin-bottom:5px;color:var(--text-secondary);font-weight:600;">Email</div>
+                  <input class="glass-input" style="width:100%;height:40px;padding:0 12px;" placeholder="ten@vidu.vn" />
+                </div>
+                <div>
+                  <div class="card-sub" style="margin-bottom:5px;color:var(--text-secondary);font-weight:600;">Mật khẩu <span style="opacity:0.7;font-weight:400;">(12–256 ký tự)</span></div>
+                  <input class="glass-input" type="password" style="width:100%;height:40px;padding:0 12px;" placeholder="Nhập mật khẩu tối thiểu 12 ký tự" />
+                </div>
+                <div>
+                  <div class="card-sub" style="margin-bottom:5px;color:var(--text-secondary);font-weight:600;">Xác nhận mật khẩu</div>
+                  <input class="glass-input" type="password" style="width:100%;height:40px;padding:0 12px;" placeholder="Nhập lại mật khẩu" />
+                </div>
+                <button class="btn-primary" style="height:40px;justify-content:center;font-size:13px;margin-top:4px;" onclick="switchPage('login')">Đăng ký</button>
+                <div class="card-sub" style="text-align:center;margin-top:4px;">
+                  Đã có tài khoản? <a href="#" style="color:var(--accent-bright);font-weight:700;" onclick="switchPage('login');return false;">Đăng nhập</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MOCKUP QUICK AUTH SWITCHER (bottom-left, easy 1-click access to Login / Register) -->
+  <div class="mockup-auth-dock" id="mockupAuthDock" aria-label="Xem nhanh màn hình xác thực">
+    <button class="tab-btn active" data-dock="workspace" onclick="switchPage('dashboard')">Workspace</button>
+    <button class="tab-btn" data-dock="login" onclick="switchPage('login')">Đăng nhập</button>
+    <button class="tab-btn" data-dock="register" onclick="switchPage('register')">Đăng ký</button>
+  </div>
+
+  <!-- FLOATING BOTTOM-RIGHT BAR FOR TASK ASSIGNMENTS (exact real UX) -->
+  <div class="floating-bottom-bar" id="taFloatingBar">
+    <button class="tab-btn active" onclick="switchSubTab('ta','tasks',this)">Tasks</button>
+    <button class="tab-btn" onclick="switchSubTab('ta','stats',this)">Thống kê</button>
+    <button class="tab-btn" onclick="switchSubTab('ta','done',this)">Completed Tasks</button>
+    <button class="btn-outline" style="height:28px;" onclick="toggleEisenLayout()" title="Đổi bố cục 4 cột / 2×2">⊞ 4 cột / 2×2</button>
+  </div>
+
+  <!-- COMMAND PALETTE SEARCH MODAL (Ctrl+F) -->
+  <div class="modal-backdrop" id="searchModal" onclick="if(event.target===this) closeModal('searchModal')">
+    <div class="glass-modal">
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <span style="color:var(--accent-bright);">🔍</span>
+        <input id="searchInput" oninput="filterSearch(this.value)" placeholder="Tìm trang trong JKP (hỗ trợ không dấu)…"
+          style="flex:1;background:transparent;border:none;color:#fff;font-size:13px;outline:none;font-family:inherit;" />
+        <button class="btn-outline" style="height:26px;" onclick="closeModal('searchModal')">Esc</button>
+      </div>
+      <div class="grid-2" id="searchResults" style="padding:12px;max-height:60vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- TODAY BLOCKING DETAIL MODAL -->
+  <div class="modal-backdrop" id="todayBlockingModal" onclick="if(event.target===this) closeModal('todayBlockingModal')">
+    <div class="glass-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <strong>Chi tiết Blocking hôm nay (Chủ nhật, 20/12/2026)</strong>
+        <button class="btn-outline" style="height:26px;" onclick="closeModal('todayBlockingModal')">✕</button>
+      </div>
+      <div style="padding:14px 18px;display:grid;gap:10px;">
+        <div style="display:flex;justify-content:space-between;"><span class="pill pill-violet">Lịch mặc định</span><button class="btn-primary">+ Thêm khung giờ</button></div>
+        <div class="table-wrap">
+          <table class="g-table">
+            <thead><tr><th>Bắt đầu</th><th>Kết thúc</th><th>Khối</th><th>Ghi chú</th><th>Xóa</th></tr></thead>
+            <tbody>
+              <tr><td>09:00</td><td>11:30</td><td><span class="pill pill-mono pill-violet">JKP_DEV</span></td><td>Mockup v2</td><td><button class="btn-outline btn-danger-outline" style="height:24px;">Xóa</button></td></tr>
+              <tr><td>14:00</td><td>16:30</td><td><span class="pill pill-mono pill-violet">DEEP_WORK</span></td><td>Design System</td><td><button class="btn-outline btn-danger-outline" style="height:24px;">Xóa</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHORTCUT CUSTOMIZER MODAL -->
+  <div class="modal-backdrop" id="shortcutModal" onclick="if(event.target===this) closeModal('shortcutModal')">
+    <div class="glass-modal" style="max-width:460px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <strong>Tùy chỉnh lối tắt (F1 – F3)</strong>
+        <button class="btn-outline" style="height:26px;" onclick="closeModal('shortcutModal')">✕</button>
+      </div>
+      <div style="padding:16px 18px;display:grid;gap:10px;">
+        <div><div class="card-sub" style="margin-bottom:4px;">F1 — Lối tắt 1</div><select class="glass-select" style="width:100%;"><option>Pomodoro</option><option>Daily</option><option>Task Assignment</option></select></div>
+        <div><div class="card-sub" style="margin-bottom:4px;">F2 — Lối tắt 2</div><select class="glass-select" style="width:100%;"><option>Daily</option><option>Action Plan</option></select></div>
+        <div><div class="card-sub" style="margin-bottom:4px;">F3 — Lối tắt 3</div><select class="glass-select" style="width:100%;"><option>Task Assignment</option><option>Blocking</option></select></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;"><button class="btn-outline" onclick="closeModal('shortcutModal')">Hủy</button><button class="btn-primary" onclick="closeModal('shortcutModal')">Lưu lối tắt</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATUS MANAGER MODAL -->
+  <div class="modal-backdrop" id="statusManagerModal" onclick="if(event.target===this) closeModal('statusManagerModal')">
+    <div class="glass-modal" style="max-width:520px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.12);">
+        <strong>Quản lý trạng thái đánh dấu</strong>
+        <button class="btn-outline" style="height:26px;" onclick="closeModal('statusManagerModal')">✕</button>
+      </div>
+      <div style="padding:16px 18px;display:grid;gap:10px;">
+        <div class="list-item"><span><span class="pill pill-ok">FIN</span> Hoàn thành</span><span class="card-sub">Mặc định</span></div>
+        <div class="list-item"><span><span class="pill pill-warn">PART</span> Một phần</span><span class="card-sub">Mặc định</span></div>
+        <div class="list-item"><span><span class="pill pill-violet">REST</span> Nghỉ</span><span class="card-sub">Mặc định</span></div>
+        <div class="list-item"><span><span class="pill pill-info">🔒 COMPLETED EARLY</span> Hoàn thành sớm</span><span class="card-sub">Hệ thống</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const routeGroupMap = {
+      'dashboard': null,
+      'action-plan': 'plan', 'action-logs': 'plan', 'plan-tracking': 'plan', 'performance-report': 'plan',
+      'task-assignments': 'work', 'quarter-projects': 'work', 'projects': 'work',
+      'blocking': 'time', 'block-catalog': 'time', 'pomodoro': 'time',
+      'learning': 'learning', 'knowledge': 'learning',
+      'finance-overview': 'finance', 'finance-transactions': 'finance',
+      'reflections': 'personal', 'account': 'personal', 'settings': 'personal',
+      'audit-events': 'admin', 'feature-policies': 'admin',
+      'login': null, 'register': null
+    };
+
+    const searchIndex = [
+      { id: 'dashboard', label: 'Tổng quan (Logo JiKang)', group: 'Chính' },
+      { id: 'performance-report', label: 'Báo cáo hiệu suất', group: 'Kế hoạch 3 năm' },
+      { id: 'action-plan', label: 'Action Plan', group: 'Kế hoạch 3 năm' },
+      { id: 'action-logs', label: 'Action Log', group: 'Kế hoạch 3 năm' },
+      { id: 'plan-tracking', label: 'Plan Tracking (Daily / Weekly / Monthly / Quarterly / Yearly / Triennially)', group: 'Kế hoạch 3 năm' },
+      { id: 'task-assignments', label: 'Task Assignment', group: 'Công việc' },
+      { id: 'quarter-projects', label: 'Dự án quý', group: 'Công việc' },
+      { id: 'projects', label: 'Dự án', group: 'Công việc' },
+      { id: 'blocking', label: 'Thiết lập Blocking', group: 'Thời gian' },
+      { id: 'block-catalog', label: 'Danh mục khối', group: 'Thời gian' },
+      { id: 'pomodoro', label: 'Pomodoro', group: 'Thời gian' },
+      { id: 'learning', label: 'Lộ trình học tập', group: 'Học tập' },
+      { id: 'knowledge', label: 'Knowledge Backlog', group: 'Học tập' },
+      { id: 'finance-overview', label: 'Tổng quan tài chính', group: 'Tài chính' },
+      { id: 'finance-transactions', label: 'Nhật ký thu chi', group: 'Tài chính' },
+      { id: 'reflections', label: 'Nhật ký cá nhân', group: 'Cá nhân' },
+      { id: 'account', label: 'Tài khoản', group: 'Cá nhân' },
+      { id: 'settings', label: 'Cài đặt cá nhân', group: 'Cá nhân' },
+      { id: 'audit-events', label: 'Lịch sử thao tác', group: 'Quản trị' },
+      { id: 'feature-policies', label: 'Quản trị chức năng', group: 'Quản trị' },
+      { id: 'login', label: 'Đăng nhập', group: 'Public' },
+      { id: 'register', label: 'Đăng ký', group: 'Public' }
+    ];
+
+    function switchPage(pageId) {
+      closeDropdowns(); closePopovers();
+      document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById('page-' + pageId);
+      if (target) { void target.offsetWidth; target.classList.add('active'); }
+
+      const activeGroup = routeGroupMap[pageId];
+      document.querySelectorAll('.nav-pill[data-group-btn]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.groupBtn === activeGroup);
+      });
+
+      const isAuth = pageId === 'login' || pageId === 'register';
+      document.getElementById('mainHeader').style.display = isAuth ? 'none' : 'flex';
+      document.getElementById('taFloatingBar').classList.toggle('show', pageId === 'task-assignments');
+      document.querySelectorAll('#mockupAuthDock .tab-btn').forEach(b => {
+        const key = b.dataset.dock;
+        b.classList.toggle('active', (key === 'login' && pageId === 'login') || (key === 'register' && pageId === 'register') || (key === 'workspace' && !isAuth));
+      });
+    }
+
+    const trackingNames = { DAY: 'Daily', WEEK: 'Weekly', MONTH: 'Monthly', QUARTER: 'Quarterly', YEAR: 'Yearly', TRIENNIALLY: 'Triennially' };
+    function openTracking(type) {
+      switchPage('plan-tracking');
+      document.getElementById('trackingSheetTitle').textContent = trackingNames[type] || 'Daily';
+      const order = ['DAY','WEEK','MONTH','QUARTER','YEAR','TRIENNIALLY'];
+      document.querySelectorAll('#trackingPeriodTabs .tab-btn').forEach((b, i) => b.classList.toggle('active', order[i] === type));
+    }
+
+    function switchSubTab(prefix, tabId, btn) {
+      if (btn && btn.parentElement) {
+        btn.parentElement.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      }
+      document.querySelectorAll(`[id^="${prefix}-tab-"]`).forEach(p => p.classList.remove('active'));
+      const pane = document.getElementById(`${prefix}-tab-${tabId}`);
+      if (pane) pane.classList.add('active');
+    }
+
+    function toggleEisenLayout() {
+      const g = document.getElementById('eisenGrid');
+      g.className = g.className === 'eisen-grid-4' ? 'eisen-grid-2x2' : 'eisen-grid-4';
+    }
+
+    function cycleTrack(btn) {
+      if (btn.classList.contains('st-fin')) { btn.className = 'track-cell st-part'; btn.textContent = 'PART'; }
+      else if (btn.classList.contains('st-part')) { btn.className = 'track-cell st-rest'; btn.textContent = 'REST'; }
+      else if (btn.classList.contains('st-rest')) { btn.className = 'track-cell'; btn.textContent = '·'; }
+      else { btn.className = 'track-cell st-fin'; btn.textContent = 'FIN'; }
+    }
+
+    function toggleDropdown(btn) {
+      const wrap = btn.closest('.nav-item-wrap');
+      const wasOpen = wrap.classList.contains('open');
+      closeDropdowns(); closePopovers();
+      if (!wasOpen) wrap.classList.add('open');
+    }
+    function closeDropdowns() { document.querySelectorAll('.nav-item-wrap.open').forEach(el => el.classList.remove('open')); }
+    function togglePopover(id) {
+      closeDropdowns();
+      const el = document.getElementById(id);
+      const wasOpen = el.classList.contains('open');
+      closePopovers();
+      if (!wasOpen) el.classList.add('open');
+    }
+    function closePopovers() { document.querySelectorAll('.popover-panel.open').forEach(el => el.classList.remove('open')); }
+    function openModal(id) { closeDropdowns(); closePopovers(); document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function openSearch() {
+      openModal('searchModal');
+      filterSearch('');
+      setTimeout(() => document.getElementById('searchInput').focus(), 30);
+    }
+    function filterSearch(q) {
+      const t = q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const list = searchIndex.filter(x => (x.label + ' ' + x.group).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(t));
+      document.getElementById('searchResults').innerHTML = list.map(p => `
+        <button class="list-item" style="cursor:pointer;color:inherit;font-family:inherit;text-align:left;" onclick="switchPage('${p.id}'); closeModal('searchModal');">
+          <strong>${p.label}</strong>
+          <span class="pill pill-violet">${p.group}</span>
+        </button>
+      `).join('');
+    }
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.nav-item-wrap')) closeDropdowns();
+      if (!e.target.closest('.header-icon-btn') && !e.target.closest('.popover-panel')) closePopovers();
+    });
+
+    window.addEventListener('keydown', e => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openSearch(); }
+      else if (e.key === 'Escape') { document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open')); closeDropdowns(); closePopovers(); }
+      else if (e.key === 'F1') { e.preventDefault(); switchPage('pomodoro'); }
+      else if (e.key === 'F2') { e.preventDefault(); openTracking('DAY'); }
+      else if (e.key === 'F3') { e.preventDefault(); switchPage('task-assignments'); }
+    });
+
+    // Interactive Pomodoro Timer
+    let pomoSec = 25 * 60, pomoHandle = null;
+    function renderPomo() {
+      const m = String(Math.floor(pomoSec / 60)).padStart(2, '0');
+      const s = String(pomoSec % 60).padStart(2, '0');
+      document.getElementById('pomoDigits').textContent = `${m}:${s}`;
+      document.getElementById('pomoRingArc').style.strokeDashoffset = String(578 * (pomoSec / (25 * 60)));
+    }
+    function togglePomo() {
+      if (pomoHandle) {
+        clearInterval(pomoHandle); pomoHandle = null;
+        document.getElementById('pomoStartBtn').textContent = '▶ Tiếp tục';
+        document.getElementById('pomoStatus').textContent = 'Đang tạm dừng';
+      } else {
+        pomoHandle = setInterval(() => { if (pomoSec > 0) { pomoSec--; renderPomo(); } else togglePomo(); }, 1000);
+        document.getElementById('pomoStartBtn').textContent = '⏸ Tạm dừng';
+        document.getElementById('pomoStatus').textContent = 'Đang chạy';
+      }
+    }
+    function resetPomo() {
+      if (pomoHandle) togglePomo();
+      pomoSec = 25 * 60; renderPomo();
+      document.getElementById('pomoStartBtn').textContent = '▶ Bắt đầu tập trung';
+      document.getElementById('pomoStatus').textContent = 'Sẵn sàng bắt đầu';
+    }
+  </script>
+</body>
+</html>

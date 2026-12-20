@@ -21,6 +21,11 @@ const [owner, other] = accounts;
 const route = '/finance/transactions';
 const categoriesRoute = '/finance/categories';
 const december = { from: '2026-12-01', through: '2026-12-31' };
+const expenseLabels = new Map([
+  ['mandatory', 'Chi phí bắt buộc'], ['food', 'Ăn uống'], ['household', 'Đồ dùng sinh hoạt'],
+  ['education-career', 'Học tập, nghề nghiệp'], ['health-equipment', 'Sức khỏe, thiết bị'], ['entertainment-gifts', 'Giải trí, quà tặng'],
+]);
+const fundLabels = new Map([['tuition', 'Học phí Đại học'], ['bike', 'Bike']]);
 
 describe('US-10 finance transactions', () => {
   let app: INestApplication;
@@ -33,7 +38,8 @@ describe('US-10 finance transactions', () => {
   let categories: FinanceCategory[];
   let now = new Date('2026-12-04T10:00:00Z');
   const client = () => request(app.getHttpServer());
-  const category = (code: string) => categories.find(item => item.code === code)!.id;
+  const category = (code: string) =>
+    categories.find(item => item.code === code || item.label === expenseLabels.get(code) || item.label === fundLabels.get(code))!.id;
   const submit = (payload: object, cookie = ownerCookie) => client().post(route).set('Cookie', cookie).send(payload);
   const list = (query: object, cookie = ownerCookie) => client().get(route).set('Cookie', cookie).query(query);
   const patch = (id: string, payload: object, cookie = ownerCookie) =>
@@ -68,8 +74,16 @@ describe('US-10 finance transactions', () => {
       client().get(categoriesRoute).set('Cookie', ownerCookie).expect(200),
       client().get(categoriesRoute).set('Cookie', ownerCookie).expect(200),
     ]);
-    categories = responses[0].body.items;
-    expect(responses[1].body.items).toEqual(categories);
+    expect(responses[1].body).toEqual(responses[0].body);
+    expect(responses[0].body.items.map((item: FinanceCategory) => item.label)).toEqual(['Thu nhập']);
+    for (const label of expenseLabels.values()) {
+      await client().post('/finance/expense-categories').set('Cookie', ownerCookie).send({ label }).expect(201);
+    }
+    await client().post('/finance/expense-categories').set('Cookie', otherCookie).send({ label: 'Ăn uống' }).expect(201);
+    for (const label of fundLabels.values()) {
+      await client().post('/finance/funds').set('Cookie', ownerCookie).send({ label }).expect(201);
+    }
+    categories = (await client().get(categoriesRoute).set('Cookie', ownerCookie).expect(200)).body.items;
   });
 
   beforeEach(async () => {
@@ -92,7 +106,7 @@ describe('US-10 finance transactions', () => {
   it('TC01 initializes the JKF catalog and records four distinct flows with exact VND totals', async () => {
     expect(categories.map(({ label }) => label)).toEqual([
       'Thu nhập', 'Chi phí bắt buộc', 'Ăn uống', 'Đồ dùng sinh hoạt', 'Học tập, nghề nghiệp',
-      'Sức khỏe, thiết bị', 'Giải trí, quà tặng', 'Dự phòng khẩn cấp', 'Mua nhà', 'Học phí Đại học', 'Bike', 'Car',
+      'Sức khỏe, thiết bị', 'Giải trí, quà tặng', 'Học phí Đại học', 'Bike',
     ]);
     const funds = categories.filter(({ group }) => group === 'FUND');
     for (const type of ['FUND_DEPOSIT', 'FUND_WITHDRAWAL']) {

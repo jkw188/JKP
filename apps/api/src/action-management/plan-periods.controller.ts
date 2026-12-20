@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiOkResponse,
   ApiQuery, ApiTags, ApiUnauthorizedResponse,
@@ -44,5 +44,13 @@ export class PlanPeriodsController {
   setSchedule(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     const { startDate } = validate(planScheduleInputSchema, body);
     return this.periods.configureThreeYearSchedule(user.userId, startDate);
+  }
+
+  @Post('schedule')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiBody({ schema: openApiSchema(planScheduleInputSchema) })
+  createSchedule(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    const { startDate } = validate(planScheduleInputSchema, body);
+    return this.periods.configureThreeYearSchedule(user.userId, startDate, true);
   }
 }

@@ -32,6 +32,11 @@ export class QuarterProjectsController {
     return { items: await this.projects.list(user.userId) };
   }
 
+  @Get('fields')
+  async fields(@CurrentUser() user: SessionUser) {
+    return { items: await this.projects.listFields(user.userId) };
+  }
+
   @Post()
   @RequirePermissions(Permission.QuarterProjectWrite)
   @ApiBody({ schema: openApiSchema(quarterProjectCreateSchema) })
@@ -41,6 +46,14 @@ export class QuarterProjectsController {
   @ApiConflictResponse({ description: 'Project code already used in the account' })
   create(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.projects.create(user.userId, validate(quarterProjectCreateSchema, body));
+  }
+
+  @Post(':projectId/link')
+  @RequirePermissions(Permission.QuarterProjectWrite)
+  @ApiBody({ schema: openApiSchema(quarterProjectCreateSchema) })
+  @ApiCreatedResponse({ schema: projectSchema })
+  link(@Param('projectId', projectIdPipe) projectId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.projects.link(user.userId, projectId, validate(quarterProjectCreateSchema, body));
   }
 
   @Get(':projectId')

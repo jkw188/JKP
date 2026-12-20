@@ -11,7 +11,7 @@ export const eventLabels = {
   ACTION_PERIOD_STATUS_CHANGED: 'Đổi trạng thái Action theo kỳ',
 } satisfies Record<AuditEventDto['eventType'], string>;
 
-const stateLabels = {
+const stateLabels: Record<string, string> = {
   ENABLED: 'Bật',
   LOCKED: 'Khóa',
   DISABLED: 'Tắt',
@@ -67,8 +67,8 @@ export function AuditEventDetails({ eventId, timeZone }: { eventId: string; time
     ...('periodId' in details
       ? [{ label: 'ID kỳ', value: details.periodId }]
       : [{ label: 'Revision', value: details.revision }]),
-    { label: 'Trước', value: details.before === null ? 'Trống' : stateLabels[details.before] },
-    { label: 'Sau', value: details.after === null ? 'Trống' : stateLabels[details.after] },
+    { label: 'Trước', value: details.before === null ? 'Trống' : (stateLabels[details.before] ?? details.before) },
+    { label: 'Sau', value: details.after === null ? 'Trống' : (stateLabels[details.after] ?? details.after) },
   ];
   return (
     <dl id={`audit-detail-${eventId}`} className={`${style} grid gap-3 sm:grid-cols-2`}>

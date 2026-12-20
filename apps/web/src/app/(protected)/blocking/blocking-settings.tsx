@@ -14,6 +14,7 @@ import {
 import { useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import {
@@ -56,15 +57,22 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
   canWrite: boolean; initialWeekday?: BlockingWeekday; initialSlot?: number;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [schedule, setSchedule] = useState<BlockingSchedule>();
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [activeRow, setActiveRow] = useState<number>();
   const [newRowIndex, setNewRowIndex] = useState<number>();
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setErrorNotice] = useState<string | ApiError>();
-  const [notice, setNotice] = useState('');
+  const [error, setErrorState] = useState<string | ApiError>();
   const [stale, setStale] = useState(false);
+  const setNotice = useCallback((message: string) => {
+    if (message) toast.success(message);
+  }, [toast]);
+  const setErrorNotice = useCallback((next?: string | ApiError) => {
+    setErrorState(next);
+    if (next) toast.error(typeof next === 'string' ? next : next.message);
+  }, [toast]);
   const [picker, setPicker] = useState<number>();
   const [noteRow, setNoteRow] = useState<number>();
   const [highlightedSlots, setHighlightedSlots] = useState<ReadonlySet<string>>(() => new Set());
@@ -619,12 +627,7 @@ export function BlockingSettings({ canWrite, initialWeekday, initialSlot }: {
         </ButtonLink>
       </div>
       {disabled && <p role="status" className="text-sm text-slate-600">Đang xử lý…</p>}
-      {error && <p role="alert" className="text-sm text-red-700">
-        {typeof error === 'string' ? error : error.message}
-        {error instanceof ApiError && error.status === 401 && <> <Link className="underline" href="/login">Đăng nhập lại</Link></>}
-      </p>}
       {error && !schedule && <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Thử lại</Button>}
-      {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
       {canWrite && schedule && <p className="text-sm text-slate-600">
         Bấm đúp vào khung giờ để sửa, bấm đúp ngày trống hoặc nhấn ↓ ở dòng cuối để thêm. Chuyển sang khung giờ khác hoặc nhấn Enter để tự lưu, Esc để hủy.
       </p>}

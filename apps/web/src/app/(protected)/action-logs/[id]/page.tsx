@@ -1,4 +1,4 @@
-import { calendarDateFormatter, type ActionLogDto } from '@jkp/contracts';
+import { calendarDateFormatter, type ActionLogDto, type ActionLogProjects } from '@jkp/contracts';
 import type { Metadata } from 'next';
 import { getEffectivePreferences } from '@/lib/session';
 import { logGet, requireLogAccess } from '../action-log-data';
@@ -11,9 +11,10 @@ export default async function ActionLogDetailPage({ params }: { params: Promise<
   const { state, canWrite } = await requireLogAccess();
   if (state === 'DISABLED') return <ActionLogNotice disabled />;
   const { id } = await params;
-  const [log, { timeZone }] = await Promise.all([
+  const [log, { timeZone }, projects] = await Promise.all([
     logGet<ActionLogDto>(`/action-logs/${encodeURIComponent(id)}`), getEffectivePreferences(),
+    logGet<ActionLogProjects>('/action-logs/projects'),
   ]);
   return <ActionLogDetail key={log.id} initialLog={log} canWrite={canWrite} locked={state === 'LOCKED'}
-    timeZone={timeZone} today={calendarDateFormatter(timeZone)(new Date())} />;
+    timeZone={timeZone} today={calendarDateFormatter(timeZone)(new Date())} projects={projects} />;
 }

@@ -12,6 +12,11 @@ const nameSchema = z.string({ error: 'Nhập tên.' }).trim().min(1, 'Nhập tê
   .refine(value => !value.includes('\0'), 'Tên chứa ký tự không hợp lệ.');
 const descriptionSchema = z.string({ error: 'Nhập mô tả hợp lệ.' })
   .refine(value => !value.includes('\0'), 'Mô tả chứa ký tự không hợp lệ.');
+const invalidSourceUrl = 'Nhập đường dẫn nguồn bắt đầu bằng http:// hoặc https://.';
+const sourceUrlSchema = z.string({ error: invalidSourceUrl }).trim()
+  .regex(/^https?:\/\//i, invalidSourceUrl)
+  .pipe(z.url({ protocol: /^https?$/, error: invalidSourceUrl }))
+  .refine(url => !/[\u0000-\u001f\u007f]/.test(url), invalidSourceUrl);
 
 export const projectDateRangeMessage = 'Ngày dự kiến kết thúc phải từ ngày bắt đầu trở đi.';
 const projectDateRangeIssue = { path: ['targetDate'], message: projectDateRangeMessage };
@@ -23,6 +28,7 @@ const updateMessage = 'Nhập ít nhất một trường cần sửa.';
 const projectFields = z.strictObject({
   name: nameSchema,
   description: descriptionSchema.nullish(),
+  sourceUrl: sourceUrlSchema.nullish(),
   status: projectStatusSchema.optional(),
   startDate: calendarDateSchema.nullish(),
   targetDate: calendarDateSchema.nullish(),
@@ -51,6 +57,7 @@ export const projectDtoSchema = projectFields.extend({
   id: z.uuid(),
   accountId: z.uuid(),
   description: descriptionSchema.nullable(),
+  sourceUrl: sourceUrlSchema.nullable(),
   status: projectStatusSchema,
   startDate: calendarDateSchema.nullable(),
   targetDate: calendarDateSchema.nullable(),
@@ -67,7 +74,18 @@ export const projectPageSchema = z.strictObject({
   nextCursor: projectCursorSchema.nullable(),
 });
 export const milestoneListSchema = z.strictObject({ items: z.array(milestoneDtoSchema) });
-export const projectDetailSchema = z.strictObject({ project: projectDtoSchema, milestones: z.array(milestoneDtoSchema) });
+export const projectQuarterLinkSchema = z.strictObject({
+  productId: z.uuid(),
+  quarterProjectId: z.uuid(),
+  quarterLabel: z.string(),
+  quarterProjectName: z.string().nullable(),
+  quarterProjectCode: z.string().nullable(),
+  field: z.string(),
+});
+export const projectDetailSchema = z.strictObject({
+  project: projectDtoSchema,
+  linkedQuarterProducts: z.array(projectQuarterLinkSchema),
+});
 
 export type ProjectCreate = z.infer<typeof projectCreateSchema>;
 export type ProjectUpdate = z.infer<typeof projectUpdateSchema>;
@@ -79,6 +97,7 @@ export type ProjectDto = z.infer<typeof projectDtoSchema>;
 export type MilestoneDto = z.infer<typeof milestoneDtoSchema>;
 export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 export type ProjectPage = z.infer<typeof projectPageSchema>;
+export type ProjectQuarterLinkDto = z.infer<typeof projectQuarterLinkSchema>;
 export type ProjectDetailDto = z.infer<typeof projectDetailSchema>;
 export type MilestoneList = z.infer<typeof milestoneListSchema>;
 

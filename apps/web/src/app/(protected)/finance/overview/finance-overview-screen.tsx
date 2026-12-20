@@ -1,15 +1,23 @@
 'use client';
 
-import { financeMonthSchema, type FinanceOverview } from '@jkp/contracts';
-import { RefreshCw } from 'lucide-react';
+import { financeMonthSchema, type FinanceFund, type FinanceOverview } from '@jkp/contracts';
+import { Plus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
-import { BudgetForm, FundForm, ReconciliationForm, TrackingForm, type SaveFinance } from './finance-forms';
+import { BudgetAllocationTable } from './budget-allocation-table';
+import { ExpenseCategoriesPanel } from './expense-categories-panel';
+import { FundFormRow, ReconciliationForm, TrackingForm, type SaveFinance } from './finance-forms';
 
-const tabs = { overview: 'Tổng quan', budget: 'Ngân sách', funds: 'Quỹ', reconciliation: 'Đối chiếu số dư' } as const;
+const tabs = {
+  overview: 'Tổng quan',
+  budget: 'Ngân sách',
+  expenseCategories: 'Danh mục khoản chi',
+  funds: 'Quỹ',
+  reconciliation: 'Đối chiếu số dư',
+} as const;
 type FinanceTab = keyof typeof tabs;
 type OverviewResult = { key: string } & ({ data: FinanceOverview; error?: never } | { data?: never; error: string });
 const formatVnd = new Intl.NumberFormat('vi-VN');
@@ -85,41 +93,81 @@ function BudgetTable({ data }: { data: FinanceOverview }) {
   );
 }
 
-function FundsPanel({ data, canWrite, save }: { data: FinanceOverview; canWrite: boolean; save: SaveFinance }) {
-  const [editor, setEditor] = useState<string | null>(canWrite && !data.tracking ? 'tracking' : null);
+function FundsPanel({ data, canWrite, saving, save }: { data: FinanceOverview; canWrite: boolean; saving: boolean; save: SaveFinance }) {
+  const [editor, setEditor] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const closeEditor = () => setEditor(null);
+  const actionsDisabled = saving || editor !== null;
+
+  function openEditor(id: string) {
+    if (actionsDisabled) return;
+    setError('');
+    setEditor(id);
+  }
+
+  async function removeFund(fund: FinanceFund) {
+    if (!window.confirm(`Xóa quỹ “${fund.label}”? Nếu quỹ còn tiền, toàn bộ số dư sẽ được rút về tiền ngoài quỹ.`)) return;
+    setError('');
+    await save(`/funds/${fund.categoryId}`, 'DELETE', undefined, `Đã xóa quỹ ${fund.label}.`, setError);
+  }
+
   return (
     <div className="space-y-5">
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Thiết lập theo dõi</h2>
-          {canWrite && editor !== 'tracking' && <Button type="button" variant="outline" disabled={editor !== null}
-            onClick={() => setEditor('tracking')}>{data.tracking ? 'Sửa thiết lập' : 'Thiết lập theo dõi'}</Button>}
+          {canWrite && editor !== 'tracking' && <Button type="button" variant="outline" disabled={actionsDisabled}
+            onClick={() => openEditor('tracking')}>{data.tracking ? 'Sửa thiết lập' : 'Thiết lập theo dõi'}</Button>}
         </div>
         {editor === 'tracking' ? <TrackingForm tracking={data.tracking} save={save} onCancel={closeEditor} /> : data.tracking ? <Metrics values={[
           ['Ngày bắt đầu theo dõi', displayDate(data.tracking.startDate)], ['Tiền ngoài quỹ đầu kỳ', money(data.tracking.outsideOpeningVnd)],
         ]} /> : <p className="text-sm text-slate-600">Chưa thiết lập ngày bắt đầu theo dõi.</p>}
       </section>
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Số dư và mục tiêu quỹ</h2>
-        <p className="text-sm text-slate-600">Số dư chốt ngày {displayDate(data.periodEnd)}.</p>
-        <div className="grid gap-4 lg:grid-cols-2">
-          {data.funds.map(fund => (
-            <section key={fund.categoryId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-semibold">{fund.label}</h3>
-                {canWrite && editor !== fund.categoryId && <Button type="button" variant="outline" disabled={editor !== null}
-                  aria-label={`Sửa quỹ ${fund.label}`} onClick={() => setEditor(fund.categoryId)}>Sửa quỹ</Button>}
-              </div>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                {[
-                  ['Số dư', money(fund.balanceVnd)], ['Còn thiếu', money(fund.targetRemainingVnd)], ['Tiến độ', ratio(fund.progressRatio)],
-                  ['Số dư đầu kỳ', money(fund.openingVnd)], ['Mục tiêu', money(fund.targetVnd)],
-                ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}
-              </dl>
-              {editor === fund.categoryId && <FundForm fund={fund} save={save} onCancel={closeEditor} />}
-            </section>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Số dư và mục tiêu quỹ</h2>
+            {data.balances && data.funds.length > 0 && <p className="text-sm text-slate-600">Số dư chốt ngày {displayDate(data.periodEnd)}.</p>}
+          </div>
+          {canWrite && <Button type="button" disabled={actionsDisabled} onClick={() => openEditor('new')}>
+            <Plus size={16} aria-hidden="true" /> Thêm quỹ
+          </Button>}
+        </div>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm" aria-label="Số dư và mục tiêu quỹ">
+            <thead className="whitespace-nowrap border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className="px-3 py-3">Tên quỹ</th>
+                {['Số dư đầu kỳ', 'Mục tiêu', 'Số dư', 'Còn thiếu', 'Tiến độ'].map(label =>
+                  <th key={label} scope="col" className="px-3 py-3 text-right">{label}</th>)}
+                {canWrite && <th scope="col" className="px-3 py-3 text-right">Thao tác</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {editor === 'new' && <FundFormRow key="new" save={save} onCancel={closeEditor} />}
+              {data.funds.length === 0 && editor !== 'new' && (
+                <tr><td colSpan={canWrite ? 7 : 6} className="px-3 py-5 text-center text-slate-600">Chưa có quỹ nào.</td></tr>
+              )}
+              {data.funds.map(fund => editor === fund.categoryId ? (
+                <FundFormRow key={fund.categoryId} fund={fund} save={save} onCancel={closeEditor} />
+              ) : (
+                <tr key={fund.categoryId} onDoubleClick={canWrite ? () => openEditor(fund.categoryId) : undefined} className="hover:bg-slate-50">
+                  <th scope="row" className="min-w-36 px-3 py-3 font-medium wrap-anywhere">{fund.label}</th>
+                  {[fund.openingVnd, fund.targetVnd, fund.balanceVnd, fund.targetRemainingVnd].map((value, index) => (
+                    <td key={index} className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{money(value)}</td>
+                  ))}
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{ratio(fund.progressRatio)}</td>
+                  {canWrite && <td className="whitespace-nowrap px-3 py-2 text-right" onDoubleClick={event => event.stopPropagation()}>
+                    <button type="button" disabled={actionsDisabled} aria-label={`Sửa quỹ ${fund.label}`} onClick={() => openEditor(fund.categoryId)}
+                      className="min-h-9 rounded px-2 font-semibold text-teal-800 hover:underline disabled:opacity-50">Sửa</button>
+                    <button type="button" disabled={actionsDisabled} aria-label={`Xóa quỹ ${fund.label}`} onClick={() => void removeFund(fund)}
+                      className="min-h-9 rounded px-2 font-semibold text-red-700 hover:underline disabled:opacity-50">Xóa</button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
@@ -182,7 +230,9 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
     setSaving(true);
     setStatus('');
     try {
-      await api(`/finance${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      await api(`/finance${path}`, body === undefined
+        ? { method }
+        : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       setStatus(message);
       setRevision(value => value + 1);
     } catch (error) {
@@ -196,6 +246,7 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
   };
 
   const data = current?.data;
+  const usesSingleMonth = tab === 'overview' || tab === 'funds' || tab === 'reconciliation';
   return (
     <section className="finance-overview-page workspace-page">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -210,21 +261,42 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
           ))}
         </nav>
         <div className="flex flex-wrap items-end gap-2">
-        <label className="space-y-1.5 text-sm font-semibold">
-          <span className="block">Tháng</span>
-          <input type="month" required value={month} className="form-input" aria-invalid={!validMonth} disabled={saving}
-            onChange={event => { setMonth(event.target.value); setStatus(''); }} />
-        </label>
-        <Button variant="outline" disabled={saving || !validMonth} onClick={() => { setStatus(''); setRevision(value => value + 1); }}>
+        {usesSingleMonth && (
+          <label className="space-y-1.5 text-sm font-semibold">
+            <span className="block">Tháng</span>
+            <input type="month" required value={month} className="form-input" aria-invalid={!validMonth} disabled={saving}
+              onChange={event => { setMonth(event.target.value); setStatus(''); }} />
+          </label>
+        )}
+        <Button variant="outline" disabled={saving || (usesSingleMonth && !validMonth)} onClick={() => { setStatus(''); setRevision(value => value + 1); }}>
           <RefreshCw size={16} aria-hidden="true" /> Tải lại
         </Button>
         </div>
       </div>
       {status && <p role="status" className="text-sm font-medium text-teal-800">{status}</p>}
-      {!validMonth && <p role="alert" className="text-sm text-red-700">Chọn tháng hợp lệ để xem số liệu.</p>}
-      {validMonth && !current && <p role="status" className="text-sm text-slate-600">Đang tải số liệu…</p>}
-      {current?.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
-      {data && <div key={`${key}:${tab}`} className="workspace-panel"
+      {usesSingleMonth && !validMonth && <p role="alert" className="text-sm text-red-700">Chọn tháng hợp lệ để xem số liệu.</p>}
+      {usesSingleMonth && validMonth && !current && <p role="status" className="text-sm text-slate-600">Đang tải số liệu…</p>}
+      {usesSingleMonth && current?.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
+      {tab === 'budget' && (
+        <div className="workspace-tabs" role="region" aria-label={tabs.budget}>
+          <BudgetAllocationTable
+            today={today}
+            canWrite={canWrite}
+            reloadToken={revision}
+            onMutated={() => setRevision(value => value + 1)}
+          />
+        </div>
+      )}
+      {tab === 'expenseCategories' && (
+        <div className="workspace-panel" role="region" aria-label={tabs.expenseCategories} tabIndex={0}>
+          <ExpenseCategoriesPanel
+            canWrite={canWrite}
+            reloadToken={revision}
+            onMutated={() => setRevision(value => value + 1)}
+          />
+        </div>
+      )}
+      {usesSingleMonth && data && <div key={`${key}:${tab}`} className="workspace-panel"
         role="region" aria-label={tabs[tab]} tabIndex={0}>
         {tab === 'overview' && <div className="space-y-5">
           <section className="space-y-3">
@@ -242,11 +314,7 @@ export function FinanceOverviewScreen({ today, canWrite }: { today: string; canW
           </section>
           <BudgetTable data={data} />
         </div>}
-        {tab === 'budget' && <div className="space-y-5">
-          {canWrite && <BudgetForm data={data} save={save} />}
-          <BudgetTable data={data} />
-        </div>}
-        {tab === 'funds' && <FundsPanel data={data} canWrite={canWrite} save={save} />}
+        {tab === 'funds' && <FundsPanel data={data} canWrite={canWrite} saving={saving} save={save} />}
         {tab === 'reconciliation' && <ReconciliationPanel data={data} today={today} canWrite={canWrite} save={save} />}
       </div>}
     </section>

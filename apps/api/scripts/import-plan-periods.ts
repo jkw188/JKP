@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { emailSchema, planPeriodInputSchema, type PlanPeriodInput } from '@jkp/contracts';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { seedQuarterProjects } from '../src/action-management/plan-periods.service';
 
 function periodKey(period: Pick<PlanPeriodInput, 'periodType' | 'startDate'>) {
   return `${period.periodType}:${period.startDate}`;
@@ -44,6 +45,10 @@ async function importPeriods(prisma: PrismaClient, email: string, periods: PlanP
         create: { ...key, label, endDate },
         update: { label, endDate },
       });
+    }
+    if (periods.some(period => period.periodType === 'TRIENNIALLY' || period.periodType === 'QUARTER')) {
+      const plans = await tx.planPeriod.findMany({ where: { accountId: account.id, periodType: 'TRIENNIALLY' } });
+      for (const plan of plans) await seedQuarterProjects(tx, plan);
     }
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }

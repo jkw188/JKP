@@ -23,6 +23,38 @@ const daySelection = {
 const readOptions = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
 type StoredDay = Prisma.BlockingDayGetPayload<{ select: typeof daySelection }>;
 const blockSelection = { id: true, code: true, name: true, description: true } satisfies Prisma.BlockSelect;
+const defaultSystemBlocks = [
+  { code: 'SHORT_BREAK', name: 'Nghỉ ngắn', description: 'Khối mặc định cho phiên nghỉ ngắn Pomodoro' },
+  { code: 'LONG_BREAK', name: 'Nghỉ dài', description: 'Khối mặc định cho phiên nghỉ dài Pomodoro' },
+] as const;
+const defaultSystemBlockCodes = new Set<string>(defaultSystemBlocks.map(block => block.code));
+
+export async function ensureDefaultBlocks(db: Prisma.TransactionClient | PrismaService, accountId: string) {
+  const existing = await db.block.findMany({
+    where: { accountId, code: { in: [...defaultSystemBlockCodes] } },
+    select: { code: true },
+  });
+  const presentCodes = new Set(existing.map(block => block.code));
+  const missing = defaultSystemBlocks.filter(block => !presentCodes.has(block.code));
+  if (missing.length === 0) return;
+
+  const existingNames = new Set(
+    (await db.block.findMany({
+      where: { accountId, name: { in: missing.map(block => block.name) } },
+      select: { name: true },
+    })).map(block => block.name),
+  );
+
+  await db.block.createMany({
+    data: missing.map(block => ({
+      accountId,
+      code: block.code,
+      name: existingNames.has(block.name) ? `${block.name} (Pomodoro)` : block.name,
+      description: block.description,
+    })),
+    skipDuplicates: true,
+  });
+}
 
 function rejectBlockWrite(error: unknown): never {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -272,7 +304,8 @@ export class BlockingService {
     return { ...day, revision, slots };
   }
 
-  readBlocks(accountId: string): Promise<Block[]> {
+  async readBlocks(accountId: string): Promise<Block[]> {
+    await ensureDefaultBlocks(this.prisma, accountId);
     return this.prisma.block.findMany({ where: { accountId }, orderBy: { code: 'asc' }, select: blockSelection });
   }
 
@@ -299,6 +332,13 @@ export class BlockingService {
   }
 
   async deleteBlock(accountId: string, id: string): Promise<void> {
+    const existing = await this.prisma.block.findUnique({
+      where: { accountId_id: { accountId, id } },
+      select: { code: true },
+    });
+    if (existing && defaultSystemBlockCodes.has(existing.code)) {
+      throw new BadRequestException(`Khối mặc định "${existing.code}" không thể xóa.`);
+    }
     try {
       await this.prisma.block.delete({ where: { accountId_id: { accountId, id } } });
     } catch (error) {

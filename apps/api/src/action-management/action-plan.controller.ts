@@ -5,8 +5,9 @@ import {
 } from '@nestjs/swagger';
 import {
   actionCreateSchema, actionDtoSchema, actionFieldDtoSchema, actionFieldInputSchema, actionGoalCreateSchema,
-  actionGoalDtoSchema, actionGoalUpdateSchema, actionPlanDtoSchema, actionPlanImportResultSchema,
-  actionPlanImportSchema, actionSearchSchema, actionUpdateSchema, Permission, type SessionUser,
+  actionGoalDtoSchema, actionGoalFieldAssignSchema, actionGoalUpdateSchema, actionPlanDtoSchema,
+  actionPlanImportResultSchema, actionPlanImportSchema, actionSearchSchema, actionUpdateSchema,
+  Permission, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
@@ -20,7 +21,7 @@ const uuid = { type: 'string', format: 'uuid' } as const;
 @ApiCookieAuth('session')
 @ApiUnauthorizedResponse({ description: 'Invalid session' })
 @ApiForbiddenResponse({ description: 'Missing required permission' })
-@ApiBadRequestResponse({ description: 'Invalid input or incompatible field and goal' })
+@ApiBadRequestResponse({ description: 'Invalid input' })
 @RequirePermissions(Permission.ActionPlanRead)
 @Controller('action-plan')
 export class ActionPlanController {
@@ -50,6 +51,14 @@ export class ActionPlanController {
     return this.actionPlan.updateField(user.userId, id, validate(actionFieldInputSchema, body));
   }
 
+  @Delete('fields/:id')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Field not found in the account' })
+  deleteField(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.deleteField(user.userId, id);
+  }
+
   @Post('goals')
   @RequirePermissions(Permission.ActionPlanWrite)
   @ApiBody({ schema: openApiSchema(actionGoalCreateSchema) })
@@ -69,6 +78,37 @@ export class ActionPlanController {
     return this.actionPlan.updateGoal(user.userId, id, validate(actionGoalUpdateSchema, body));
   }
 
+  @Post('goals/:id/fields')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiBody({ schema: openApiSchema(actionGoalFieldAssignSchema) })
+  @ApiOkResponse({ schema: openApiSchema(actionGoalDtoSchema) })
+  @ApiNotFoundResponse({ description: 'Goal or field not found in the account' })
+  assignGoalToField(@Param('id', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.assignGoalToField(user.userId, id, validate(actionGoalFieldAssignSchema, body));
+  }
+
+  @Delete('goals/:id/fields/:fieldId')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiParam({ name: 'fieldId', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Goal or field not found in the account' })
+  unlinkGoalFromField(
+    @Param('id', idPipe) id: string,
+    @Param('fieldId', idPipe) fieldId: string,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.actionPlan.unlinkGoalFromField(user.userId, id, fieldId);
+  }
+
+  @Delete('goals/:id')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'id', schema: uuid })
+  @ApiNotFoundResponse({ description: 'Goal not found in the account' })
+  deleteGoal(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.deleteGoal(user.userId, id);
+  }
+
   @Get('actions')
   @ApiQuery({ name: 'q', type: String, required: false })
   @ApiOkResponse({ schema: openApiListSchema(actionDtoSchema) })
@@ -81,7 +121,7 @@ export class ActionPlanController {
   @RequirePermissions(Permission.ActionPlanWrite)
   @ApiBody({ schema: openApiSchema(actionCreateSchema) })
   @ApiCreatedResponse({ schema: openApiSchema(actionDtoSchema) })
-  @ApiNotFoundResponse({ description: 'Field or goal not found in the account' })
+  @ApiNotFoundResponse({ description: 'Field not found in the account' })
   createAction(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.actionPlan.createAction(user.userId, validate(actionCreateSchema, body));
   }
@@ -91,25 +131,9 @@ export class ActionPlanController {
   @ApiParam({ name: 'actionId', schema: uuid })
   @ApiBody({ schema: { ...openApiSchema(actionUpdateSchema), minProperties: 1 } })
   @ApiOkResponse({ schema: openApiSchema(actionDtoSchema) })
-  @ApiNotFoundResponse({ description: 'Action, field or goal not found in the account' })
+  @ApiNotFoundResponse({ description: 'Action or field not found in the account' })
   updateAction(@Param('actionId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.actionPlan.updateAction(user.userId, id, validate(actionUpdateSchema, body));
-  }
-
-  @Delete('fields/:id')
-  @RequirePermissions(Permission.ActionPlanWrite)
-  @ApiParam({ name: 'id', schema: uuid })
-  @ApiNotFoundResponse({ description: 'Field not found in the account' })
-  deleteField(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
-    return this.actionPlan.deleteField(user.userId, id);
-  }
-
-  @Delete('goals/:id')
-  @RequirePermissions(Permission.ActionPlanWrite)
-  @ApiParam({ name: 'id', schema: uuid })
-  @ApiNotFoundResponse({ description: 'Goal not found in the account' })
-  deleteGoal(@Param('id', idPipe) id: string, @CurrentUser() user: SessionUser) {
-    return this.actionPlan.deleteGoal(user.userId, id);
   }
 
   @Delete('actions/:actionId')
@@ -118,6 +142,24 @@ export class ActionPlanController {
   @ApiNotFoundResponse({ description: 'Action not found in the account' })
   deleteAction(@Param('actionId', idPipe) id: string, @CurrentUser() user: SessionUser) {
     return this.actionPlan.deleteAction(user.userId, id);
+  }
+
+  @Post('actions/:actionId/complete-early')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'actionId', schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(actionDtoSchema) })
+  @ApiNotFoundResponse({ description: 'Action not found in the account' })
+  completeEarly(@Param('actionId', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.completeEarly(user.userId, id);
+  }
+
+  @Delete('actions/:actionId/complete-early')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'actionId', schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(actionDtoSchema) })
+  @ApiNotFoundResponse({ description: 'Action not found in the account' })
+  undoCompleteEarly(@Param('actionId', idPipe) id: string, @CurrentUser() user: SessionUser) {
+    return this.actionPlan.undoCompleteEarly(user.userId, id);
   }
 
   @Post('import')

@@ -5,7 +5,7 @@ import {
   type ProjectListQuery, type ProjectPage, type ProjectUpdate,
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
-import { milestonesByDueDate, serializeMilestone, serializeProject, toDatabaseDate } from './project-management.data';
+import { serializeProject, toDatabaseDate } from './project-management.data';
 
 const pageSize = 25;
 
@@ -34,17 +34,49 @@ export class ProjectsService {
 
   async create(accountId: string, input: ProjectCreate): Promise<ProjectDto> {
     const project = await this.prisma.project.create({
-      data: { ...input, accountId, startDate: toDatabaseDate(input.startDate), targetDate: toDatabaseDate(input.targetDate) },
+      data: {
+        ...input,
+        accountId,
+        startDate: toDatabaseDate(input.startDate),
+        targetDate: toDatabaseDate(input.targetDate),
+      },
     });
     return serializeProject(project);
   }
 
   async detail(accountId: string, projectId: string): Promise<ProjectDetailDto> {
     const project = await this.prisma.project.findUnique({
-      where: { id: projectId, accountId }, include: { milestones: { orderBy: milestonesByDueDate } },
+      where: { id: projectId, accountId },
+      include: {
+        quarterProducts: {
+          orderBy: [{ quarterProject: { quarterPeriod: { startDate: 'desc' } } }, { id: 'asc' }],
+          select: {
+            id: true,
+            field: true,
+            quarterProject: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                quarterPeriod: { select: { label: true } },
+              },
+            },
+          },
+        },
+      },
     });
     if (!project) throw new NotFoundException('Dự án không khả dụng.');
-    return { project: serializeProject(project), milestones: project.milestones.map(serializeMilestone) };
+    return {
+      project: serializeProject(project),
+      linkedQuarterProducts: project.quarterProducts.map(item => ({
+        productId: item.id,
+        quarterProjectId: item.quarterProject.id,
+        quarterLabel: item.quarterProject.quarterPeriod.label,
+        quarterProjectName: item.quarterProject.name,
+        quarterProjectCode: item.quarterProject.code,
+        field: item.field,
+      })),
+    };
   }
 
   async update(accountId: string, projectId: string, input: ProjectUpdate): Promise<ProjectDto> {
@@ -62,8 +94,20 @@ export class ProjectsService {
       where.OR = [{ startDate: null }, { startDate: { lte: targetDate } }];
       dateField = 'targetDate';
     }
-    const [project] = await this.prisma.project.updateManyAndReturn({ where, data: { ...input, startDate, targetDate } });
-    if (project) return serializeProject(project);
+
+    const updated = await this.prisma.$transaction(async db => {
+      const [project] = await db.project.updateManyAndReturn({ where, data: { ...input, startDate, targetDate } });
+      if (!project) return null;
+      if (input.name !== undefined) {
+        await db.quarterProduct.updateMany({
+          where: { linkedProjectId: projectId },
+          data: { name: project.name },
+        });
+      }
+      return project;
+    });
+
+    if (updated) return serializeProject(updated);
     if (dateField && await this.prisma.project.findUnique({ where: scope, select: { id: true } })) {
       throw new BadRequestException({ statusCode: 400, message: projectDateRangeMessage, field: dateField });
     }

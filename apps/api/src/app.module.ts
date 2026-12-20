@@ -5,7 +5,6 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './database/prisma.module';
-import { EvidenceStorageModule } from './evidence-storage/evidence-storage.module';
 import { FeatureControlModule } from './feature-control/feature-control.module';
 import { FinanceModule } from './finance/finance.module';
 import { KnowledgeManagementModule } from './knowledge-management/knowledge-management.module';
@@ -32,7 +31,6 @@ import { PomodoroModule } from './time-management/pomodoro/pomodoro.module';
     AuditLogModule,
     QuarterlyPlanningModule,
     ProjectManagementModule,
-    EvidenceStorageModule,
     FeatureControlModule,
     LearningManagementModule,
     KnowledgeManagementModule,

@@ -1,6 +1,6 @@
 import { Permission, type PermissionCode } from '@jkp/contracts';
 import {
-  BookHeart, BookOpen, Calendar, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardList, Clock,
+  BarChart3, BookHeart, BookOpen, Calendar, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ClipboardList, Clock,
   FolderKanban, History, LayoutDashboard, LibraryBig, NotebookPen, Settings, SlidersHorizontal, Tags, Target, Timer,
   UserRound, Wallet, type LucideIcon,
 } from 'lucide-react';
@@ -39,7 +39,8 @@ const menuGroups = [
 ];
 
 const pages: Page[] = [
-  { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard, keywords: 'dashboard báo cáo' },
+  { href: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard, keywords: 'dashboard' },
+  { href: '/performance-report', label: 'Báo cáo hiệu suất', icon: BarChart3, permissions: [Permission.AnalyticsRead], keywords: 'báo cáo hiệu suất analytics report thống kê' },
   { href: '/action-plan', label: 'Action Plan', icon: ClipboardList, permissions: [Permission.ActionPlanRead], keywords: 'kế hoạch 3 năm cấu hình excel' },
   { href: '/plan-tracking/daily', label: 'Daily', icon: CalendarCheck, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo ngày đánh dấu' },
   { href: '/plan-tracking/weekly', label: 'Weekly', icon: CalendarDays, permissions: [Permission.ActionPlanRead], keywords: 'plan tracking theo tuần đánh dấu' },
@@ -78,7 +79,6 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
     : (page.permissions ?? []).every(has));
   const searchPages: SearchPage[] = visiblePages.map(({ href, label, keywords }) => ({ href, label, keywords }));
   if (actionLogAccess?.canRead) searchPages.push({ href: '/action-logs', label: 'Action Log', keywords: 'nhật ký action' });
-  if (actionLogAccess?.canRead && actionLogAccess.canWrite) searchPages.push({ href: '/action-logs/new', label: 'Ghi Action Log' });
   const linksByPath = new Map(visiblePages.map(page => [page.href, page]));
   const groups = menuGroups.flatMap(({ id, label, icon: GroupIcon, paths }) => {
     const groupPages = paths.flatMap(path => {
@@ -103,7 +103,14 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
   const shell = (
     <div className="workspace-shell grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden md:grid-cols-[216px_minmax(0,1fr)] md:grid-rows-1">
       <WorkspaceNavigation groups={groups}
-        home={<MenuLink href="/dashboard"><LayoutDashboard size={17} aria-hidden="true" /> Tổng quan</MenuLink>} />
+        home={(
+          <div className="space-y-1">
+            <MenuLink href="/dashboard"><LayoutDashboard size={17} aria-hidden="true" /> Tổng quan</MenuLink>
+            {has(Permission.AnalyticsRead) && (
+              <MenuLink href="/performance-report"><BarChart3 size={17} aria-hidden="true" /> Báo cáo hiệu suất</MenuLink>
+            )}
+          </div>
+        )} />
       <div className="flex min-h-0 min-w-0 flex-col">
         <header className="relative flex min-h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
           <div className="w-full min-w-0 max-w-xs flex-1"><PageSearch pages={searchPages} /></div>

@@ -3,10 +3,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { quarterProductProgressSchema, type QuarterProductProgress, type QuarterProductProgressDto } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiError, apiMessage } from '@/lib/api';
 
 const progressFormSchema = z.object({
@@ -15,15 +15,14 @@ const progressFormSchema = z.object({
 
 export function ProductProgressForm({ productPath, progress }: { productPath: string; progress: string | null }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(false);
-  const { register, handleSubmit, reset, setError, formState: { errors, isDirty, isSubmitting } } =
+  const toast = useToast();
+  const { register, handleSubmit, reset, formState: { isDirty, isSubmitting } } =
     useForm<z.input<typeof progressFormSchema>, unknown, QuarterProductProgress>({
       resolver: zodResolver(progressFormSchema),
       defaultValues: { progress: progress ?? '' },
     });
 
   const submit = handleSubmit(async input => {
-    setSaved(false);
     try {
       const result = await api<QuarterProductProgressDto>(`${productPath}/progress`, {
         method: 'PATCH',
@@ -31,14 +30,14 @@ export function ProductProgressForm({ productPath, progress }: { productPath: st
         body: JSON.stringify(input),
       });
       reset({ progress: result.progress ?? '' });
-      setSaved(true);
+      toast.success('Đã lưu tiến độ.');
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         router.replace('/login');
         return;
       }
-      setError('root', { message: apiMessage(error) });
+      toast.error(apiMessage(error));
     }
   });
 
@@ -51,8 +50,6 @@ export function ProductProgressForm({ productPath, progress }: { productPath: st
       <Button type="submit" disabled={!isDirty || isSubmitting}>
         {isSubmitting ? 'Đang lưu…' : 'Lưu tiến độ'}
       </Button>
-      {errors.root && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
-      {saved && !isDirty && <p role="status" className="text-sm text-teal-900">Đã lưu tiến độ.</p>}
     </form>
   );
 }

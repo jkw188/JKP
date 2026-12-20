@@ -41,6 +41,20 @@ export class AuthService {
           displayName: email.slice(0, Math.min(email.indexOf('@'), 80)),
           passwordHash,
           permissions: Object.values(Permission),
+          trackingStatuses: {
+            create: [
+              { code: 'FINISHED', label: 'Hoàn thành', color: 'emerald', position: 0 },
+              { code: 'PARTIAL', label: 'Một phần', color: 'amber', position: 1 },
+              { code: 'NEW', label: 'Mới', color: 'sky', position: 2 },
+              { code: 'REST', label: 'Nghỉ', color: 'slate', position: 3 },
+            ],
+          },
+          blocks: {
+            create: [
+              { code: 'SHORT_BREAK', name: 'Nghỉ ngắn', description: 'Khối mặc định cho phiên nghỉ ngắn Pomodoro' },
+              { code: 'LONG_BREAK', name: 'Nghỉ dài', description: 'Khối mặc định cho phiên nghỉ dài Pomodoro' },
+            ],
+          },
         },
         select: { id: true, email: true },
       });

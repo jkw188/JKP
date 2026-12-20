@@ -6,6 +6,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { api, apiMessage } from '@/lib/api';
 import { blockCatalogPath } from '@/lib/blocking';
 import { matchesSearch } from '@/lib/search';
@@ -61,23 +62,26 @@ function BlockEditorRow({ block, onSaved, onCancel }: {
 }
 
 export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
+  const toast = useToast();
   const [blocks, setBlocks] = useState<Block[]>();
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editor, setEditor] = useState<{ block?: Block }>();
   const [menu, setMenu] = useState<{ block: Block; x: number; y: number; row: HTMLTableRowElement }>();
   const [deleting, setDeleting] = useState(false);
   const [query, setQuery] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
-    setError('');
+    setLoadFailed(false);
     try {
       const items = await api<Block[]>(blockCatalogPath, { signal });
       if (!signal?.aborted) setBlocks(items);
     } catch (failure) {
-      if (!signal?.aborted) setError(apiMessage(failure));
+      if (!signal?.aborted) {
+        setLoadFailed(true);
+        toast.error(apiMessage(failure));
+      }
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -109,8 +113,6 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
   function openEditor(block?: Block) {
     if (!canChange) return;
     setMenu(undefined);
-    setError('');
-    setNotice('');
     setEditor({ block });
   }
 
@@ -120,7 +122,7 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
       .sort((a, b) => a.code.localeCompare(b.code)));
     setEditor(undefined);
     setQuery('');
-    setNotice(previousId ? `Đã cập nhật khối ${block.code}.` : `Đã tạo khối ${block.code}.`);
+    toast.success(previousId ? `Đã cập nhật khối ${block.code}.` : `Đã tạo khối ${block.code}.`);
   }
 
   async function deleteBlock(block: Block) {
@@ -131,14 +133,12 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
       return;
     }
     setDeleting(true);
-    setError('');
-    setNotice('');
     try {
       await api<void>(`${blockCatalogPath}/${block.id}`, { method: 'DELETE' });
       setBlocks(previous => previous?.filter(item => item.id !== block.id));
-      setNotice(`Đã xóa khối ${block.code}.`);
+      toast.success(`Đã xóa khối ${block.code}.`);
     } catch (failure) {
-      setError(apiMessage(failure));
+      toast.error(apiMessage(failure));
     } finally {
       setDeleting(false);
     }
@@ -154,12 +154,8 @@ export function BlockCatalog({ canWrite }: { canWrite: boolean }) {
           </Button>}
         </div>
       </header>
-      {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
-      {error && <div className="space-y-2">
-        <p role="alert" className="text-sm text-red-700">{error}</p>
-        {!blocks && <Button variant="outline" onClick={() => void load()}>Thử lại</Button>}
-      </div>}
-      {!blocks && !error && <p role="status" className="text-sm text-slate-600">Đang tải danh mục…</p>}
+      {loadFailed && !blocks && <div><Button variant="outline" onClick={() => void load()}>Thử lại</Button></div>}
+      {!blocks && !loadFailed && <p role="status" className="text-sm text-slate-600">Đang tải danh mục…</p>}
       {blocks && <input aria-label="Tìm trong danh mục khối" placeholder="Tìm mã hoặc tên khối"
         className="form-input max-w-sm" value={query} onChange={event => setQuery(event.target.value)} />}
       {filtered && <div className="workspace-panel rounded-xl border border-slate-200 bg-white"

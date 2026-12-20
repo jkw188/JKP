@@ -20,6 +20,13 @@ const [owner, other] = accounts;
 const november = '2026-11';
 const december = '2026-12';
 const tracking = { startDate: '2026-11-01', outsideOpeningVnd: '0' };
+const expenseLabels = new Map([
+  ['mandatory', 'Chi phí bắt buộc'], ['food', 'Ăn uống'], ['household', 'Đồ dùng sinh hoạt'],
+  ['education-career', 'Học tập, nghề nghiệp'], ['health-equipment', 'Sức khỏe, thiết bị'], ['entertainment-gifts', 'Giải trí, quà tặng'],
+]);
+const fundLabels = new Map([
+  ['emergency', 'Dự phòng khẩn cấp'], ['house', 'Mua nhà'], ['tuition', 'Học phí Đại học'], ['bike', 'Bike'], ['car', 'Car'],
+]);
 
 describe('US-20 finance funds and budgets', () => {
   let app: INestApplication;
@@ -32,10 +39,16 @@ describe('US-20 finance funds and budgets', () => {
   let otherCategories: FinanceCategory[];
   let now: Date;
   const client = () => request(app.getHttpServer());
-  const category = (code: string) => categories.find(item => item.code === code)!.id;
+  const category = (code: string) =>
+    categories.find(item => item.code === code || item.label === expenseLabels.get(code) || item.label === fundLabels.get(code))!.id;
   const get = (path: string, cookie = ownerCookie) => client().get(`/finance/${path}`).set('Cookie', cookie);
   const put = (path: string, data: object, cookie = ownerCookie) => client().put(`/finance/${path}`).set('Cookie', cookie).send(data);
   const patchFund = (id: string, data: object, cookie = ownerCookie) => client().patch(`/finance/funds/${id}`).set('Cookie', cookie).send(data);
+  const createFund = (data: object, cookie = ownerCookie) => client().post('/finance/funds').set('Cookie', cookie).send(data);
+  const removeFund = (id: string, cookie = ownerCookie) => client().delete(`/finance/funds/${id}`).set('Cookie', cookie);
+  const createExpenseCategory = (data: object, cookie = ownerCookie) => client().post('/finance/expense-categories').set('Cookie', cookie).send(data);
+  const patchExpenseCategory = (id: string, data: object, cookie = ownerCookie) => client().patch(`/finance/expense-categories/${id}`).set('Cookie', cookie).send(data);
+  const removeExpenseCategory = (id: string, cookie = ownerCookie) => client().delete(`/finance/expense-categories/${id}`).set('Cookie', cookie);
   const transaction = (transactionDate: string, type: FinanceTransactionType, code: string, amountVnd: string) =>
     client().post('/finance/transactions').set('Cookie', ownerCookie)
       .send({ transactionDate, type, categoryId: category(code), amountVnd, clientRequestId: randomUUID() });
@@ -63,6 +76,13 @@ describe('US-20 finance funds and budgets', () => {
       if (!Array.isArray(cookies) || typeof cookies[0] !== 'string') throw new Error('Missing session cookie');
       return cookies[0].split(';')[0];
     }));
+    await get('funds').expect(200, { items: [] });
+    await get('expense-categories').expect(200, { items: [] });
+    await get('categories?type=EXPENSE').expect(200, { items: [] });
+    await get('categories?type=FUND_DEPOSIT').expect(200, { items: [] });
+    for (const label of expenseLabels.values()) await createExpenseCategory({ label }).expect(201);
+    for (const label of fundLabels.values()) await createFund({ label }).expect(201);
+    await createExpenseCategory({ label: 'Ăn uống' }, otherCookie).expect(201);
     categories = (await get('categories').expect(200)).body.items;
     otherCategories = (await get('categories', otherCookie).expect(200)).body.items;
   });
@@ -74,7 +94,8 @@ describe('US-20 finance funds and budgets', () => {
       prisma.financeTransaction.deleteMany({ where: { accountId } }),
       prisma.financeBalanceSnapshot.deleteMany({ where: { accountId } }),
       prisma.financeMonthlyBudget.deleteMany({ where: { accountId } }),
-      prisma.financeFund.deleteMany({ where: { accountId } }),
+      prisma.financeFund.updateMany({ where: { accountId: owner.id }, data: { openingVnd: 0n, targetVnd: null, archivedAt: null } }),
+      prisma.financeCategory.deleteMany({ where: { accountId: other.id, group: 'FUND' } }),
       prisma.financeTracking.deleteMany({ where: { accountId } }),
       prisma.userPreferences.deleteMany({ where: { accountId } }),
     ]);
@@ -130,8 +151,8 @@ describe('US-20 finance funds and budgets', () => {
 
   it('TC03 totals all eleven allocations and keeps the November and December budget edits independent', async () => {
     await seedFrsLedger();
-    const allocations = categories.filter(item => item.group !== 'INCOME').map(({ id, code }) => ({
-      categoryId: id, plannedVnd: code === 'tuition' ? '5000000' : '2000000',
+    const allocations = categories.filter(item => item.group !== 'INCOME').map(({ id }) => ({
+      categoryId: id, plannedVnd: id === category('tuition') ? '5000000' : '2000000',
     }));
     await put(`budgets/${december}`, { plannedIncomeVnd: '25000000', allocations }).expect(200);
     await put(`budgets/${november}`, { plannedIncomeVnd: '4000000', allocations: [{ categoryId: category('food'), plannedVnd: '1000000' }] }).expect(200);
@@ -167,7 +188,7 @@ describe('US-20 finance funds and budgets', () => {
     expect(budgetItems.every(item => item.incomeRatio === null)).toBe(true);
   });
 
-  it('TC06 returns all five funds and updates progress for positive, zero and cleared targets', async () => {
+  it('TC06 returns the funds created by the account and updates progress for positive, zero and cleared targets', async () => {
     await seedFrsLedger();
     await get('funds').expect(200).expect(({ body }) => expect(body.items.map(({ label }: FinanceCategory) => label))
       .toEqual(['Dự phòng khẩn cấp', 'Mua nhà', 'Học phí Đại học', 'Bike', 'Car']));
@@ -180,6 +201,50 @@ describe('US-20 finance funds and budgets', () => {
     expect(await getTuition()).toMatchObject({ targetRemainingVnd: '0', progressRatio: null });
     await patchFund(tuition, { targetVnd: null }).expect(200);
     expect(await getTuition()).toMatchObject({ targetVnd: null, targetRemainingVnd: null, progressRatio: null });
+  });
+
+  it('withdraws a closed fund’s current balance once and keeps historical balances and allocations', async () => {
+    await put('tracking', tracking).expect(200);
+    const { body: fund } = await createFund({ label: ' Chi phí chuyến đi ', openingVnd: '500000', targetVnd: '1000000' }, otherCookie)
+      .expect(201).expect(({ body }) => expect(body.label).toBe('Chi phí chuyến đi'));
+    const { categoryId } = fund;
+    await put('tracking', tracking, otherCookie).expect(200);
+    await patchFund(categoryId, { label: 'Du lịch' }, otherCookie).expect(200).expect(({ body }) => expect(body.label).toBe('Du lịch'));
+    const deposit = { transactionDate: '2026-11-20', type: 'FUND_DEPOSIT', categoryId, amountVnd: '200000', clientRequestId: randomUUID() };
+    const { body: contribution } = await client().post('/finance/transactions').set('Cookie', otherCookie).send(deposit).expect(201);
+    const allocations = [{ categoryId, plannedVnd: '100000' }];
+    await put(`budgets/${november}`, { plannedIncomeVnd: '100000', allocations }, otherCookie).expect(200);
+    await removeFund(categoryId).expect(404);
+    await removeFund(categoryId, readerCookie).expect(403);
+    await Promise.all([removeFund(categoryId, otherCookie).expect(204), removeFund(categoryId, otherCookie).expect(204)]);
+    await get('funds', otherCookie).expect(200, { items: [] });
+    await get(`overview?month=${november}`, otherCookie).expect(200).expect(({ body }) => {
+      expect(body.funds).toEqual([]);
+      expect(body.balances).toEqual({ outsideVnd: '-200000', fundsVnd: '700000', totalAssetsVnd: '500000' });
+    });
+    await get(`overview?month=${december}`, otherCookie).expect(200).expect(({ body }) => {
+      expect(body.balances).toEqual({ outsideVnd: '500000', fundsVnd: '0', totalAssetsVnd: '500000' });
+    });
+    await get(`transactions?month=${december}&categoryId=${categoryId}`, otherCookie).expect(200).expect(({ body }) => {
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]).toMatchObject({ type: 'FUND_WITHDRAWAL', categoryId, transactionDate: '2026-12-04', amountVnd: '700000' });
+    });
+    await client().delete(`/finance/transactions/${contribution.id}`).set('Cookie', otherCookie).expect(409);
+    await client().post('/finance/transactions').set('Cookie', otherCookie).send({ ...deposit, clientRequestId: randomUUID() }).expect(409);
+    await put(`budgets/${november}`, { plannedIncomeVnd: '200000', allocations: [] }, otherCookie)
+      .expect(200, { month: november, plannedIncomeVnd: '200000', allocations });
+  });
+
+  it('closes an empty fund without creating a transaction and settles a negative balance with a deposit', async () => {
+    const { body: empty } = await createFund({ label: 'Quỹ trống' }, otherCookie).expect(201);
+    const { body: negative } = await createFund({ label: 'Quỹ âm', openingVnd: '-100' }, otherCookie).expect(201);
+    await removeFund(empty.categoryId, otherCookie).expect(204);
+    await get('transactions', otherCookie).expect(200, { items: [] });
+    await removeFund(negative.categoryId, otherCookie).expect(204);
+    await get('transactions', otherCookie).expect(200).expect(({ body }) => {
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]).toMatchObject({ categoryId: negative.categoryId, type: 'FUND_DEPOSIT', amountVnd: '100' });
+    });
   });
 
   it('TC07 and TC08 reconcile by the measurement date and distinguish absent, zero and signed differences', async () => {
@@ -215,7 +280,7 @@ describe('US-20 finance funds and budgets', () => {
     for (const allocations of [
       [...plan.allocations, { categoryId: category('food').toUpperCase(), plannedVnd: '1' }],
       [{ categoryId: category('income'), plannedVnd: '1' }],
-      [{ categoryId: otherCategories.find(item => item.code === 'food')!.id, plannedVnd: '1' }],
+      [{ categoryId: otherCategories.find(item => item.group === 'EXPENSE')!.id, plannedVnd: '1' }],
       [{ categoryId: category('food'), plannedVnd: '-1' }],
     ]) await put(`budgets/${december}`, { ...plan, allocations }).expect(400);
     await get(`budgets/${december}`).expect(200, { ...plan, month: december });
@@ -260,11 +325,32 @@ describe('US-20 finance funds and budgets', () => {
     expect(plans).toContainEqual(body);
   });
 
+  it('supports expense category CRUD and paginated monthly budget listing', async () => {
+    const { body: created } = await createExpenseCategory({ label: '  Đi lại  ' }, otherCookie).expect(201);
+    expect(created.label).toBe('Đi lại');
+    await patchExpenseCategory(created.id, { label: 'Di chuyển' }, otherCookie).expect(200, { id: created.id, label: 'Di chuyển' });
+    await removeExpenseCategory(created.id, otherCookie).expect(204);
+    await put(`budgets/${november}`, { plannedIncomeVnd: '10000000', allocations: [{ categoryId: category('food'), plannedVnd: '3000000' }] }).expect(200);
+    await put(`budgets/${december}`, { plannedIncomeVnd: '12000000', allocations: [{ categoryId: category('food'), plannedVnd: '4000000' }] }).expect(200);
+    const { body: page1 } = await get('budgets?page=1&pageSize=1').expect(200);
+    expect(page1.total).toBe(2);
+    expect(page1.totalPages).toBe(2);
+    expect(page1.items).toHaveLength(1);
+    expect(page1.items[0]).toMatchObject({ month: december, plannedIncomeVnd: '12000000', totalAllocatedVnd: '4000000', unallocatedVnd: '8000000' });
+    const { body: page2 } = await get('budgets?page=2&pageSize=1').expect(200);
+    expect(page2.items[0]).toMatchObject({ month: november, plannedIncomeVnd: '10000000', totalAllocatedVnd: '3000000', unallocatedVnd: '7000000' });
+  });
+
   it('publishes the new routes and documented error responses in OpenAPI', () => {
     const { paths } = SwaggerModule.createDocument(app, new DocumentBuilder().build());
     expect(paths['/finance/tracking'].put?.responses?.['409']).toBeDefined();
+    expect(paths['/finance/expense-categories'].get?.responses?.['200']).toBeDefined();
+    expect(paths['/finance/expense-categories'].post?.responses?.['201']).toBeDefined();
+    expect(paths['/finance/budgets'].get?.responses?.['200']).toBeDefined();
     expect(paths['/finance/funds'].get?.responses?.['200']).toBeDefined();
+    expect(paths['/finance/funds'].post?.responses?.['201']).toBeDefined();
     expect(paths['/finance/funds/{categoryId}'].patch?.responses?.['404']).toBeDefined();
+    expect(paths['/finance/funds/{categoryId}'].delete?.responses?.['204']).toBeDefined();
     expect(paths['/finance/budgets/{month}'].get?.responses?.['200']).toBeDefined();
     expect(paths['/finance/budgets/{month}'].put?.responses?.['200']).toBeDefined();
     expect(paths['/finance/reconciliations/{month}'].put?.responses?.['200']).toBeDefined();
