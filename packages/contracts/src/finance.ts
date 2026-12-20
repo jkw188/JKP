@@ -20,6 +20,7 @@ export const financeCategorySchema = z.object({
   code: z.string(),
   label: z.string(),
   group: financeCategoryGroupSchema,
+  archived: z.boolean().optional(),
 });
 export const financeCategoryListSchema = z.object({ items: z.array(financeCategorySchema) });
 export const financeCategoryQuerySchema = z.strictObject({ type: financeTransactionTypeSchema.optional() });

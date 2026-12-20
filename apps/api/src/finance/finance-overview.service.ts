@@ -16,8 +16,10 @@ function summarizeBudget(categories: FinanceCategory[], plan: FinanceBudget | nu
   const items: FinanceOverview['budgetItems'] = [];
   let totalAllocated = 0n;
   let remaining = 0n;
-  for (const { id, label, group } of categories) {
+  for (const { id, label, group, archived } of categories) {
     if (group === 'INCOME') continue;
+    const hasActivity = group === 'EXPENSE' ? expenses.has(id) : fundChanges.has(id);
+    if (archived && !hasActivity && !allocations.get(id)) continue;
     const actual = BigInt((group === 'EXPENSE' ? expenses : fundChanges).get(id) ?? 0);
     const planned = allocations.get(id) ?? 0n;
     const difference = planned - actual;
@@ -56,12 +58,12 @@ export class FinanceOverviewService {
       lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
       const periodEnd = lastDay.toISOString().slice(0, 10);
       const [tracking, categories, plan, snapshot, monthly] = await Promise.all([
-        this.planning.getTracking(accountId, db), this.categories.listStandard(accountId, db),
+        this.planning.getTracking(accountId, db), this.categories.listForLedger(accountId, db),
         this.planning.getBudget(accountId, month, db), this.planning.getSnapshot(accountId, month, db),
         this.ledger.getTotals(accountId, { from, through: periodEnd }, db),
       ]);
       const [fundSettings, cumulative, measured] = await Promise.all([
-        this.planning.getFunds(accountId, categories, db),
+        this.planning.getFunds(accountId, db),
         tracking && tracking.startDate <= periodEnd ? this.ledger.getTotals(accountId, { through: periodEnd }, db) : null,
         snapshot && snapshot.asOfDate !== periodEnd ? this.ledger.getTotals(accountId, { through: snapshot.asOfDate }, db) : null,
       ]);
@@ -69,17 +71,20 @@ export class FinanceOverviewService {
       const actuals = { incomeVnd, expenseVnd, fundDepositVnd, fundWithdrawalVnd, fundNetVnd: (BigInt(fundDepositVnd) - BigInt(fundWithdrawalVnd)).toString() };
       const fundChanges = new Map(cumulative?.fundChanges.map(item => [item.categoryId, BigInt(item.changeVnd)]));
       let fundsTotal = 0n;
-      const funds = fundSettings.map(fund => {
-        if (!cumulative) return { ...fund, balanceVnd: null, targetRemainingVnd: null, progressRatio: null };
-        const balance = BigInt(fund.openingVnd) + (fundChanges.get(fund.categoryId) ?? 0n);
-        const target = BigInt(fund.targetVnd ?? 0);
+      const funds: FinanceOverview['funds'] = [];
+      for (const fund of fundSettings) {
+        const { categoryId, openingVnd, targetVnd, archivedAt } = fund;
+        const settings = { categoryId, label: fund.category.label, openingVnd: openingVnd.toString(), targetVnd: targetVnd?.toString() ?? null };
+        const balance = openingVnd + (fundChanges.get(categoryId) ?? 0n);
+        const target = targetVnd ?? 0n;
         const shortfall = target - balance;
         fundsTotal += balance;
-        return {
-          ...fund, balanceVnd: balance.toString(), targetRemainingVnd: fund.targetVnd === null ? null : (shortfall > 0n ? shortfall : 0n).toString(),
+        if (archivedAt) continue;
+        funds.push(cumulative ? {
+          ...settings, balanceVnd: balance.toString(), targetRemainingVnd: targetVnd === null ? null : (shortfall > 0n ? shortfall : 0n).toString(),
           progressRatio: target > 0n ? Number(balance) / Number(target) : null,
-        };
-      });
+        } : { ...settings, balanceVnd: null, targetRemainingVnd: null, progressRatio: null });
+      }
       const opening = BigInt(tracking?.outsideOpeningVnd ?? 0);
       const outside = opening + BigInt(cumulative?.outsideChangeVnd ?? 0);
       const balances = cumulative && { outsideVnd: outside.toString(), fundsVnd: fundsTotal.toString(), totalAssetsVnd: (outside + fundsTotal).toString() };

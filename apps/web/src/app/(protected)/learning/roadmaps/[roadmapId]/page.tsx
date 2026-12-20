@@ -1,5 +1,5 @@
 import { ButtonLink } from '@/components/ui/button';
-import { getRoadmap, requireLearningAccess } from '@/lib/learning-management';
+import { getLearningQuarterProjects, getRoadmap, requireLearningAccess } from '@/lib/learning-management';
 import { LearningDescription, LearningProgress } from '../_components/learning-display';
 import { LearningEditor } from '../_components/learning-editor';
 import { RoadmapHeader } from '../_components/roadmap-header';
@@ -7,12 +7,12 @@ import { RoadmapHeader } from '../_components/roadmap-header';
 export default async function RoadmapPage({ params }: { params: Promise<{ roadmapId: string }> }) {
   const { canWrite } = await requireLearningAccess();
   const { roadmapId } = await params;
-  const roadmap = await getRoadmap(roadmapId);
+  const [roadmap, quarterProjects] = await Promise.all([getRoadmap(roadmapId), getLearningQuarterProjects()]);
   const path = `/learning/roadmaps/${roadmap.id}`;
 
   return (
     <section className="workspace-page">
-      <RoadmapHeader roadmap={roadmap} canWrite={canWrite} current="subjects" />
+      <RoadmapHeader roadmap={roadmap} canWrite={canWrite} current="subjects" quarterProjects={quarterProjects.items} />
       <section className="workspace-panel space-y-4" aria-labelledby="roadmap-subjects" tabIndex={0}>
         <LearningDescription text={roadmap.description} />
         <div className="rounded-xl border border-slate-200 bg-white p-5">

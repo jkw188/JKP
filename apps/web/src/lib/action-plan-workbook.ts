@@ -10,61 +10,6 @@ import { fieldColorPalette, periodColumnOrder } from './action-management';
 const actionPlanSheetName = 'Action Plan';
 const guideSheetName = 'Hướng dẫn';
 
-const sampleRows: Array<{
-  field: string;
-  goal: string;
-  action: string;
-  targets: Partial<Record<PeriodType, string>>;
-  note: string;
-  block: string;
-}> = [
-  {
-    field: 'Sức khỏe tinh thần',
-    goal: '- An yên, vui vẻ, hiểu biết\n- Tâm lý vững vàng\n- Kỷ luật cao',
-    action: 'Đọc sách',
-    targets: {
-      TRIENNIALLY: '36 cuốn',
-      YEAR: '12 cuốn',
-      QUARTER: '3 cuốn',
-      MONTH: '1 cuốn',
-      WEEK: '1/4 cuốn',
-      DAY: '15–30 phút đọc sách',
-    },
-    note: 'Ghi nhận trong Action Log khi hoàn thành chương/cuốn.',
-    block: 'LONG BREAK',
-  },
-  {
-    field: 'Sức khỏe tinh thần',
-    goal: '- An yên, vui vẻ, hiểu biết\n- Tâm lý vững vàng\n- Kỷ luật cao',
-    action: 'Viết nhật ký',
-    targets: {
-      TRIENNIALLY: 'Duy trì 3 năm',
-      YEAR: 'Duy trì 1 năm',
-      QUARTER: 'Duy trì 3 tháng',
-      MONTH: 'Duy trì 1 tháng',
-      WEEK: 'Duy trì 7 ngày',
-      DAY: '3 điều biết ơn trong ngày',
-    },
-    note: '',
-    block: 'LONG BREAK',
-  },
-  {
-    field: 'Sức khỏe thể chất',
-    goal: '- Khỏe mạnh, vóc dáng lý tưởng\n- Duy trì lượng mỡ thấp',
-    action: 'Thể hình',
-    targets: {
-      TRIENNIALLY: 'Duy trì 3 năm',
-      YEAR: 'Duy trì 1 năm',
-      QUARTER: 'Duy trì 3 tháng',
-      MONTH: 'Duy trì 1 tháng',
-      WEEK: '6 buổi gym + 1 buổi nhảy dây',
-      DAY: 'T2–T7 gym; Chủ nhật nhảy dây',
-    },
-    note: 'Chủ nhật đo InBody định kỳ.',
-    block: 'HEALTH',
-  },
-];
-
 function styleHeaderCell(cell: import('exceljs').Cell, argb: string) {
   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
   cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
@@ -89,7 +34,7 @@ function styleDataCell(cell: import('exceljs').Cell, argb: string, bold = false,
   };
 }
 
-export async function downloadActionPlanWorkbook(plan?: ActionPlanDto) {
+export async function downloadActionPlanWorkbook(plan: ActionPlanDto) {
   const { Workbook } = await import('exceljs');
   const workbook = new Workbook();
   const sheet = workbook.addWorksheet(actionPlanSheetName);
@@ -126,97 +71,50 @@ export async function downloadActionPlanWorkbook(plan?: ActionPlanDto) {
   sheet.getRow(1).height = 24;
   sheet.getRow(2).height = 24;
 
-  ['A1', 'B1', 'C1', 'D1', 'J1'].forEach(ref => styleHeaderCell(sheet.getCell(ref), 'FF312E81'));
-  ['C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'I2'].forEach(ref => styleHeaderCell(sheet.getCell(ref), 'FF4F46E5'));
-  styleHeaderCell(sheet.getCell('K1'), 'FF18324D');
-
-  const hasPlanData = Boolean(plan && plan.actions.length > 0);
-  const rowsToWrite = hasPlanData && plan
-    ? (() => {
-      const goalsById = new Map(plan.goals.map(goal => [goal.id, goal.name]));
-      const fieldOrder = new Map(plan.fields.map((field, index) => [field.id, { name: field.name, index }]));
-      return [...plan.actions]
-        .sort((a, b) => {
-          const fieldA = fieldOrder.get(a.fieldId);
-          const fieldB = fieldOrder.get(b.fieldId);
-          const byField = (fieldA?.index ?? 0) - (fieldB?.index ?? 0);
-          if (byField !== 0) return byField;
-          const goalA = a.goalId ? (goalsById.get(a.goalId) ?? '') : '\uffff';
-          const goalB = b.goalId ? (goalsById.get(b.goalId) ?? '') : '\uffff';
-          const byGoal = goalA.localeCompare(goalB, 'vi');
-          if (byGoal !== 0) return byGoal;
-          return a.name.localeCompare(b.name, 'vi');
-        })
-        .map(action => ({
-          field: fieldOrder.get(action.fieldId)?.name ?? '',
-          goal: action.goalId ? (goalsById.get(action.goalId) ?? '') : '',
-          action: action.name,
-          targets: action.targets,
-          note: action.note ?? '',
-          block: action.blockLabel ?? '',
-        }));
-    })()
-    : sampleRows;
-
-  const fieldIndexMap = new Map<string, number>();
-  let nextFieldIndex = 0;
+  ['A1', 'B1', 'C1', 'D1', 'J1', 'K1'].forEach(ref => styleHeaderCell(sheet.getCell(ref), 'FF115E59'));
+  ['C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'I2'].forEach(ref => styleHeaderCell(sheet.getCell(ref), 'FF0F766E'));
 
   let currentRow = 3;
-  const fieldSpans: Array<{ start: number; end: number }> = [];
-  const goalSpans: Array<{ start: number; end: number }> = [];
-  let prevField = '';
-  let prevGoalKey = '';
+  plan.fields.forEach((field, fieldIndex) => {
+    const fieldGoals = plan.goals.filter(goal => goal.fieldIds.includes(field.id));
+    const fieldActions = plan.actions.filter(action => action.fieldId === field.id);
+    const goalLines = fieldGoals.map(goal => `- ${goal.name.replace(/\s*[\r\n]+\s*/g, ' ')}`);
+    const goalLineCount = goalLines.reduce((count, line) => count + Math.ceil(line.length / (widths[1] - 2)), 0);
+    const rowCount = Math.max(fieldActions.length, 1);
+    const goalHeightPerRow = Math.ceil((goalLineCount * 17 + 8) / rowCount);
+    const colorHex = fieldColorPalette[fieldIndex % fieldColorPalette.length].hex;
+    const firstRow = currentRow;
 
-  rowsToWrite.forEach((entry, idx) => {
-    if (!fieldIndexMap.has(entry.field)) {
-      fieldIndexMap.set(entry.field, nextFieldIndex);
-      nextFieldIndex += 1;
-    }
-    const colorHex = fieldColorPalette[fieldIndexMap.get(entry.field)! % fieldColorPalette.length].hex;
-    const row = sheet.getRow(currentRow);
-    row.getCell(1).value = entry.field;
-    row.getCell(2).value = entry.goal;
-    row.getCell(3).value = entry.action;
-    periodColumnOrder.forEach((periodType, offset) => {
-      row.getCell(4 + offset).value = entry.targets[periodType] ?? '';
-    });
-    row.getCell(10).value = entry.note;
-    row.getCell(11).value = entry.block;
+    for (let i = 0; i < rowCount; i += 1) {
+      const action = fieldActions[i];
+      const row = sheet.getRow(currentRow);
+      if (i === 0) {
+        row.getCell(1).value = field.name;
+        row.getCell(2).value = goalLines.join('\n');
+      }
+      row.getCell(3).value = action?.name ?? '';
+      periodColumnOrder.forEach((periodType, offset) => {
+        row.getCell(4 + offset).value = action?.targets[periodType] ?? '';
+      });
+      const note = action?.note ?? '';
+      row.getCell(10).value = note;
+      row.getCell(11).value = action?.blocks.length
+        ? action.blocks.map(block => block.code).join(' / ')
+        : action?.blockLabel ?? '';
 
-    for (let col = 1; col <= 11; col += 1) {
-      styleDataCell(row.getCell(col), colorHex, col === 1 || col === 3, col === 11 ? 'center' : 'left');
-    }
-    const lineCount = Math.max(
-      1,
-      entry.goal.split('\n').length,
-      Math.ceil(entry.note.length / 34),
-      Math.ceil((entry.targets.DAY ?? '').length / 28),
-    );
-    row.height = Math.max(24, lineCount * 17 + 8);
-
-    const goalKey = `${entry.field}::${entry.goal}`;
-    if (idx === 0 || entry.field !== prevField) {
-      fieldSpans.push({ start: currentRow, end: currentRow });
-    } else {
-      fieldSpans[fieldSpans.length - 1].end = currentRow;
-    }
-    if (idx === 0 || goalKey !== prevGoalKey) {
-      goalSpans.push({ start: currentRow, end: currentRow });
-    } else {
-      goalSpans[goalSpans.length - 1].end = currentRow;
+      for (let col = 1; col <= 11; col += 1) {
+        styleDataCell(row.getCell(col), colorHex, col === 1 || col === 3, col === 11 ? 'center' : 'left');
+      }
+      const lineCount = Math.max(Math.ceil(note.length / 34), Math.ceil((action?.targets.DAY ?? '').length / 28));
+      row.height = Math.min(409, Math.max(24, goalHeightPerRow, lineCount * 17 + 8));
+      currentRow += 1;
     }
 
-    prevField = entry.field;
-    prevGoalKey = goalKey;
-    currentRow += 1;
+    if (rowCount > 1) {
+      sheet.mergeCells(firstRow, 1, currentRow - 1, 1);
+      sheet.mergeCells(firstRow, 2, currentRow - 1, 2);
+    }
   });
-
-  for (const span of fieldSpans) {
-    if (span.end > span.start) sheet.mergeCells(span.start, 1, span.end, 1);
-  }
-  for (const span of goalSpans) {
-    if (span.end > span.start) sheet.mergeCells(span.start, 2, span.end, 2);
-  }
 
   const guide = workbook.addWorksheet(guideSheetName);
   guide.getColumn(1).width = 24;
@@ -226,10 +124,10 @@ export async function downloadActionPlanWorkbook(plan?: ActionPlanDto) {
   styleHeaderCell(guide.getCell('B1'), 'FF115E59');
   const guideRows = [
     ['Cấu trúc sheet', 'Giữ nguyên tên sheet "Action Plan" và hàng tiêu đề Field, GOAL, ACTION, TRIENNIALLY..DAILY, NOTE, BLOCK.'],
-    ['Gộp ô (Merge)', 'Bạn có thể gộp ô cột Field và GOAL cho nhiều Action cùng nhóm (hoặc bỏ trống ô dưới để tự kế thừa nhóm phía trên).'],
-    ['Tương thích file cũ', 'JKP tự nhận cột BLOCK dù đặt ở cột K hoặc cột M, và nhận cả tên cột TRIENNIALY hoặc TRIENNIALLY.'],
-    ['Cơ chế Import', 'Action cùng Lĩnh vực + cùng Tên sẽ được cập nhật; Lĩnh vực, Mục tiêu và Action mới sẽ được tự động tạo thêm (không xóa dữ liệu cũ).'],
-    ['Chu kỳ 3 năm', 'Mỗi Action áp dụng cho toàn bộ kế hoạch 3 năm. Chọn ngày bắt đầu kế hoạch ngay trên trang Action Plan để tạo lịch Daily..Triennially.'],
+    ['Cột Field', 'Có thể gộp ô cột Field cho nhiều Action cùng lĩnh vực hoặc để trống các ô bên dưới để dùng lĩnh vực ở trên.'],
+    ['Cột GOAL', 'Nhập các mục tiêu của lĩnh vực trong một ô. Mỗi mục tiêu nằm trên một dòng bắt đầu bằng "- ". Có thể để trống ACTION nếu chỉ nhập mục tiêu.'],
+    ['Cột BLOCK', 'Có thể điền nhiều mã Block ngăn cách bằng dấu "/" (VD: LONG BREAK / BRD). Block chưa có sẽ được tự động tạo trong Danh mục khối.'],
+    ['Cơ chế Import', 'Action cùng Lĩnh vực + cùng Tên sẽ được cập nhật; Lĩnh vực, Mục tiêu và Action mới sẽ được tự động thêm.'],
   ];
   guideRows.forEach(([topic, detail]) => {
     const row = guide.addRow([topic, detail]);
@@ -244,7 +142,7 @@ export async function downloadActionPlanWorkbook(plan?: ActionPlanDto) {
   }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = hasPlanData ? 'JKP-Action-Plan.xlsx' : 'JKP-Action-Plan-Template.xlsx';
+  link.download = 'JKP-Action-Plan.xlsx';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -288,7 +186,12 @@ function detectColumns(sheet: Worksheet): ColumnMap {
   const maxScanRow = Math.min(sheet.rowCount || 3, 5);
   for (let rowIndex = 1; rowIndex <= maxScanRow; rowIndex += 1) {
     const row = sheet.getRow(rowIndex);
+    if (field && action) {
+      const fieldCell = row.getCell(field);
+      if (fieldCell.master === fieldCell && readCellString(fieldCell.value).trim()) break;
+    }
     row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      if (cell.master.col !== cell.col) return;
       const label = normalizeHeader(readCellString(cell.value));
       if (!label) return;
       if (label === 'FIELD' || label === 'LĨNH VỰC') {
@@ -357,29 +260,19 @@ export async function readActionPlanWorkbook(file: File): Promise<ActionPlanImpo
   const columns = detectColumns(sheet);
   const rows: ActionPlanImportRow[] = [];
   let currentField = '';
-  let currentGoal: string | null = null;
 
   for (let rowIndex = columns.headerEndRow + 1; rowIndex <= sheet.rowCount; rowIndex += 1) {
     const row = sheet.getRow(rowIndex);
     const rawField = readCellString(row.getCell(columns.field).value).trim();
-    const rawGoal = columns.goal ? readCellString(row.getCell(columns.goal).value).trim() : '';
+    const goalCell = columns.goal ? row.getCell(columns.goal) : undefined;
+    const rawGoal = goalCell && goalCell.master === goalCell ? readCellString(goalCell.value).trim() : '';
     const rawAction = readCellString(row.getCell(columns.action).value).trim();
 
-    if (rawField) {
-      if (rawField !== currentField) {
-        currentField = rawField;
-        currentGoal = rawGoal || null;
-      } else if (rawGoal) {
-        currentGoal = rawGoal;
-      }
-    } else if (rawGoal) {
-      currentGoal = rawGoal;
-    }
-
-    if (!rawAction) continue;
+    if (rawField) currentField = rawField;
+    if (!rawAction && !rawGoal) continue;
 
     if (!currentField) {
-      throw new Error(`Dòng ${rowIndex}: Action "${rawAction}" thiếu tên Lĩnh vực (Field).`);
+      throw new Error(`Dòng ${rowIndex}: Thiếu tên lĩnh vực (Field).`);
     }
 
     const targets: Partial<Record<PeriodType, string | null>> = {};
@@ -395,8 +288,8 @@ export async function readActionPlanWorkbook(file: File): Promise<ActionPlanImpo
 
     const candidate = {
       fieldName: currentField,
-      goalName: columns.goal ? currentGoal : undefined,
-      name: rawAction,
+      goalName: rawGoal || undefined,
+      name: rawAction || undefined,
       note,
       blockLabel,
       targets: Object.keys(targets).length > 0 ? targets : undefined,
@@ -410,7 +303,7 @@ export async function readActionPlanWorkbook(file: File): Promise<ActionPlanImpo
   }
 
   if (rows.length === 0) {
-    throw new Error('Không có dòng Action hợp lệ nào trong tệp Excel.');
+    throw new Error('Không có mục tiêu hoặc Action hợp lệ nào trong tệp Excel.');
   }
 
   return rows;

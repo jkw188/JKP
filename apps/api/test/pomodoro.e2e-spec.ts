@@ -141,9 +141,13 @@ describe('Pomodoro (US-06)', () => {
   });
 
   it('TC03 serializes two tabs starting and expiring a session at the deadline', async () => {
+    const [engBlock, sapBlock] = await Promise.all([
+      prisma.block.create({ data: { accountId: owner.id, code: 'ENG', name: 'English' } }),
+      prisma.block.create({ data: { accountId: owner.id, code: 'SAP', name: 'SAP Study' } }),
+    ]);
     const requests = await Promise.all([
-      startRequest({ type: 'FOCUS', category: 'ENG' }),
-      startRequest({ type: 'FOCUS', category: 'SAP' }, secondTabCookie),
+      startRequest({ type: 'FOCUS', blockIds: [engBlock.id] }),
+      startRequest({ type: 'FOCUS', blockIds: [sapBlock.id] }, secondTabCookie),
     ]);
     expect(requests.map(response => response.status).sort()).toEqual([201, 409]);
     const { activeSession } = await timer();
@@ -180,7 +184,8 @@ describe('Pomodoro (US-06)', () => {
   });
 
   it('TC05 counts only completed focus and preserves the cycle when focus stops early', async () => {
-    await startRequest({ type: 'FOCUS', category: 'ENG' }).expect(201);
+    const engBlock = await prisma.block.create({ data: { accountId: owner.id, code: 'ENG2', name: 'English 2' } });
+    await startRequest({ type: 'FOCUS', blockIds: [engBlock.id] }).expect(201);
     advance(25);
     const rest = await start('SHORT_BREAK');
     advance(5);
@@ -190,11 +195,17 @@ describe('Pomodoro (US-06)', () => {
     expect(state).toMatchObject({ nextType: 'FOCUS', focusInCycle: 1 });
     const day = await history();
     expect(day).toMatchObject({ date, timeZone, focusCount: 1, focusMinutes: 25 });
-    expect(day.byCategory).toEqual([{ category: 'ENG', focusCount: 1, focusMinutes: 25 }]);
+    expect(day.byBlock).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        block: { id: engBlock.id, code: 'ENG2', name: 'English 2' },
+        focusCount: 1,
+        focusMinutes: 25,
+      }),
+    ]));
     expect(day.items).toEqual([
-      expect.objectContaining({ id: stopped.id, status: 'STOPPED', category: null }),
+      expect.objectContaining({ id: stopped.id, status: 'STOPPED', blocks: [] }),
       expect.objectContaining({ id: rest.id, status: 'COMPLETED' }),
-      expect.objectContaining({ type: 'FOCUS', status: 'COMPLETED', category: 'ENG' }),
+      expect.objectContaining({ type: 'FOCUS', status: 'COMPLETED', blocks: [{ id: engBlock.id, code: 'ENG2', name: 'English 2' }] }),
     ]);
   });
 
@@ -213,7 +224,9 @@ describe('Pomodoro (US-06)', () => {
     await command(rest.id, 'stop').expect(200);
     expect((await start('FOCUS')).durationSeconds).toBe(1_800);
     expect((await start('FOCUS', otherCookie)).durationSeconds).toBe(1_500);
-    expect((await history()).byCategory).toEqual([{ category: null, focusCount: 1, focusMinutes: 25 }]);
+    expect((await history()).byBlock).toEqual([
+      expect.objectContaining({ block: null, focusCount: 1, focusMinutes: 25 }),
+    ]);
   });
 
   it('TC07 attributes a completed session to the local date at endedAt', async () => {
@@ -257,7 +270,8 @@ describe('Pomodoro (US-06)', () => {
   });
 
   it('continues into the next phase once, from any tab, only right after a phase completes', async () => {
-    const focus = await startRequest({ type: 'FOCUS', category: 'KOR' }).expect(201);
+    const korBlock = await prisma.block.create({ data: { accountId: owner.id, code: 'KOR', name: 'Korean' } });
+    const focus = await startRequest({ type: 'FOCUS', blockIds: [korBlock.id] }).expect(201);
     const focusId = pomodoroTimerSchema.parse(focus.body).activeSession?.id ?? '';
     await command(focusId, 'continue').expect(200, (await client().get(timerPath).set('Cookie', ownerCookie)).body);
     advance(25);
@@ -267,7 +281,11 @@ describe('Pomodoro (US-06)', () => {
     expect(pomodoroTimerSchema.parse(second.body).activeSession).toEqual(rest);
     advance(5);
     const next = pomodoroTimerSchema.parse((await command(rest?.id ?? '', 'continue').expect(200)).body);
-    expect(next.activeSession).toMatchObject({ type: 'FOCUS', category: 'KOR', status: 'RUNNING' });
+    expect(next.activeSession).toMatchObject({
+      type: 'FOCUS',
+      blocks: [{ id: korBlock.id, code: 'KOR', name: 'Korean' }],
+      status: 'RUNNING',
+    });
 
     await command(next.activeSession?.id ?? '', 'stop').expect(200);
     expect(await timer()).toMatchObject({ activeSession: null });

@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { savePlan } from '@/lib/action-management';
 import { api, ApiError, apiMessage } from '@/lib/api';
 
@@ -25,9 +26,8 @@ const stateEffects: Record<FeatureState, string> = {
 
 export function FeaturePolicyEditor({ initialPolicy, canWrite }: { initialPolicy: FeaturePolicy; canWrite: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const [savedPolicy, setSavedPolicy] = useState<FeaturePolicy>();
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
   const [needsReload, setNeedsReload] = useState(false);
   const [reloading, setReloading] = useState(false);
   const policy = savedPolicy ?? initialPolicy;
@@ -45,18 +45,16 @@ export function FeaturePolicyEditor({ initialPolicy, canWrite }: { initialPolicy
 
   async function reloadPolicy() {
     setReloading(true);
-    setError('');
-    setNotice('');
     try {
       const { items } = await api<{ items: FeaturePolicy[] }>('/admin/feature-policies');
       const current = items.find(item => item.featureCode === policy.featureCode);
       if (!current) throw new Error('Missing feature policy');
       applyPolicy(current);
-      setNotice('Đã tải cấu hình hiện tại. Hãy chọn lại trạng thái muốn áp dụng.');
+      toast.info('Đã tải cấu hình hiện tại. Hãy chọn lại trạng thái muốn áp dụng.');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return router.replace('/login');
       if (error instanceof ApiError && error.status === 403) return router.replace('/access-denied');
-      setError(apiMessage(error));
+      toast.error(apiMessage(error));
     } finally {
       setReloading(false);
     }
@@ -66,12 +64,10 @@ export function FeaturePolicyEditor({ initialPolicy, canWrite }: { initialPolicy
     if (!canWrite || needsReload || input.state === policy.state) return;
     const confirmed = window.confirm(`Chuyển Action Log sang “${stateLabels[input.state]}” trên toàn hệ thống?\n\n${stateEffects[input.state]}`);
     if (!confirmed) return;
-    setNotice('');
-    setError('');
     try {
       const current = await savePlan<FeaturePolicy>(`/admin/feature-policies/${policy.featureCode}`, 'PUT', input);
       applyPolicy(current);
-      setNotice(`Đã lưu cấu hình ở phiên bản ${current.revision}.`);
+      toast.success(`Đã lưu cấu hình ở phiên bản ${current.revision}.`);
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -79,7 +75,7 @@ export function FeaturePolicyEditor({ initialPolicy, canWrite }: { initialPolicy
         if (error.status === 403) return router.replace('/access-denied');
         if ([400, 404, 409].includes(error.status)) setNeedsReload(true);
       }
-      setError(apiMessage(error));
+      toast.error(apiMessage(error));
     }
   });
 
@@ -109,8 +105,6 @@ export function FeaturePolicyEditor({ initialPolicy, canWrite }: { initialPolicy
               {reloading ? 'Đang tải…' : 'Tải cấu hình hiện tại'}
             </Button>}
           </div>
-          {notice && <p role="status" className="text-sm text-teal-800">{notice}</p>}
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>
       )}
     </section>

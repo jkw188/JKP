@@ -1,16 +1,61 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
-  maxLearningPosition, type LearningProgressDto, type LessonCreate, type LessonDto, type LessonUpdate,
-  type RoadmapCreate, type RoadmapDetailDto, type RoadmapDto, type RoadmapList, type RoadmapUpdate,
-  type SubjectCreate, type SubjectDetailDto, type SubjectDto, type SubjectUpdate,
+  maxLearningPosition, type LearningProgressDto, type LearningQuarterProjectRef, type LessonCreate,
+  type LessonDto, type LessonUpdate, type RoadmapCreate, type RoadmapDetailDto, type RoadmapDto,
+  type RoadmapList, type RoadmapQuarterProjects, type RoadmapUpdate, type SubjectCreate,
+  type SubjectDetailDto, type SubjectDto, type SubjectUpdate,
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { UserPreferencesService } from '../user-preferences/user-preferences.service';
 
 type LessonCounts = Pick<LearningProgressDto, 'completedLessons' | 'totalLessons'>;
 const emptyCounts: LessonCounts = { completedLessons: 0, totalLessons: 0 };
 const positionOrder = [{ position: 'asc' }, { id: 'asc' }] as const;
-const roadmapFields = { id: true, accountId: true, title: true, description: true } as const;
+
+const quarterProjectRefSelect = {
+  id: true,
+  code: true,
+  name: true,
+  quarterPeriod: { select: { label: true, startDate: true, endDate: true } },
+} as const satisfies Prisma.QuarterProjectSelect;
+
+const roadmapSelect = {
+  id: true,
+  accountId: true,
+  title: true,
+  description: true,
+  quarterProjectLinks: {
+    orderBy: [{ quarterProject: { quarterPeriod: { startDate: 'asc' } } }, { quarterProjectId: 'asc' }],
+    select: { quarterProject: { select: quarterProjectRefSelect } },
+  },
+} as const satisfies Prisma.LearningRoadmapSelect;
+
+type RawQuarterProjectRef = Prisma.QuarterProjectGetPayload<{ select: typeof quarterProjectRefSelect }>;
+type RawRoadmap = Prisma.LearningRoadmapGetPayload<{ select: typeof roadmapSelect }>;
+
+function toQuarterProjectRef(project: RawQuarterProjectRef): LearningQuarterProjectRef {
+  return {
+    id: project.id,
+    code: project.code,
+    name: project.name,
+    quarterLabel: project.quarterPeriod.label,
+    startDate: project.quarterPeriod.startDate.toISOString().slice(0, 10),
+    endDate: project.quarterPeriod.endDate.toISOString().slice(0, 10),
+  };
+}
+
+function toRoadmapDto(roadmap: RawRoadmap): RoadmapDto {
+  const quarterProjects = roadmap.quarterProjectLinks.map(link => toQuarterProjectRef(link.quarterProject));
+  return {
+    id: roadmap.id,
+    accountId: roadmap.accountId,
+    title: roadmap.title,
+    description: roadmap.description,
+    quarterProjectIds: quarterProjects.map(project => project.id),
+    quarterProjects,
+  };
+}
 
 function progress({ completedLessons, totalLessons }: LessonCounts): LearningProgressDto {
   return {
@@ -58,29 +103,86 @@ function nextPosition(last: { position: number } | null) {
 
 @Injectable()
 export class LearningManagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly preferences: UserPreferencesService,
+  ) {}
 
-  listRoadmaps(accountId: string): Promise<RoadmapList> {
+  private async validateQuarterProjectIds(tx: Prisma.TransactionClient, accountId: string, rawIds?: string[]) {
+    if (!rawIds || rawIds.length === 0) return [];
+    const unique = [...new Set(rawIds)];
+    const found = await tx.quarterProject.findMany({
+      where: { accountId, id: { in: unique } },
+      select: { id: true },
+    });
+    if (found.length !== unique.length) {
+      throw new BadRequestException({ statusCode: 400, field: 'quarterProjectIds', message: 'Có dự án quý không tồn tại.' });
+    }
+    return unique;
+  }
+
+  async listQuarterProjects(accountId: string): Promise<RoadmapQuarterProjects> {
+    const [todayIso, projects] = await Promise.all([
+      this.preferences.getToday(accountId),
+      this.prisma.quarterProject.findMany({
+        where: { accountId },
+        orderBy: [{ quarterPeriod: { startDate: 'asc' } }, { codeNormalized: 'asc' }, { id: 'asc' }],
+        select: quarterProjectRefSelect,
+      }),
+    ]);
+    const today = new Date(todayIso);
+    const current = projects.find(project =>
+      project.quarterPeriod.startDate <= today && project.quarterPeriod.endDate >= today);
+    return {
+      currentProjectId: current?.id ?? null,
+      items: projects.map(toQuarterProjectRef),
+    };
+  }
+
+  listRoadmaps(accountId: string, quarterProjectId?: string): Promise<RoadmapList> {
     return this.prisma.$transaction(async tx => {
       const roadmaps = await tx.learningRoadmap.findMany({
-        where: { accountId },
+        where: {
+          accountId,
+          ...(quarterProjectId ? { quarterProjectLinks: { some: { quarterProjectId } } } : {}),
+        },
         orderBy: [{ title: 'asc' }, { id: 'asc' }],
-        select: roadmapFields,
+        select: roadmapSelect,
       });
       const counts = await readRoadmapCounts(tx, { roadmap: { accountId } });
-      return { items: roadmaps.map(roadmap => ({ ...roadmap, progress: progress(counts.get(roadmap.id) ?? emptyCounts) })) };
+      return {
+        items: roadmaps.map(roadmap => ({
+          ...toRoadmapDto(roadmap),
+          progress: progress(counts.get(roadmap.id) ?? emptyCounts),
+        })),
+      };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
-  createRoadmap(accountId: string, input: RoadmapCreate): Promise<RoadmapDto> {
-    return this.prisma.learningRoadmap.create({ data: { ...input, accountId }, select: roadmapFields });
+  createRoadmap(accountId: string, { quarterProjectIds, ...input }: RoadmapCreate): Promise<RoadmapDto> {
+    return this.prisma.$transaction(async tx => {
+      const validIds = await this.validateQuarterProjectIds(tx, accountId, quarterProjectIds);
+      const created = await tx.learningRoadmap.create({
+        data: {
+          ...input,
+          accountId,
+          ...(validIds.length > 0 && {
+            quarterProjectLinks: {
+              create: validIds.map(quarterProjectId => ({ quarterProjectId })),
+            },
+          }),
+        },
+        select: roadmapSelect,
+      });
+      return toRoadmapDto(created);
+    });
   }
 
   getRoadmap(accountId: string, id: string): Promise<RoadmapDetailDto> {
     return this.prisma.$transaction(async tx => {
       const roadmap = await tx.learningRoadmap.findUnique({
         where: { id, accountId },
-        select: { ...roadmapFields, subjects: { orderBy: [...positionOrder] } },
+        select: { ...roadmapSelect, subjects: { orderBy: [...positionOrder] } },
       });
       if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
       const [roadmapCounts, subjectCounts] = await Promise.all([
@@ -88,22 +190,79 @@ export class LearningManagementService {
         readSubjectCounts(tx, { roadmapId: id }),
       ]);
       return {
-        ...roadmap,
+        ...toRoadmapDto(roadmap),
         progress: progress(roadmapCounts.get(id) ?? emptyCounts),
         subjects: roadmap.subjects.map(subject => ({ ...subject, progress: progress(subjectCounts.get(subject.id) ?? emptyCounts) })),
       };
     }, { isolationLevel: 'RepeatableRead' });
   }
 
-  async updateRoadmap(accountId: string, id: string, data: RoadmapUpdate): Promise<RoadmapDto> {
-    const [roadmap] = await this.prisma.learningRoadmap.updateManyAndReturn({ where: { id, accountId }, data, select: roadmapFields });
-    if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
-    return roadmap;
+  async updateRoadmap(accountId: string, id: string, { quarterProjectIds, ...data }: RoadmapUpdate): Promise<RoadmapDto> {
+    return this.prisma.$transaction(async tx => {
+      const existing = await tx.learningRoadmap.findUnique({
+        where: { id, accountId },
+        select: { id: true },
+      });
+      if (!existing) throw new NotFoundException('Lộ trình không khả dụng.');
+
+      if (quarterProjectIds !== undefined) {
+        const validIds = await this.validateQuarterProjectIds(tx, accountId, quarterProjectIds);
+        await tx.quarterProjectLearningRoadmap.deleteMany({
+          where: { accountId, roadmapId: id },
+        });
+        if (validIds.length > 0) {
+          await tx.quarterProjectLearningRoadmap.createMany({
+            data: validIds.map(quarterProjectId => ({ accountId, roadmapId: id, quarterProjectId })),
+            skipDuplicates: true,
+          });
+        }
+      }
+
+      const updated = await tx.learningRoadmap.update({
+        where: { id },
+        data,
+        select: roadmapSelect,
+      });
+      return toRoadmapDto(updated);
+    });
+  }
+
+  async linkQuarterProject(accountId: string, roadmapId: string, quarterProjectId: string): Promise<RoadmapDto> {
+    return this.prisma.$transaction(async tx => {
+      const [roadmap, project] = await Promise.all([
+        tx.learningRoadmap.findUnique({ where: { id: roadmapId, accountId }, select: { id: true } }),
+        tx.quarterProject.findUnique({ where: { id: quarterProjectId, accountId }, select: { id: true } }),
+      ]);
+      if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
+      if (!project) throw new NotFoundException('Dự án quý không khả dụng.');
+
+      await tx.quarterProjectLearningRoadmap.upsert({
+        where: { accountId_quarterProjectId_roadmapId: { accountId, quarterProjectId, roadmapId } },
+        create: { accountId, quarterProjectId, roadmapId },
+        update: {},
+      });
+
+      const updated = await tx.learningRoadmap.findUniqueOrThrow({ where: { id: roadmapId }, select: roadmapSelect });
+      return toRoadmapDto(updated);
+    });
+  }
+
+  async unlinkQuarterProject(accountId: string, roadmapId: string, quarterProjectId: string): Promise<RoadmapDto> {
+    return this.prisma.$transaction(async tx => {
+      const roadmap = await tx.learningRoadmap.findUnique({ where: { id: roadmapId, accountId }, select: { id: true } });
+      if (!roadmap) throw new NotFoundException('Lộ trình không khả dụng.');
+
+      await tx.quarterProjectLearningRoadmap.deleteMany({
+        where: { accountId, roadmapId, quarterProjectId },
+      });
+
+      const updated = await tx.learningRoadmap.findUniqueOrThrow({ where: { id: roadmapId }, select: roadmapSelect });
+      return toRoadmapDto(updated);
+    });
   }
 
   createSubject(accountId: string, roadmapId: string, { position, ...input }: SubjectCreate): Promise<SubjectDto> {
     return this.prisma.$transaction(async tx => {
-      // Lock the parent so simultaneous appends read the latest sibling position.
       const [roadmap] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "LearningRoadmap"
         WHERE "id" = ${roadmapId}::uuid AND "accountId" = ${accountId}::uuid
@@ -170,7 +329,7 @@ export class LearningManagementService {
     return this.prisma.$transaction(async tx => {
       const lesson = await tx.learningLesson.findUnique({
         where: { id, roadmap: { accountId } },
-        select: { id: true, roadmapId: true, subjectId: true },
+        select: { id: true, roadmapId: true, subjectId: true, title: true },
       });
       if (!lesson) throw new NotFoundException('Bài học không khả dụng.');
       let nextPos = data.position;
@@ -192,10 +351,23 @@ export class LearningManagementService {
           }));
         }
       }
-      return tx.learningLesson.update({
+      const updated = await tx.learningLesson.update({
         where: { id },
         data: { ...data, ...(nextPos !== undefined ? { position: nextPos } : {}) },
       });
+      if (data.title && data.title !== lesson.title) {
+        await Promise.all([
+          tx.taskAssignment.updateMany({
+            where: { accountId, learningSession: { lessonId: id, generatedFromId: null } },
+            data: { title: data.title },
+          }),
+          tx.taskAssignment.updateMany({
+            where: { accountId, learningSession: { lessonId: id, generatedFromId: { not: null } } },
+            data: { title: `Ôn tập: ${data.title}` },
+          }),
+        ]);
+      }
+      return updated;
     });
   }
 }

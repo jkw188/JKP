@@ -1,14 +1,14 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
-  ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiUnauthorizedResponse,
+  ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   learningReviewResultSchema, learningReviewSchema, learningScheduleSchema,
   learningSessionCreateSchema, learningSessionSchema, learningSessionUpdateSchema,
   lessonCreateSchema, lessonDtoSchema, lessonUpdateSchema, Permission, roadmapCreateSchema, roadmapDetailSchema,
-  roadmapDtoSchema, roadmapListSchema, roadmapUpdateSchema, subjectCreateSchema, subjectDetailSchema,
-  subjectDtoSchema, subjectUpdateSchema, type SessionUser,
+  roadmapDtoSchema, roadmapListQuerySchema, roadmapListSchema, roadmapQuarterProjectsSchema, roadmapUpdateSchema,
+  subjectCreateSchema, subjectDetailSchema, subjectDtoSchema, subjectUpdateSchema, type SessionUser,
 } from '@jkp/contracts';
 import { z, type ZodType } from 'zod';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
@@ -40,10 +40,18 @@ function validateInput<T>(schema: ZodType<T>, input: unknown): T {
 export class LearningManagementController {
   constructor(private readonly learning: LearningManagementService, private readonly schedule: LearningScheduleService) {}
 
+  @Get('quarter-projects')
+  @ApiOkResponse({ schema: openApiSchema(roadmapQuarterProjectsSchema) })
+  listQuarterProjects(@CurrentUser() user: SessionUser) {
+    return this.learning.listQuarterProjects(user.userId);
+  }
+
   @Get('roadmaps')
+  @ApiQuery({ name: 'quarterProjectId', required: false, schema: uuid })
   @ApiOkResponse({ schema: openApiSchema(roadmapListSchema) })
-  listRoadmaps(@CurrentUser() user: SessionUser) {
-    return this.learning.listRoadmaps(user.userId);
+  listRoadmaps(@Query() query: unknown, @CurrentUser() user: SessionUser) {
+    const { quarterProjectId } = validateInput(roadmapListQuerySchema, query);
+    return this.learning.listRoadmaps(user.userId, quarterProjectId);
   }
 
   @Post('roadmaps')
@@ -72,6 +80,34 @@ export class LearningManagementController {
   @ApiNotFoundResponse(missingItem)
   updateRoadmap(@Param('roadmapId', idPipe) id: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
     return this.learning.updateRoadmap(user.userId, id, validateInput(roadmapUpdateSchema, body));
+  }
+
+  @Put('roadmaps/:roadmapId/quarter-projects/:quarterProjectId')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'quarterProjectId', schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(roadmapDtoSchema) })
+  @ApiNotFoundResponse(missingItem)
+  linkQuarterProject(
+    @Param('roadmapId', idPipe) roadmapId: string,
+    @Param('quarterProjectId', idPipe) quarterProjectId: string,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.learning.linkQuarterProject(user.userId, roadmapId, quarterProjectId);
+  }
+
+  @Delete('roadmaps/:roadmapId/quarter-projects/:quarterProjectId')
+  @RequirePermissions(Permission.LearningWrite)
+  @ApiParam({ name: 'roadmapId', schema: uuid })
+  @ApiParam({ name: 'quarterProjectId', schema: uuid })
+  @ApiOkResponse({ schema: openApiSchema(roadmapDtoSchema) })
+  @ApiNotFoundResponse(missingItem)
+  unlinkQuarterProject(
+    @Param('roadmapId', idPipe) roadmapId: string,
+    @Param('quarterProjectId', idPipe) quarterProjectId: string,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.learning.unlinkQuarterProject(user.userId, roadmapId, quarterProjectId);
   }
 
   @Get('roadmaps/:roadmapId/sessions')

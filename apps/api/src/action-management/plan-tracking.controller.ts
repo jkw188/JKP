@@ -1,15 +1,16 @@
-import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiForbiddenResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse,
-  ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
+  ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
+  ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   actionStatusDtoSchema, actionStatusInputSchema, Permission, periodTypeSchema,
   planTrackingDtoSchema, planTrackingMatrixDtoSchema, planTrackingMatrixQuerySchema,
-  planTrackingQuerySchema, type SessionUser,
+  planTrackingQuerySchema, trackingStatusCreateSchema, trackingStatusDtoSchema,
+  trackingStatusUpdateSchema, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
-import { openApiSchema } from '../http/openapi-schema';
+import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
 import { validate } from '../http/validation';
 import { PlanTrackingService } from './plan-tracking.service';
 
@@ -42,6 +43,38 @@ export class PlanTrackingController {
   @ApiOkResponse({ schema: openApiSchema(planTrackingMatrixDtoSchema) })
   getMatrix(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     return this.tracking.getMatrix(user.userId, validate(planTrackingMatrixQuerySchema, query));
+  }
+
+  @Get('statuses')
+  @ApiOkResponse({ schema: openApiListSchema(trackingStatusDtoSchema) })
+  async listStatuses(@CurrentUser() user: SessionUser) {
+    return { items: await this.tracking.listStatuses(user.userId) };
+  }
+
+  @Post('statuses')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiBody({ schema: openApiSchema(trackingStatusCreateSchema) })
+  @ApiCreatedResponse({ schema: openApiSchema(trackingStatusDtoSchema) })
+  @ApiConflictResponse({ description: 'Duplicate status code' })
+  createStatus(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.tracking.createStatus(user.userId, validate(trackingStatusCreateSchema, body));
+  }
+
+  @Patch('statuses/:statusId')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'statusId', schema: uuid })
+  @ApiBody({ schema: { ...openApiSchema(trackingStatusUpdateSchema), minProperties: 1 } })
+  @ApiOkResponse({ schema: openApiSchema(trackingStatusDtoSchema) })
+  @ApiConflictResponse({ description: 'Duplicate status code' })
+  updateStatus(@Param('statusId', idPipe) statusId: string, @Body() body: unknown, @CurrentUser() user: SessionUser) {
+    return this.tracking.updateStatus(user.userId, statusId, validate(trackingStatusUpdateSchema, body));
+  }
+
+  @Delete('statuses/:statusId')
+  @RequirePermissions(Permission.ActionPlanWrite)
+  @ApiParam({ name: 'statusId', schema: uuid })
+  deleteStatus(@Param('statusId', idPipe) statusId: string, @CurrentUser() user: SessionUser) {
+    return this.tracking.deleteStatus(user.userId, statusId);
   }
 
   @Put(':periodId/items/:itemId/status')

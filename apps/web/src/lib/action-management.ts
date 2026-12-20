@@ -1,4 +1,4 @@
-import type { ActionStatus, PeriodType } from '@jkp/contracts';
+import { COMPLETED_EARLY_STATUS, type PeriodType, type TrackingStatusColor } from '@jkp/contracts';
 import { api } from './api';
 
 export const periodLabels: Record<PeriodType, string> = {
@@ -97,46 +97,132 @@ export const periodSheetMeta: Record<PeriodType, PeriodSheetMeta> = {
   },
 };
 
-export const statusLabels: Record<ActionStatus, string> = {
+export const statusLabels: Record<string, string> = {
   NEW: 'Mới',
   PARTIAL: 'Một phần',
   FINISHED: 'Hoàn thành',
+  [COMPLETED_EARLY_STATUS]: 'Hoàn thành sớm',
   REST: 'Nghỉ',
 };
 
-export const statusStyles: Record<ActionStatus, { cell: string; pill: string; dot: string }> = {
-  FINISHED: {
-    cell: 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200/80 border-emerald-200',
+export interface StatusColorPreset {
+  key: TrackingStatusColor;
+  name: string;
+  swatch: string;
+  cell: string;
+  pill: string;
+  dot: string;
+}
+
+export const statusColorPresets: Record<TrackingStatusColor, StatusColorPreset> = {
+  emerald: {
+    key: 'emerald',
+    name: 'Xanh lá',
+    swatch: '#10B981',
+    cell: 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200/80 border-emerald-300',
     pill: 'bg-emerald-100 text-emerald-900 border-emerald-300',
     dot: 'bg-emerald-600',
   },
-  PARTIAL: {
-    cell: 'bg-amber-100 text-amber-950 hover:bg-amber-200/80 border-amber-200',
-    pill: 'bg-amber-100 text-amber-900 border-amber-300',
-    dot: 'bg-amber-500',
+  teal: {
+    key: 'teal',
+    name: 'Xanh ngọc',
+    swatch: '#14B8A6',
+    cell: 'bg-teal-100 text-teal-950 hover:bg-teal-200/80 border-teal-300',
+    pill: 'bg-teal-100 text-teal-900 border-teal-300',
+    dot: 'bg-teal-600',
   },
-  NEW: {
-    cell: 'bg-sky-100 text-sky-950 hover:bg-sky-200/80 border-sky-200',
+  sky: {
+    key: 'sky',
+    name: 'Xanh da trời',
+    swatch: '#0EA5E9',
+    cell: 'bg-sky-100 text-sky-950 hover:bg-sky-200/80 border-sky-300',
     pill: 'bg-sky-100 text-sky-900 border-sky-300',
     dot: 'bg-sky-600',
   },
-  REST: {
+  blue: {
+    key: 'blue',
+    name: 'Xanh dương',
+    swatch: '#3B82F6',
+    cell: 'bg-blue-100 text-blue-950 hover:bg-blue-200/80 border-blue-300',
+    pill: 'bg-blue-100 text-blue-900 border-blue-300',
+    dot: 'bg-blue-600',
+  },
+  indigo: {
+    key: 'indigo',
+    name: 'Chàm',
+    swatch: '#6366F1',
+    cell: 'bg-indigo-100 text-indigo-950 hover:bg-indigo-200/80 border-indigo-300',
+    pill: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+    dot: 'bg-indigo-600',
+  },
+  violet: {
+    key: 'violet',
+    name: 'Tím',
+    swatch: '#8B5CF6',
+    cell: 'bg-violet-100 text-violet-950 hover:bg-violet-200/80 border-violet-300',
+    pill: 'bg-violet-100 text-violet-900 border-violet-300',
+    dot: 'bg-violet-600',
+  },
+  pink: {
+    key: 'pink',
+    name: 'Hồng',
+    swatch: '#EC4899',
+    cell: 'bg-pink-100 text-pink-950 hover:bg-pink-200/80 border-pink-300',
+    pill: 'bg-pink-100 text-pink-900 border-pink-300',
+    dot: 'bg-pink-600',
+  },
+  rose: {
+    key: 'rose',
+    name: 'Đỏ hồng',
+    swatch: '#F43F5E',
+    cell: 'bg-rose-100 text-rose-950 hover:bg-rose-200/80 border-rose-300',
+    pill: 'bg-rose-100 text-rose-900 border-rose-300',
+    dot: 'bg-rose-600',
+  },
+  orange: {
+    key: 'orange',
+    name: 'Cam',
+    swatch: '#F97316',
+    cell: 'bg-orange-100 text-orange-950 hover:bg-orange-200/80 border-orange-300',
+    pill: 'bg-orange-100 text-orange-900 border-orange-300',
+    dot: 'bg-orange-600',
+  },
+  amber: {
+    key: 'amber',
+    name: 'Vàng hổ phách',
+    swatch: '#F59E0B',
+    cell: 'bg-amber-100 text-amber-950 hover:bg-amber-200/80 border-amber-300',
+    pill: 'bg-amber-100 text-amber-900 border-amber-300',
+    dot: 'bg-amber-500',
+  },
+  lime: {
+    key: 'lime',
+    name: 'Xanh chanh',
+    swatch: '#84CC16',
+    cell: 'bg-lime-100 text-lime-950 hover:bg-lime-200/80 border-lime-300',
+    pill: 'bg-lime-100 text-lime-900 border-lime-300',
+    dot: 'bg-lime-600',
+  },
+  slate: {
+    key: 'slate',
+    name: 'Xám trung tính',
+    swatch: '#64748B',
     cell: 'bg-slate-200 text-slate-800 hover:bg-slate-300/80 border-slate-300',
     pill: 'bg-slate-200 text-slate-800 border-slate-300',
     dot: 'bg-slate-500',
   },
 };
 
+export function getStatusColorPreset(color?: string | null): StatusColorPreset {
+  if (color && color in statusColorPresets) {
+    return statusColorPresets[color as TrackingStatusColor];
+  }
+  return statusColorPresets.slate;
+}
+
 export const fieldColorPalette = [
-  { rowBg: 'bg-[#EEF5FC]', cellBg: 'bg-[#DDEBF7]', badgeBg: 'bg-sky-100 text-sky-900', hex: 'FFDDEBF7' },
-  { rowBg: 'bg-[#F0F7EC]', cellBg: 'bg-[#E2F0D9]', badgeBg: 'bg-emerald-100 text-emerald-900', hex: 'FFE2F0D9' },
-  { rowBg: 'bg-[#FDF1EA]', cellBg: 'bg-[#FCE4D6]', badgeBg: 'bg-orange-100 text-orange-900', hex: 'FFFCE4D6' },
-  { rowBg: 'bg-[#F3F0F8]', cellBg: 'bg-[#E4DFEC]', badgeBg: 'bg-violet-100 text-violet-900', hex: 'FFE4DFEC' },
-  { rowBg: 'bg-[#FFF9E6]', cellBg: 'bg-[#FFF2CC]', badgeBg: 'bg-amber-100 text-amber-900', hex: 'FFFFF2CC' },
-  { rowBg: 'bg-[#ECF4E8]', cellBg: 'bg-[#D9EAD3]', badgeBg: 'bg-lime-100 text-lime-900', hex: 'FFD9EAD3' },
-  { rowBg: 'bg-[#EDF1FA]', cellBg: 'bg-[#D9E1F2]', badgeBg: 'bg-indigo-100 text-indigo-900', hex: 'FFD9E1F2' },
-  { rowBg: 'bg-[#FBEAEA]', cellBg: 'bg-[#F4CCCC]', badgeBg: 'bg-rose-100 text-rose-900', hex: 'FFF4CCCC' },
-  { rowBg: 'bg-[#F4F5F6]', cellBg: 'bg-[#EDEDED]', badgeBg: 'bg-slate-200 text-slate-800', hex: 'FFEDEDED' },
+  { rowBg: 'bg-white', cellBg: 'bg-teal-50/70', hex: 'FFF0FDFA' },
+  { rowBg: 'bg-slate-50/50', cellBg: 'bg-slate-100/90', hex: 'FFF1F5F9' },
 ] as const;
 
 export function getFieldColor(index: number) {

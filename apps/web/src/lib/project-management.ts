@@ -1,23 +1,18 @@
 import 'server-only';
 import {
-  Permission, type DeliverableDto, type DeliverablePage, type ProjectDetailDto,
-  type ProjectListQuery, type ProjectPage, type ProjectTaskDto, type ProjectTaskPage,
+  Permission, type ProjectDetailDto, type ProjectListQuery, type ProjectPage,
 } from '@jkp/contracts';
 import { notFound, redirect } from 'next/navigation';
 import { ApiError } from './api';
 import { authenticatedGet, requireSession } from './session';
-import { projectItemHref, type ProjectItemKind, type ProjectItemQuery } from './project-items';
 
 export async function requireProjectAccess(needsWrite = false) {
   const { permissions } = await requireSession();
   const canWrite = permissions.includes(Permission.ProjectWrite);
   if (!permissions.includes(Permission.ProjectRead) || (needsWrite && !canWrite)) redirect('/access-denied');
-  return { canWrite };
-}
-
-export function requireProjectItemKind(kind: string): ProjectItemKind {
-  if (kind === 'tasks' || kind === 'deliverables') return kind;
-  notFound();
+  const canLinkQuarterProjects =
+    permissions.includes(Permission.QuarterProjectRead) && permissions.includes(Permission.QuarterProjectWrite);
+  return { canWrite, canLinkQuarterProjects };
 }
 
 async function getProjectData<T>(path: string, onMissing: () => T = notFound): Promise<T> {
@@ -44,12 +39,3 @@ export function projectListHref({ q, status, cursor }: ProjectListQuery) {
 
 export const getProjects = (query: ProjectListQuery) => getProjectData<ProjectPage>(projectListHref(query));
 export const getProjectDetail = (id: string) => getProjectData<ProjectDetailDto>(`/projects/${encodeURIComponent(id)}`);
-
-export function getProjectItems(projectId: string, kind: ProjectItemKind, query: ProjectItemQuery) {
-  return getProjectData<ProjectTaskPage | DeliverablePage | null>(projectItemHref(projectId, kind, query), () => null);
-}
-
-export function getProjectItem(projectId: string, kind: ProjectItemKind, itemId: string) {
-  const path = `${projectItemHref(projectId, kind)}/${encodeURIComponent(itemId)}`;
-  return getProjectData<ProjectTaskDto | DeliverableDto | null>(path, () => null);
-}

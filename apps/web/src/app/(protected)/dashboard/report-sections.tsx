@@ -84,7 +84,7 @@ function ActionSummary({ summary }: { summary: ActionReportSummary }) {
             {summary.fieldReviews.map(row => (
               <li key={row.itemId} className="flex flex-wrap justify-between gap-2 px-3 py-2.5 text-sm">
                 <span className="wrap-anywhere">{row.fieldName} · {row.name}</span>
-                <span className="font-medium">{row.status ? statusLabels[row.status] : 'Chưa ghi'}</span>
+                <span className="font-medium">{row.status ? (statusLabels[row.status] ?? row.status) : 'Chưa ghi'}</span>
               </li>
             ))}
           </ul>

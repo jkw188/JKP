@@ -71,6 +71,12 @@ describe('US-12 Action Log feature control', () => {
       startDate: new Date(logDate), endDate: new Date(logDate),
     } });
     periodId = period.id;
+    const quarter = await prisma.planPeriod.create({ data: {
+      accountId, periodType: 'QUARTER', label: 'Kỳ quý',
+      startDate: new Date(logDate), endDate: new Date('2027-02-08'),
+    } });
+    const project = await prisma.quarterProject.create({ data: { accountId, quarterPeriodId: quarter.id } });
+    await prisma.actionLogRegistration.create({ data: { accountId, actionId, quarterProjectId: project.id } });
   });
 
   beforeEach(async () => {

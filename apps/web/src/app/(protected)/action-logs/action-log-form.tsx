@@ -1,24 +1,21 @@
 'use client';
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  actionLogCategoryLabels, actionLogCategorySchema, actionLogCreateSchema, actionLogInputErrorSchema,
-  calendarDateFormatter, type ActionLogCreate, type ActionLogDto, type ActionLogUpdate,
+  actionLogCategoryLabels, actionLogCategorySchema, actionLogInputErrorSchema, actionLogSourceSchema,
+  calendarDateFormatter, type ActionLogDto, type ActionLogProjects, type ActionLogUpdate,
 } from '@jkp/contracts';
 import { useRouter } from 'next/navigation';
-import { useRef, useTransition, type ReactNode } from 'react';
+import { useTransition, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { savePlan } from '@/lib/action-management';
 import { ApiError, apiMessage } from '@/lib/api';
+import { QuarterProjectSelect } from './quarter-project-select';
 
-type ActionOption = { id: string; name: string };
-type FormValues = Omit<ActionLogCreate, 'clientRequestId'>;
-type FormProps =
-  | { log: ActionLogDto; onSave: (log: ActionLogDto) => void; onCancel: () => void }
-  | { actions: ActionOption[]; selectedAction?: ActionOption };
-
-const formSchema = actionLogCreateSchema.omit({ clientRequestId: true });
+type FormValues = Pick<ActionLogDto, 'logDate' | 'title' | 'content' | 'source' | 'note'> & {
+  category: NonNullable<ActionLogDto['category']> | '';
+  quarterProjectId: string;
+};
 
 const blankToNull = (value: string) => value.trim() || null;
 
@@ -34,55 +31,51 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps & {
+export function ActionLogForm({ timeZone, today, canWrite, log, projects, onCancel, onSave }: {
   timeZone: string; today: string; canWrite: boolean;
+  log: ActionLogDto; projects: ActionLogProjects; onSave: (log: ActionLogDto) => void; onCancel: () => void;
 }) {
-  const log = 'log' in props ? props.log : undefined;
-  const selected = 'actions' in props ? props.selectedAction : undefined;
   const router = useRouter();
   const [checkingAccess, checkAccess] = useTransition();
-  const requestId = useRef<string | undefined>(undefined);
   const {
-    control, handleSubmit, register, setError, formState: { dirtyFields, errors, isDirty, isSubmitting },
+    control, handleSubmit, register, setError, setValue, formState: { dirtyFields, errors, isDirty, isSubmitting },
   } = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
     defaultValues: {
-      actionId: log?.actionId ?? selected?.id ?? '',
-      logDate: log?.logDate ?? today,
-      category: log?.category,
-      title: log?.title ?? '',
-      content: log?.content ?? '',
-      source: log?.source ?? '',
-      note: log?.note ?? '',
+      logDate: log.logDate,
+      category: log.category ?? '',
+      title: log.title,
+      content: log.content,
+      source: log.source ?? '',
+      note: log.note ?? '',
+      quarterProjectId: log.quarterProjectId ?? '',
     },
   });
   const category = useWatch({ control, name: 'category' });
+  const projectId = useWatch({ control, name: 'quarterProjectId' });
   const writable = canWrite && !checkingAccess;
 
   const submit = handleSubmit(async input => {
     if (!writable) return;
-    if ((!log || dirtyFields.logDate) && input.logDate > calendarDateFormatter(timeZone)(new Date())) {
+    if (dirtyFields.logDate && (!input.logDate || input.logDate > calendarDateFormatter(timeZone)(new Date()))) {
       setError('logDate', { message: 'Ngày thực hiện phải từ hôm nay trở về trước.' });
       return;
     }
+    if (dirtyFields.source && !actionLogSourceSchema.safeParse(input.source).success) {
+      setError('source', { message: 'Nhập đường dẫn bắt đầu bằng https:// hoặc http://.' });
+      return;
+    }
+    const patch: ActionLogUpdate = {
+      logDate: dirtyFields.logDate ? input.logDate : undefined,
+      category: dirtyFields.category && input.category ? input.category : undefined,
+      title: dirtyFields.title ? input.title : undefined,
+      content: dirtyFields.content ? input.content : undefined,
+      source: dirtyFields.source ? input.source : undefined,
+      note: dirtyFields.note ? input.note : undefined,
+      quarterProjectId: dirtyFields.quarterProjectId ? input.quarterProjectId : undefined,
+    };
+    if (Object.values(patch).every(value => value === undefined)) return onCancel();
     try {
-      if ('log' in props) {
-        if (!isDirty) return props.onCancel();
-        const patch: ActionLogUpdate = {
-          logDate: dirtyFields.logDate ? input.logDate : undefined,
-          category: dirtyFields.category ? input.category : undefined,
-          title: dirtyFields.title ? input.title : undefined,
-          content: dirtyFields.content ? input.content : undefined,
-          source: dirtyFields.source ? input.source : undefined,
-          note: dirtyFields.note ? input.note : undefined,
-        };
-        props.onSave(await savePlan<ActionLogDto>(`/action-logs/${props.log.id}`, 'PATCH', patch));
-      } else {
-        requestId.current ??= crypto.randomUUID();
-        const saved = await savePlan<ActionLogDto>('/action-logs', 'POST', { ...input, clientRequestId: requestId.current });
-        router.replace(`/action-logs?actionId=${saved.actionId}`);
-        router.refresh();
-      }
+      onSave(await savePlan<ActionLogDto>(`/action-logs/${log.id}`, 'PATCH', patch));
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) return router.replace('/login');
@@ -96,7 +89,7 @@ export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps
         const details = actionLogInputErrorSchema.shape.issues.safeParse(error.issues);
         if (details.success) {
           for (const { field, message } of details.data) {
-            if (Object.hasOwn(formSchema.shape, field)) setError(field as keyof FormValues, { message });
+            if (field in input) setError(field as keyof FormValues, { message });
           }
         }
       }
@@ -109,29 +102,16 @@ export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps
   return (
     <form noValidate onSubmit={submit} className="rounded-xl border border-slate-200 bg-white p-5">
       <fieldset disabled={isSubmitting} className="space-y-4">
-        {'actions' in props && !selected ? (
-          <Field label="Action" error={errors.actionId?.message}>
-            <select className="form-input" required disabled={!writable} aria-invalid={!!errors.actionId} {...register('actionId')}>
-              <option value="">Chọn Action</option>
-              {props.actions.map(action => <option key={action.id} value={action.id}>{action.name}</option>)}
-            </select>
-          </Field>
-        ) : (
-          <div className="space-y-1.5 text-sm">
-            <p className="font-semibold">Action</p>
-            <p className="wrap-anywhere">{log?.actionName ?? selected?.name}</p>
-            <input type="hidden" {...register('actionId')} />
-            {errors.actionId?.message && <p role="alert" className="text-red-700">{errors.actionId.message}</p>}
-          </div>
-        )}
+        {projects.items.length > 0 && <QuarterProjectSelect projects={projects} value={projectId}
+          onChange={id => setValue('quarterProjectId', id, { shouldDirty: true })} disabled={!writable} />}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Ngày thực hiện" error={errors.logDate?.message}>
-            <input type="date" className="form-input" required readOnly={!writable} max={today} defaultValue={log?.logDate ?? today}
+            <input type="date" className="form-input" required readOnly={!writable} max={today}
               aria-invalid={!!errors.logDate} {...register('logDate')} />
           </Field>
           <Field label="Nhóm" error={errors.category?.message}>
             <select className="form-input" required disabled={!writable} aria-invalid={!!errors.category} {...register('category')}>
-              <option value="">Chọn nhóm</option>
+              <option value="" disabled>Chọn nhóm</option>
               {actionLogCategorySchema.options.map(value => (
                 <option key={value} value={value}>{actionLogCategoryLabels[value]}</option>
               ))}
@@ -154,10 +134,7 @@ export function ActionLogForm({ timeZone, today, canWrite, ...props }: FormProps
         {canWrite && errors.root?.message && <p role="alert" className="text-sm text-red-700">{errors.root.message}</p>}
         <div className="workspace-form-actions">
           {writable && <Button type="submit">{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>}
-          {'onCancel' in props
-            ? <Button type="button" variant="outline" onClick={props.onCancel}>Hủy</Button>
-            : <ButtonLink href={selected ? `/action-logs?actionId=${selected.id}` : '/action-logs'}
-              variant="outline">Hủy</ButtonLink>}
+          <Button type="button" variant="outline" onClick={onCancel}>Hủy</Button>
         </div>
       </fieldset>
     </form>

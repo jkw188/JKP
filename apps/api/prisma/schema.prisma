@@ -23,6 +23,8 @@ model User {
   roadmaps            LearningRoadmap[]
   technologyMappings  TechnologyMapping[]
   actionFields        ActionField[]
+  actionGoals         ActionGoal[]
+  trackingStatuses    TrackingStatus[]
   taskAssignments     TaskAssignment[]
   notifications       Notification[]
   blockingDays        BlockingDay[]
@@ -37,8 +39,9 @@ model User {
   financeTransactions FinanceTransaction[]
   financeTracking     FinanceTracking?
   financeBudgets      FinanceMonthlyBudget[]
-  financeSnapshots    FinanceBalanceSnapshot[]
-  dailyReflections    DailyReflection[]
+  financeSnapshots     FinanceBalanceSnapshot[]
+  dailyReflections     DailyReflection[]
+  reflectionActionLink ReflectionActionLink?
 }
 
 enum FeatureCode {
@@ -89,18 +92,27 @@ model AuditEvent {
 }
 
 model DailyReflection {
-  id             String   @id @default(uuid()) @db.Uuid
-  accountId      String   @db.Uuid
-  account        User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  entryDate      DateTime @db.Date
-  gratitudeText  String?
-  reflectionText String?
-  rating         Int?
-  revision       Int
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @db.Uuid
+  account   User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  entryDate DateTime @db.Date
+  content   String?
+  rating    Int?
+  revision  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([accountId, entryDate])
+}
+
+model ReflectionActionLink {
+  accountId String   @id @db.Uuid
+  account   User     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  actionId  String   @unique @db.Uuid
+  action    Action   @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([accountId, actionId])
 }
 
 enum FinanceCategoryGroup {
@@ -124,6 +136,7 @@ model FinanceCategory {
   label        String                    @db.VarChar(80)
   group        FinanceCategoryGroup
   position     Int
+  archivedAt   DateTime?
   transactions FinanceTransaction[]
   fund         FinanceFund?
   allocations  FinanceBudgetAllocation[]
@@ -146,6 +159,7 @@ model FinanceFund {
   category      FinanceCategory      @relation(fields: [accountId, categoryId, categoryGroup], references: [accountId, id, group], onDelete: Cascade, onUpdate: NoAction, map: "FinanceFund_category_fkey")
   openingVnd    BigInt               @default(0)
   targetVnd     BigInt?
+  archivedAt    DateTime?
 
   @@id([accountId, categoryId])
   @@unique([accountId, categoryId, categoryGroup])
@@ -272,15 +286,28 @@ model KnowledgeReference {
 }
 
 model LearningRoadmap {
-  id          String            @id @default(uuid()) @db.Uuid
-  accountId   String            @db.Uuid
-  account     User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  title       String
-  description String?
-  subjects    LearningSubject[]
-  lessons     LearningLesson[]
+  id                  String                          @id @default(uuid()) @db.Uuid
+  accountId           String                          @db.Uuid
+  account             User                            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  title               String
+  description         String?
+  subjects            LearningSubject[]
+  lessons             LearningLesson[]
+  quarterProjectLinks QuarterProjectLearningRoadmap[]
 
+  @@unique([accountId, id])
   @@index([accountId, title, id])
+}
+
+model QuarterProjectLearningRoadmap {
+  accountId        String          @db.Uuid
+  quarterProjectId String          @db.Uuid
+  roadmapId        String          @db.Uuid
+  quarterProject   QuarterProject  @relation(fields: [accountId, quarterProjectId], references: [accountId, id], onDelete: Cascade)
+  roadmap          LearningRoadmap @relation(fields: [accountId, roadmapId], references: [accountId, id], onDelete: Cascade)
+
+  @@id([accountId, quarterProjectId, roadmapId])
+  @@index([accountId, roadmapId])
 }
 
 model LearningSubject {
@@ -331,8 +358,9 @@ model LearningSession {
   reviewQuality   Int?
   reviewEase      Int?
   reviewStreak    Int?
-  reviewInterval  Int?
-  replacedReviewDate DateTime? @db.Date
+  reviewInterval     Int?
+  replacedReviewDate DateTime?       @db.Date
+  taskAssignment     TaskAssignment?
 
   @@unique([lessonId, date])
   @@index([lessonId, reviewedOn])
@@ -352,18 +380,20 @@ enum MilestoneStatus {
 }
 
 model Project {
-  id           String        @id @default(uuid()) @db.Uuid
-  accountId    String        @db.Uuid
-  account      User          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  name         String
-  description  String?
-  status       ProjectStatus @default(PLANNED)
-  startDate    DateTime?     @db.Date
-  targetDate   DateTime?     @db.Date
-  createdAt    DateTime      @default(now())
-  milestones   Milestone[]
-  tasks        ProjectTask[]
-  deliverables Deliverable[]
+  id              String           @id @default(uuid()) @db.Uuid
+  accountId       String           @db.Uuid
+  account         User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name            String
+  description     String?
+  sourceUrl       String?
+  status          ProjectStatus    @default(PLANNED)
+  startDate       DateTime?        @db.Date
+  targetDate      DateTime?        @db.Date
+  createdAt       DateTime         @default(now())
+  milestones      Milestone[]
+  tasks           ProjectTask[]
+  deliverables    Deliverable[]
+  quarterProducts QuarterProduct[]
 
   @@index([accountId, createdAt, id])
 }
@@ -499,20 +529,34 @@ model PomodoroTimer {
 }
 
 model PomodoroSession {
-  id                    String            @id @default(uuid()) @db.Uuid
-  accountId             String            @db.Uuid
-  account               User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id                    String                 @id @default(uuid()) @db.Uuid
+  accountId             String                 @db.Uuid
+  account               User                   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   type                  PomodoroType
   status                PomodoroStatus
   category              PomodoroCategory?
   durationSeconds       Int
-  deadlineAt            DateTime?         @db.Timestamptz(3)
+  deadlineAt            DateTime?              @db.Timestamptz(3)
   remainingMilliseconds Int?
   elapsedMilliseconds   Int?
-  heartbeatAt           DateTime?         @db.Timestamptz(3)
-  endedAt               DateTime?         @db.Timestamptz(3)
+  heartbeatAt           DateTime?              @db.Timestamptz(3)
+  endedAt               DateTime?              @db.Timestamptz(3)
+  blockLinks            PomodoroSessionBlock[]
 
+  @@unique([accountId, id])
   @@index([accountId, endedAt, id], map: "PomodoroSession_history_idx")
+}
+
+model PomodoroSessionBlock {
+  accountId String          @db.Uuid
+  sessionId String          @db.Uuid
+  blockId   String          @db.Uuid
+  position  Int             @default(0)
+  session   PomodoroSession @relation(fields: [accountId, sessionId], references: [accountId, id], onDelete: Cascade)
+  block     Block           @relation(fields: [accountId, blockId], references: [accountId, id], onDelete: Cascade)
+
+  @@id([accountId, sessionId, blockId])
+  @@index([accountId, blockId])
 }
 
 model BlockingDay {
@@ -526,14 +570,16 @@ model BlockingDay {
 }
 
 model Block {
-  id          String           @id @default(uuid()) @db.Uuid
-  accountId   String           @db.Uuid
-  code        String
-  name        String
-  description String?
-  account     User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  times       BlockTime[]
-  todayTimes  TodayBlockTime[]
+  id            String                 @id @default(uuid()) @db.Uuid
+  accountId     String                 @db.Uuid
+  code          String
+  name          String
+  description   String?
+  account       User                   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  times         BlockTime[]
+  todayTimes    TodayBlockTime[]
+  actionLinks   ActionBlock[]
+  pomodoroLinks PomodoroSessionBlock[]
 
   @@unique([accountId, id])
   @@unique([accountId, code])
@@ -564,14 +610,16 @@ enum TaskPriorityGroup {
 }
 
 model TaskAssignment {
-  id            String            @id @default(uuid()) @db.Uuid
-  accountId     String            @db.Uuid
-  account       User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  title         String
-  priorityGroup TaskPriorityGroup
-  dueDate       DateTime?         @db.Date
-  completedAt   DateTime?         @db.Timestamptz(3)
-  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  id                String            @id @default(uuid()) @db.Uuid
+  accountId         String            @db.Uuid
+  account           User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  title             String
+  priorityGroup     TaskPriorityGroup
+  dueDate           DateTime?         @db.Date
+  completedAt       DateTime?         @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  learningSessionId String?           @unique @db.Uuid
+  learningSession   LearningSession?  @relation(fields: [learningSessionId], references: [id], onDelete: Cascade)
 
   @@index([accountId, priorityGroup, completedAt, createdAt, id], map: "TaskAssignment_board_idx")
   @@index([accountId, completedAt, dueDate], map: "TaskAssignment_summary_idx")
@@ -615,6 +663,7 @@ model PlanPeriod {
   startDate       DateTime             @db.Date
   endDate         DateTime             @db.Date
   quarterProjects QuarterProject[]
+  scheduledProjects QuarterProject[] @relation("QuarterProjectSchedule")
   actionStatuses  ActionPeriodStatus[]
 
   @@unique([accountId, id])
@@ -625,15 +674,25 @@ model QuarterProject {
   id              String           @id @default(uuid()) @db.Uuid
   accountId       String           @db.Uuid
   account         User             @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  code            String           @db.VarChar(80)
-  codeNormalized  String
-  name            String
-  objective       String
+  code            String?          @db.VarChar(80)
+  codeNormalized  String?
+  name            String?
+  objective       String?
+  fieldId         String?          @db.Uuid
+  field           ActionField?     @relation(fields: [fieldId], references: [id], onDelete: SetNull)
   quarterPeriodId String           @db.Uuid
   quarterPeriod   PlanPeriod       @relation(fields: [accountId, quarterPeriodId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
-  products        QuarterProduct[]
+  planPeriodId    String?          @db.Uuid
+  planPeriod      PlanPeriod?      @relation("QuarterProjectSchedule", fields: [accountId, planPeriodId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
+  products         QuarterProduct[]
+  roadmapLinks     QuarterProjectLearningRoadmap[]
+  logRegistrations ActionLogRegistration[]
+  logQuarterLinks  ActionLogQuarterLink[]
+  logs             ActionLog[]
 
+  @@unique([accountId, id])
   @@unique([accountId, codeNormalized])
+  @@unique([planPeriodId, quarterPeriodId])
   @@index([accountId, quarterPeriodId])
 }
 
@@ -644,9 +703,13 @@ model QuarterProduct {
   field            String
   name             String
   progress         String?
+  linkedProjectId  String?                @db.Uuid
+  linkedProject    Project?               @relation(fields: [linkedProjectId], references: [id], onDelete: Cascade)
   actionLinks      QuarterProductAction[]
 
+  @@unique([quarterProjectId, linkedProjectId])
   @@index([quarterProjectId])
+  @@index([linkedProjectId])
 }
 
 model QuarterProductAction {
@@ -664,53 +727,87 @@ enum ActionItemKind {
   FIELD_REVIEW
 }
 
-enum ActionStatus {
-  NEW
-  PARTIAL
-  FINISHED
-  REST
+model TrackingStatus {
+  id        String               @id @default(uuid()) @db.Uuid
+  accountId String               @db.Uuid
+  account   User                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  code      String               @db.VarChar(40)
+  label     String               @db.VarChar(60)
+  color     String               @db.VarChar(32)
+  position  Int                  @default(0)
+  statuses  ActionPeriodStatus[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, code])
+  @@index([accountId, position, id])
 }
 
 model ActionField {
-  id        String       @id @default(uuid()) @db.Uuid
-  accountId String       @db.Uuid
-  account   User         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id        String            @id @default(uuid()) @db.Uuid
+  accountId String            @db.Uuid
+  account   User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
   name      String
-  goals     ActionGoal[]
+  goals     ActionFieldGoal[]
   items     Action[]
+  quarterProjects QuarterProject[]
 
   @@unique([accountId, id])
 }
 
 model ActionGoal {
-  id        String      @id @default(uuid()) @db.Uuid
+  id        String            @id @default(uuid()) @db.Uuid
+  accountId String            @db.Uuid
+  account   User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name      String
+  fields    ActionFieldGoal[]
+
+  @@unique([accountId, id])
+}
+
+model ActionFieldGoal {
   accountId String      @db.Uuid
   fieldId   String      @db.Uuid
+  goalId    String      @db.Uuid
   field     ActionField @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
-  name      String
-  actions   Action[]
+  goal      ActionGoal  @relation(fields: [accountId, goalId], references: [accountId, id], onDelete: Cascade)
 
-  @@unique([accountId, fieldId, id])
+  @@id([accountId, fieldId, goalId])
+  @@index([accountId, goalId])
+}
+
+model ActionBlock {
+  accountId String @db.Uuid
+  actionId  String @db.Uuid
+  blockId   String @db.Uuid
+  position  Int    @default(0)
+  action    Action @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
+  block     Block  @relation(fields: [accountId, blockId], references: [accountId, id], onDelete: Cascade)
+
+  @@id([accountId, actionId, blockId])
+  @@index([accountId, blockId])
 }
 
 model Action {
-  id           String                 @id @default(uuid()) @db.Uuid
-  accountId    String                 @db.Uuid
-  fieldId      String                 @db.Uuid
-  field        ActionField            @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
-  goalId       String?                @db.Uuid
-  goal         ActionGoal?            @relation(fields: [accountId, fieldId, goalId], references: [accountId, fieldId, id], onDelete: NoAction, onUpdate: NoAction)
-  kind         ActionItemKind         @default(ACTION)
-  name         String
-  note         String?
-  blockLabel   String?
-  targets      ActionTarget[]
-  statuses     ActionPeriodStatus[]
-  productLinks QuarterProductAction[]
-  logs         ActionLog[]
+  id                     String                 @id @default(uuid()) @db.Uuid
+  accountId              String                 @db.Uuid
+  fieldId                String                 @db.Uuid
+  field                  ActionField            @relation(fields: [accountId, fieldId], references: [accountId, id], onDelete: Cascade)
+  kind                   ActionItemKind         @default(ACTION)
+  name                   String
+  note                   String?
+  blockLabel             String?
+  completedEarlyDate     DateTime?              @db.Date
+  completedEarlySnapshot Json?
+  blockLinks             ActionBlock[]
+  targets                ActionTarget[]
+  statuses               ActionPeriodStatus[]
+  productLinks           QuarterProductAction[]
+  logs                   ActionLog[]
+  logRegistration        ActionLogRegistration?
+  reflectionActionLink   ReflectionActionLink?
 
   @@unique([accountId, id])
-  @@index([accountId, fieldId, goalId])
+  @@index([accountId, fieldId])
 }
 
 enum ActionLogCategory {
@@ -730,17 +827,63 @@ model ActionLog {
   account   User              @relation(fields: [accountId], references: [id], onDelete: Cascade)
   action    Action            @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
   logDate   DateTime          @db.Date
-  category  ActionLogCategory
+  category  ActionLogCategory?
   title     String
   content   String
   source    String?
   note      String?
   createdAt DateTime          @default(now()) @db.Timestamptz(3)
   request   ActionLogRequest?
+  quarterProjectId String?        @db.Uuid
+  quarterProject QuarterProject? @relation(fields: [accountId, quarterProjectId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
+  customValues ActionLogCustomValue[]
 
   @@index([accountId, logDate, createdAt, id], map: "ActionLog_date_idx")
   @@index([accountId, actionId, logDate, createdAt, id], map: "ActionLog_action_date_idx")
   @@index([accountId, category, logDate, createdAt, id], map: "ActionLog_category_date_idx")
+}
+
+model ActionLogRegistration {
+  actionId         String                 @id @db.Uuid
+  accountId        String                 @db.Uuid
+  action           Action                 @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
+  quarterProjectId String?                @db.Uuid
+  quarterProject   QuarterProject?        @relation(fields: [accountId, quarterProjectId], references: [accountId, id], onDelete: NoAction, onUpdate: NoAction)
+  fields           ActionLogCustomField[]
+  quarterLinks     ActionLogQuarterLink[]
+
+  @@unique([accountId, actionId])
+}
+
+model ActionLogQuarterLink {
+  accountId        String                @db.Uuid
+  actionId         String                @db.Uuid
+  quarterProjectId String                @db.Uuid
+  registration     ActionLogRegistration @relation(fields: [accountId, actionId], references: [accountId, actionId], onDelete: Cascade)
+  quarterProject   QuarterProject        @relation(fields: [accountId, quarterProjectId], references: [accountId, id], onDelete: Cascade)
+
+  @@id([accountId, actionId, quarterProjectId])
+  @@index([accountId, quarterProjectId])
+}
+
+model ActionLogCustomField {
+  id        String @id @default(uuid()) @db.Uuid
+  actionId  String @db.Uuid
+  label     String @db.VarChar(80)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  registration ActionLogRegistration @relation(fields: [actionId], references: [actionId], onDelete: Cascade)
+  values ActionLogCustomValue[]
+}
+
+model ActionLogCustomValue {
+  logId   String @db.Uuid
+  fieldId String @db.Uuid
+  value   String
+  log     ActionLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  field   ActionLogCustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([logId, fieldId])
+  @@index([fieldId])
 }
 
 model ActionLogRequest {
@@ -764,15 +907,17 @@ model ActionTarget {
 }
 
 model ActionPeriodStatus {
-  accountId String       @db.Uuid
-  actionId  String       @db.Uuid
-  action    Action       @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
-  periodId  String       @db.Uuid
-  period    PlanPeriod   @relation(fields: [accountId, periodId], references: [accountId, id], onDelete: Cascade)
-  status    ActionStatus
+  accountId        String         @db.Uuid
+  actionId         String         @db.Uuid
+  action           Action         @relation(fields: [accountId, actionId], references: [accountId, id], onDelete: Cascade)
+  periodId         String         @db.Uuid
+  period           PlanPeriod     @relation(fields: [accountId, periodId], references: [accountId, id], onDelete: Cascade)
+  status           String         @db.VarChar(40)
+  statusDefinition TrackingStatus @relation(fields: [accountId, status], references: [accountId, code], onDelete: Cascade, onUpdate: Cascade)
 
   @@id([actionId, periodId])
   @@index([accountId, periodId])
+  @@index([accountId, status])
 }
 
 model Session {

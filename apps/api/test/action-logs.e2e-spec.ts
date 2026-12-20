@@ -23,6 +23,7 @@ const accounts = [write, write, read, [Permission.ActionPlanRead]].map(permissio
 const [owner, other] = accounts;
 const bookDate = '2026-11-09';
 const route = '/action-logs';
+const projectIds = new Map<string, string>();
 const bookLog = (actionId: string, changes: Partial<ActionLogCreate> = {}): ActionLogCreate => ({
   actionId, clientRequestId: randomUUID(), logDate: bookDate, category: 'BOOK',
   title: 'Tựa sách', content: 'Ghi ý chính chương 1', source: 'https://example.com/chuong-1',
@@ -47,6 +48,20 @@ describe('US-07', () => {
     prisma = app.get(PrismaService);
     const passwordHash = await hashPassword(password);
     await prisma.user.createMany({ data: accounts.map(user => ({ ...user, passwordHash })) });
+    await prisma.trackingStatus.create({
+      data: { accountId: owner.id, code: 'PARTIAL', label: 'Một phần', color: 'amber' },
+    });
+    const today = new Date(applicationDate());
+    for (const account of [owner, other]) {
+      const period = await prisma.planPeriod.create({ data: {
+        accountId: account.id, periodType: 'QUARTER', label: 'Quý hiện tại',
+        startDate: today, endDate: new Date(+today + 89 * 86_400_000),
+      } });
+      const project = await prisma.quarterProject.create({ data: {
+        accountId: account.id, quarterPeriodId: period.id,
+      } });
+      projectIds.set(account.id, project.id);
+    }
     [ownerCookie, otherCookie, readerCookie, restrictedCookie] = await Promise.all(accounts.map(async user => {
       const response = await client().post('/auth/login').send({ email: user.email, password }).expect(200);
       const cookie: unknown = response.headers['set-cookie'];
@@ -63,9 +78,21 @@ describe('US-07', () => {
     }
   });
 
-  async function action(accountId = owner.id) {
+  async function action(accountId = owner.id, registered = true) {
     const field = await prisma.actionField.create({ data: { accountId, name: 'Học tập' } });
-    return prisma.action.create({ data: { accountId, fieldId: field.id, name: 'Đọc sách' } });
+    const item = await prisma.action.create({ data: { accountId, fieldId: field.id, name: 'Đọc sách' } });
+    if (registered) {
+      const quarterProjectId = projectIds.get(accountId);
+      await prisma.actionLogRegistration.create({
+        data: {
+          accountId,
+          actionId: item.id,
+          quarterProjectId,
+          ...(quarterProjectId ? { quarterLinks: { create: { quarterProjectId } } } : {}),
+        },
+      });
+    }
+    return item;
   }
 
   const create = (input: ActionLogCreate, cookie = ownerCookie) => client().post(route).set('Cookie', cookie).send(input);
@@ -78,13 +105,14 @@ describe('US-07', () => {
     expect(log).toEqual({
       id: expect.any(String), actionId: item.id, actionName: item.name, logDate: input.logDate, category: 'BOOK',
       title: 'Tựa sách', content: 'Ghi ý chính chương 1', source: input.source, note: input.note,
+      quarterProjectId: projectIds.get(owner.id), customValues: {},
     });
     await client().get(`${route}/${log.id}`).set('Cookie', ownerCookie).expect(200, log);
     await list({ actionId: item.id, from: bookDate, to: bookDate, category: 'BOOK' })
       .expect(200, { items: [log], nextCursor: null });
     const adjacentDate = '2026-11-10';
     await list({ actionId: item.id, from: adjacentDate, to: adjacentDate }).expect(200, { items: [], nextCursor: null });
-    const changes = { logDate: adjacentDate, category: 'PODCAST', source: 'Tập phát ngày 10', note: null };
+    const changes = { logDate: adjacentDate, category: 'PODCAST', source: 'https://example.com/tap-10', note: null };
     const updated = { ...log, ...changes };
     await client().patch(`${route}/${log.id}`).set('Cookie', ownerCookie).send(changes).expect(200, updated);
     await list({ actionId: item.id, to: bookDate }).expect(200, { items: [], nextCursor: null });
@@ -167,12 +195,54 @@ describe('US-07', () => {
     const tomorrow = new Date(`${applicationDate()}T00:00:00Z`);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     for (const [field, value] of [
-      ['content', '  '], ['logDate', tomorrow.toISOString().slice(0, 10)], ['logDate', '2026-11-31'],
+      ['content', '  '], ['source', 'Nội dung dạng văn bản'], ['logDate', tomorrow.toISOString().slice(0, 10)], ['logDate', '2026-11-31'],
       ['category', 'INVALID'],
     ]) {
       await client().post(route).set('Cookie', ownerCookie).send({ ...input, [field]: value }).expect(400)
         .expect(({ body }) => expect(body.issues).toContainEqual({ field, message: expect.any(String) }));
     }
+  });
+
+  it('requires registration, defaults to the current project and saves individual custom cells', async () => {
+    const item = await action(owner.id, false);
+    const foreign = await action(other.id);
+    const path = `${route}/registrations/${item.id}`;
+    const register = (body: object, cookie = ownerCookie) => client().put(path).set('Cookie', cookie).send(body);
+    const input = { actionId: item.id, clientRequestId: randomUUID(), title: 'Nhật ký' };
+    await create(input).expect(404);
+    await register({}, readerCookie).expect(403);
+    await register({}, otherCookie).expect(404);
+    await register({ quarterProjectId: projectIds.get(other.id) }).expect(404);
+    const today = jest.spyOn(app.get(UserPreferencesService), 'getToday').mockResolvedValueOnce('1900-01-01');
+    try {
+      await register({}).expect(400)
+        .expect(({ body }) => expect(body.code).toBe('QUARTER_PROJECT_REQUIRED'));
+    } finally {
+      today.mockRestore();
+    }
+    await register({}).expect(200, {
+      actionId: item.id,
+      actionName: item.name,
+      quarterProjectId: projectIds.get(owner.id),
+      quarterProjectIds: [projectIds.get(owner.id)],
+      fields: [],
+    });
+    await client().get(`${route}/registrations`).set('Cookie', ownerCookie).expect(200)
+      .expect(({ body }) => expect(body.items.map((tab: { actionId: string }) => tab.actionId)).toContain(item.id));
+    const { body: field } = await client().post(`${path}/fields`).set('Cookie', ownerCookie)
+      .send({ label: 'Tác giả' }).expect(201);
+    const { body: foreignField } = await client().post(`${route}/registrations/${foreign.id}/fields`)
+      .set('Cookie', otherCookie).send({ label: 'Trường của B' }).expect(201);
+    const { body: log } = await create(input).expect(201);
+    expect(log).toMatchObject({ title: input.title, content: '', category: null, quarterProjectId: projectIds.get(owner.id) });
+    const patch = (fieldId: string, value: string) => client().patch(`${route}/${log.id}`).set('Cookie', ownerCookie)
+      .send({ customCell: { fieldId, value } });
+    await patch(foreignField.id, 'Sai trường').expect(404);
+    await patch(field.id, 'Nguyễn Văn A').expect(200)
+      .expect(({ body }) => expect(body.customValues).toEqual({ [field.id]: 'Nguyễn Văn A' }));
+    await client().patch(`${route}/${log.id}`).set('Cookie', ownerCookie).send({ source: 'javascript:alert(1)' }).expect(400);
+    await create(input).expect(200)
+      .expect(({ body }) => expect(body.customValues).toEqual({ [field.id]: 'Nguyễn Văn A' }));
   });
 
   it('uses date, creation time and ID to paginate ties after the cursor log was removed', async () => {

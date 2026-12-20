@@ -14,9 +14,34 @@ const position = z.number('Nhập thứ tự hợp lệ.').int('Thứ tự phả
 const hasUpdates = (input: object) => Object.keys(input).length > 0;
 const updateMessage = 'Nhập ít nhất một trường cần sửa.';
 
-export const roadmapCreateSchema = z.strictObject({ title, description: description.nullish() });
+const sessionDate = z.iso.date('Chọn ngày học hợp lệ.')
+  .refine(value => !value.startsWith('0000-'), 'Chọn ngày học hợp lệ.');
+
+export const learningQuarterProjectRefSchema = z.strictObject({
+  id: z.uuid(),
+  code: z.string().nullable(),
+  name: z.string().nullable(),
+  quarterLabel: z.string(),
+  startDate: sessionDate,
+  endDate: sessionDate,
+});
+
+export const roadmapQuarterProjectsSchema = z.strictObject({
+  currentProjectId: z.uuid().nullable(),
+  items: z.array(learningQuarterProjectRefSchema),
+});
+
+export const roadmapListQuerySchema = z.strictObject({
+  quarterProjectId: z.uuid('Chọn dự án quý hợp lệ.').optional(),
+});
+
+export const roadmapCreateSchema = z.strictObject({
+  title,
+  description: description.nullish(),
+  quarterProjectIds: z.array(z.uuid('Chọn dự án quý hợp lệ.')).optional(),
+});
 export const roadmapUpdateSchema = roadmapCreateSchema.partial().refine(hasUpdates, updateMessage);
-export const subjectCreateSchema = roadmapCreateSchema.extend({ position: position.optional() });
+export const subjectCreateSchema = z.strictObject({ title, description: description.nullish(), position: position.optional() });
 export const subjectUpdateSchema = subjectCreateSchema.partial().refine(hasUpdates, updateMessage);
 export const lessonCreateSchema = subjectCreateSchema;
 export const lessonUpdateSchema = lessonCreateSchema.extend({
@@ -35,7 +60,11 @@ const namedItem = z.strictObject({
   title,
   description: description.nullable(),
 });
-export const roadmapDtoSchema = namedItem.extend({ accountId: z.uuid() });
+export const roadmapDtoSchema = namedItem.extend({
+  accountId: z.uuid(),
+  quarterProjectIds: z.array(z.uuid()),
+  quarterProjects: z.array(learningQuarterProjectRefSchema),
+});
 export const subjectDtoSchema = namedItem.extend({ roadmapId: z.uuid(), position });
 export const lessonDtoSchema = namedItem.extend({
   roadmapId: z.uuid(),
@@ -50,8 +79,6 @@ export const roadmapListSchema = z.strictObject({ items: z.array(roadmapSummaryS
 export const roadmapDetailSchema = roadmapSummarySchema.extend({ subjects: z.array(subjectSummarySchema) });
 export const subjectDetailSchema = subjectSummarySchema.extend({ lessons: z.array(lessonDtoSchema) });
 
-const sessionDate = z.iso.date('Chọn ngày học hợp lệ.')
-  .refine(value => !value.startsWith('0000-'), 'Chọn ngày học hợp lệ.');
 const sessionFields = z.strictObject({ date: sessionDate, completed: z.boolean() });
 export const learningSessionCreateSchema = sessionFields.pick({ date: true }).extend({ lessonId: z.uuid() });
 export const learningSessionUpdateSchema = sessionFields.partial().refine(hasUpdates, updateMessage);
@@ -74,6 +101,9 @@ export const learningScheduleSchema = z.strictObject({
   sessions: z.array(pathwaySessionSchema),
 });
 
+export type LearningQuarterProjectRef = z.infer<typeof learningQuarterProjectRefSchema>;
+export type RoadmapQuarterProjects = z.infer<typeof roadmapQuarterProjectsSchema>;
+export type RoadmapListQuery = z.infer<typeof roadmapListQuerySchema>;
 export type RoadmapCreate = z.infer<typeof roadmapCreateSchema>;
 export type RoadmapUpdate = z.infer<typeof roadmapUpdateSchema>;
 export type SubjectCreate = z.infer<typeof subjectCreateSchema>;

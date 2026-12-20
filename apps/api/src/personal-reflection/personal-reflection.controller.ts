@@ -1,11 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpStatus, Param, Put, Query, Res } from '@nestjs/common';
+import {
+  BadRequestException, Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put, Query, Res,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
-  ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
+  ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  dailyReflectionSchema, Permission, reflectionDayParamsSchema, reflectionDaySchema, reflectionMonthDtoSchema,
-  reflectionMonthQuerySchema, reflectionMonthSchema, reflectionSaveSchema, type SessionUser,
+  dailyReflectionSchema, Permission, reflectionActionLinkDtoSchema, reflectionActionLinkInputSchema,
+  reflectionActionLinkResponseSchema, reflectionDayParamsSchema, reflectionDaySchema, reflectionMonthDtoSchema,
+  reflectionMonthQuerySchema, reflectionMonthSchema, reflectionSaveSchema, reflectionWeekDtoSchema,
+  reflectionWeekQuerySchema, type SessionUser,
 } from '@jkp/contracts';
 import type { Response } from 'express';
 import type { ZodType } from 'zod';
@@ -19,6 +23,7 @@ function validateReflection<T>(schema: ZodType<T>, input: unknown): T {
   const [issue] = result.error.issues;
   const field = issue.path[0] === 'root' ? undefined : issue.path[0];
   const message = field === 'entryDate' ? 'Chọn ngày hợp lệ theo định dạng YYYY-MM-DD.'
+    : field === 'weekStart' ? 'Chọn ngày đầu tuần hợp lệ theo định dạng YYYY-MM-DD.'
     : typeof field === 'string' || issue.code === 'custom' ? issue.message : 'Thông tin nhật ký không hợp lệ.';
   throw new BadRequestException({ statusCode: 400, message, field });
 }
@@ -42,6 +47,42 @@ export class PersonalReflectionController {
   listMonth(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     const { month } = validateReflection(reflectionMonthQuerySchema, query);
     return this.reflections.listMonth(user.userId, month);
+  }
+
+  @Get('week')
+  @ApiQuery({
+    name: 'weekStart', required: false, description: 'YYYY-MM-DD inside the target week (Monday–Sunday). Defaults to current week.',
+    schema: { type: 'string', format: 'date' },
+  })
+  @ApiOkResponse({ schema: openApiSchema(reflectionWeekDtoSchema) })
+  listWeek(@Query() query: unknown, @CurrentUser() user: SessionUser) {
+    const { weekStart } = validateReflection(reflectionWeekQuerySchema, query);
+    return this.reflections.listWeek(user.userId, weekStart);
+  }
+
+  @Get('action-plan-link')
+  @ApiOkResponse({ schema: openApiSchema(reflectionActionLinkResponseSchema) })
+  getActionPlanLink(@CurrentUser() user: SessionUser) {
+    return this.reflections.getActionPlanLink(user.userId);
+  }
+
+  @Post('action-plan-link')
+  @RequirePermissions(Permission.ReflectionWrite, Permission.ActionPlanWrite)
+  @ApiBody({ schema: openApiSchema(reflectionActionLinkInputSchema) })
+  @ApiCreatedResponse({ schema: openApiSchema(reflectionActionLinkDtoSchema) })
+  @ApiNotFoundResponse({ description: 'Action Plan field not found in account' })
+  @ApiConflictResponse({ description: 'Reflection is already linked to Action Plan' })
+  linkActionPlan(@Body() body: unknown, @CurrentUser() user: SessionUser) {
+    const input = validateReflection(reflectionActionLinkInputSchema, body);
+    return this.reflections.linkActionPlan(user.userId, input);
+  }
+
+  @Delete('action-plan-link')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(Permission.ReflectionWrite, Permission.ActionPlanWrite)
+  @ApiNoContentResponse({ description: 'Action Plan link removed' })
+  unlinkActionPlan(@CurrentUser() user: SessionUser) {
+    return this.reflections.unlinkActionPlan(user.userId);
   }
 
   @Get(':entryDate')

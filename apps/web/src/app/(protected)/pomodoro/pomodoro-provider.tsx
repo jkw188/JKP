@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  ActivePomodoroSession, PomodoroCategory, PomodoroCommand, PomodoroStart, PomodoroTimerState,
+  ActivePomodoroSession, PomodoroBlockRef, PomodoroCommand, PomodoroStart, PomodoroTimerState,
 } from '@jkp/contracts';
 import { PictureInPicture2 } from 'lucide-react';
 import Link from 'next/link';
@@ -11,22 +11,28 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import { api, ApiError, apiMessage } from '@/lib/api';
-import { pomodoroTypeLabels, ungroupedLabel } from './pomodoro-labels';
+import { formatPomodoroBlocks, pomodoroTypeLabels } from './pomodoro-labels';
 import {
-  notificationState, notifyPhaseEnd, requestNotifications, type NotificationState,
+  formatCountdownWarning, notificationState, notifyCountdownWarning, notifyPhaseEnd,
+  playCountdownBeep, playPhaseEndSound, requestNotifications, unlockPomodoroAudio,
+  type CountdownSecond, type NotificationState,
 } from './pomodoro-notifications';
 import { usePomodoroPip, type PipMode } from './pomodoro-pip';
 
 type TimerReading = { timer: PomodoroTimerState; receivedAt: number; remaining: number };
-type TimerMutation = { path: string; body?: PomodoroStart };
+type TimerMutation = { path: string; method?: 'POST' | 'PATCH'; body?: object };
 
 const timerPath = '/pomodoro/timer';
+const blocksPath = '/pomodoro/blocks';
 const heartbeatPath = '/pomodoro/timer/heartbeat';
 const sessionsPath = '/pomodoro/sessions';
 const autoContinueKey = 'jkp:pomodoro:auto-continue';
 const autoPipKey = 'jkp:pomodoro:auto-pip';
+const countdownSoundKey = 'jkp:pomodoro:countdown-sound';
 const reloadResumeKey = 'jkp:pomodoro:reload-resume';
+const countdownWarningMs = 3_000;
 const heartbeatIntervalMs = 30_000;
 const tabRegistryRefreshMs = 10_000;
 const tabStaleMs = 30_000;
@@ -79,11 +85,17 @@ export type PomodoroContextValue = {
   toggleAutoContinue: (value: boolean) => void;
   autoPip: boolean;
   toggleAutoPip: (value: boolean) => void;
+  countdownSound: boolean;
+  toggleCountdownSound: (value: boolean) => void;
   notifications: NotificationState;
   enableNotifications: () => Promise<void>;
   pip: { mode: PipMode | null; isOpen: boolean; error: string; toggle: () => Promise<void> };
-  selectedCategory: PomodoroCategory | '';
-  setSelectedCategory: (category: PomodoroCategory | '') => void;
+  blocks: PomodoroBlockRef[];
+  selectedBlockIds: string[];
+  setSelectedBlockIds: (blockIds: string[]) => void;
+  toggleSelectedBlock: (blockId: string) => void;
+  updateSessionBlocks: (sessionId: string, blockIds: string[]) => void;
+  refreshBlocks: () => void;
   sendCommand: (command: PomodoroCommand) => void;
   start: (body: PomodoroStart) => void;
   startNext: () => void;
@@ -103,6 +115,7 @@ export function PomodoroProvider({
 }: { accountId: string; canWrite: boolean; children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const toast = useToast();
   const [reading, setReading] = useState<TimerReading>();
   const [remaining, setRemaining] = useState(0);
   const [busy, setBusy] = useState(true);
@@ -111,9 +124,11 @@ export function PomodoroProvider({
   const [historyRevision, setHistoryRevision] = useState(0);
   const [autoContinue, setAutoContinue] = useState(true);
   const [autoPip, setAutoPip] = useState(true);
+  const [countdownSound, setCountdownSound] = useState(true);
   const [notifications, setNotifications] = useState<NotificationState>('unsupported');
   const [pipError, setPipError] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<PomodoroCategory | ''>('');
+  const [blocks, setBlocks] = useState<PomodoroBlockRef[]>([]);
+  const [selectedBlockIds, setSelectedBlockIdsState] = useState<string[]>([]);
 
   const inFlight = useRef(false);
   const refreshQueued = useRef(false);
@@ -122,7 +137,11 @@ export function PomodoroProvider({
   autoContinueRef.current = autoContinue;
   const autoPipRef = useRef(autoPip);
   autoPipRef.current = autoPip;
+  const countdownSoundRef = useRef(countdownSound);
+  countdownSoundRef.current = countdownSound;
   const notified = useRef(new Set<string>());
+  const countdownBeeped = useRef(new Set<string>());
+  const countdownWarned = useRef(new Set<string>());
   const dismissedPipSessionId = useRef<string | null>(null);
   const activeRef = useRef<ActivePomodoroSession | null | undefined>(undefined);
   const pathnameRef = useRef(pathname);
@@ -154,7 +173,7 @@ export function PomodoroProvider({
       setCommandError('');
       try {
         const state = await api<PomodoroTimerState>(mutation.path, {
-          method: 'POST',
+          method: mutation.method ?? 'POST',
           ...(mutation.body && {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(mutation.body),
@@ -163,7 +182,9 @@ export function PomodoroProvider({
         channel.current?.postMessage('refresh');
         return state;
       } catch (error) {
-        setCommandError(apiMessage(error));
+        const message = apiMessage(error);
+        setCommandError(message);
+        toast.error(message);
         return api<PomodoroTimerState>(timerPath);
       }
     }
@@ -205,12 +226,55 @@ export function PomodoroProvider({
         setBusy(false);
       }
     }
-  }, [applyTimer, canWrite, router]);
+  }, [applyTimer, canWrite, router, toast]);
+
+  const loadBlocks = useCallback(() => {
+    void api<{ items: PomodoroBlockRef[] }>(blocksPath)
+      .then(({ items }) => {
+        setBlocks(items);
+        const valid = new Set(items.map(item => item.id));
+        setSelectedBlockIdsState(prev => prev.filter(id => valid.has(id)));
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setAutoContinue(window.localStorage.getItem(autoContinueKey) !== 'false');
     setAutoPip(window.localStorage.getItem(autoPipKey) !== 'false');
+    setCountdownSound(window.localStorage.getItem(countdownSoundKey) !== 'false');
     setNotifications(notificationState());
+    try {
+      const raw = window.localStorage.getItem(`jkp:pomodoro:blocks:${accountId}`);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSelectedBlockIdsState(parsed.filter((item): item is string => typeof item === 'string'));
+        }
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+    loadBlocks();
+  }, [accountId, loadBlocks]);
+
+  useEffect(() => {
+    if (pathname === '/pomodoro') loadBlocks();
+  }, [pathname, loadBlocks]);
+
+  // Unlock Web Audio on the first user interaction so 3-2-1 countdown audio works even after page reload.
+  useEffect(() => {
+    const unlock = () => {
+      if (unlockPomodoroAudio()) {
+        window.removeEventListener('pointerdown', unlock, true);
+        window.removeEventListener('keydown', unlock, true);
+      }
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    return () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
   }, []);
 
   // Cross-tab sync + focus/online refresh.
@@ -289,31 +353,82 @@ export function PomodoroProvider({
     };
   }, [accountId, canWrite]);
 
-  // Countdown tick + auto-continue + OS notification when phase completes.
+  // Countdown tick + 3-second audio/Windows notification warning + auto-continue + phase-end notification.
   useEffect(() => {
     if (!reading) return;
     const { timer, remaining: startRemaining, receivedAt } = reading;
     const session = timer.activeSession;
     if (session?.status !== 'RUNNING') return;
+
     const currentRemaining = () => startRemaining - (performance.now() - receivedAt);
-    const tick = () => setRemaining(Math.max(0, currentRemaining()));
+    const triggerCountdownStep = (secondsLeft: CountdownSecond) => {
+      if (currentRemaining() <= 0) return;
+
+      let playedAudio = false;
+      const stepKey = `${session.id}:${secondsLeft}`;
+      if (!countdownBeeped.current.has(stepKey)) {
+        countdownBeeped.current.add(stepKey);
+        if (countdownSoundRef.current) {
+          playedAudio = playCountdownBeep(secondsLeft, stepKey);
+        }
+      }
+
+      if (!countdownWarned.current.has(session.id)) {
+        countdownWarned.current.add(session.id);
+        const autoNext = canWrite && autoContinueRef.current;
+        const warning = formatCountdownWarning(session, timer, autoNext, secondsLeft);
+        notifyCountdownWarning(session, timer, autoNext, secondsLeft, {
+          silent: playedAudio || !countdownSoundRef.current,
+        });
+        toast.info(`${warning.title} — ${warning.body}`);
+      }
+    };
+
+    const tick = () => {
+      const rem = Math.max(0, currentRemaining());
+      setRemaining(rem);
+      if (rem > 0 && rem <= countdownWarningMs) {
+        const sec = Math.ceil(rem / 1_000);
+        if (sec === 3 || sec === 2 || sec === 1) {
+          triggerCountdownStep(sec);
+        }
+      }
+    };
+
+    const initialRemaining = currentRemaining();
+    const countdownTimeouts: number[] = [];
+    for (const sec of [3, 2, 1] as const) {
+      if (initialRemaining > (sec - 1) * 1_000) {
+        const delay = Math.max(0, Math.ceil(initialRemaining - sec * 1_000));
+        countdownTimeouts.push(window.setTimeout(() => triggerCountdownStep(sec), delay));
+      }
+    }
+
     const interval = window.setInterval(tick, 200);
     const expiry = window.setTimeout(() => {
       window.clearInterval(interval);
+      for (const id of countdownTimeouts) window.clearTimeout(id);
       setRemaining(0);
       const autoNext = canWrite && autoContinueRef.current;
       if (!notified.current.has(session.id)) {
         notified.current.add(session.id);
-        notifyPhaseEnd(session, timer, autoNext);
+        const playedEnd = countdownSoundRef.current
+          ? playPhaseEndSound(`${session.id}:end`)
+          : false;
+        notifyPhaseEnd(session, timer, autoNext, {
+          silent: playedEnd || !countdownSoundRef.current,
+        });
       }
       // The server only continues if this session is the latest one and just completed, so every tab may ask.
       void updateTimer(autoNext ? { path: `${sessionsPath}/${session.id}/continue` } : undefined);
-    }, Math.max(0, Math.ceil(currentRemaining())));
+    }, Math.max(0, Math.ceil(initialRemaining)));
+
     return () => {
       window.clearInterval(interval);
       window.clearTimeout(expiry);
+      for (const id of countdownTimeouts) window.clearTimeout(id);
     };
-  }, [reading, updateTimer, canWrite]);
+  }, [reading, updateTimer, canWrite, toast]);
 
   const timer = reading?.timer;
   const active = timer?.activeSession;
@@ -365,7 +480,7 @@ export function PomodoroProvider({
   const pip = usePomodoroPip({
     title: phase ? pomodoroTypeLabels[phase] : 'Pomodoro',
     time: formatRemaining(active ? remaining : 0),
-    detail: active?.type === 'FOCUS' ? `${statusText} · ${active.category ?? ungroupedLabel}` : statusText,
+    detail: active?.type === 'FOCUS' ? `${statusText} · ${formatPomodoroBlocks(active.blocks)}` : statusText,
   }, handleUserClosePip);
 
   const pipOpenRef = useRef(pip.isOpen);
@@ -443,24 +558,53 @@ export function PomodoroProvider({
   }, [autoPip, pip.mode, activeStatus, tryAutoOpenPip]);
 
   const sendCommand = useCallback((command: PomodoroCommand) => {
+    unlockPomodoroAudio();
     const current = activeRef.current;
     if (current && !disabled) void updateTimer({ path: `${sessionsPath}/${current.id}/${command}` });
   }, [disabled, updateTimer]);
 
   const start = useCallback((body: PomodoroStart) => {
     if (disabled) return;
+    unlockPomodoroAudio();
     dismissedPipSessionId.current = null;
     // Ask while we still have the click's user activation; browsers ignore prompts without one.
     if (notifications === 'default') void requestNotifications().then(setNotifications);
     void updateTimer({ path: sessionsPath, body });
   }, [disabled, notifications, updateTimer]);
 
+  const setSelectedBlockIds = useCallback((blockIds: string[]) => {
+    const unique = [...new Set(blockIds)];
+    setSelectedBlockIdsState(unique);
+    try {
+      window.localStorage.setItem(`jkp:pomodoro:blocks:${accountId}`, JSON.stringify(unique));
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [accountId]);
+
+  const toggleSelectedBlock = useCallback((blockId: string) => {
+    setSelectedBlockIdsState(prev => {
+      const next = prev.includes(blockId) ? prev.filter(id => id !== blockId) : [...prev, blockId];
+      try {
+        window.localStorage.setItem(`jkp:pomodoro:blocks:${accountId}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  }, [accountId]);
+
+  const updateSessionBlocks = useCallback((sessionId: string, blockIds: string[]) => {
+    if (disabled) return;
+    void updateTimer({ path: `${sessionsPath}/${sessionId}/blocks`, method: 'PATCH', body: { blockIds } });
+  }, [disabled, updateTimer]);
+
   const startNext = useCallback(() => {
     if (!timer?.nextType) return;
     start(timer.nextType === 'FOCUS'
-      ? { type: 'FOCUS', ...(selectedCategory && { category: selectedCategory }) }
+      ? { type: 'FOCUS', ...(selectedBlockIds.length > 0 && { blockIds: selectedBlockIds }) }
       : { type: timer.nextType });
-  }, [timer?.nextType, selectedCategory, start]);
+  }, [timer?.nextType, selectedBlockIds, start]);
 
   const toggleAutoContinue = useCallback((value: boolean) => {
     setAutoContinue(value);
@@ -473,9 +617,22 @@ export function PomodoroProvider({
     if (value) dismissedPipSessionId.current = null;
   }, []);
 
-  const enableNotifications = useCallback(async () => {
-    setNotifications(await requestNotifications());
+  const toggleCountdownSound = useCallback((value: boolean) => {
+    setCountdownSound(value);
+    window.localStorage.setItem(countdownSoundKey, String(value));
+    if (value) unlockPomodoroAudio();
   }, []);
+
+  const enableNotifications = useCallback(async () => {
+    unlockPomodoroAudio();
+    const nextState = await requestNotifications();
+    setNotifications(nextState);
+    if (nextState === 'granted') {
+      toast.success('Đã bật thông báo Windows cho Pomodoro.');
+    } else if (nextState === 'denied') {
+      toast.error('Trình duyệt đang chặn thông báo. Hãy cho phép trong cài đặt trang.');
+    }
+  }, [toast]);
 
   const togglePip = useCallback(async () => {
     setPipError('');
@@ -488,9 +645,11 @@ export function PomodoroProvider({
     try {
       await pip.open();
     } catch {
-      setPipError('Trình duyệt không cho mở cửa sổ nổi. Hãy thử lại.');
+      const message = 'Trình duyệt không cho mở cửa sổ nổi. Hãy thử lại.';
+      setPipError(message);
+      toast.error(message);
     }
-  }, [pip]);
+  }, [pip, toast]);
 
   const refresh = useCallback(() => {
     void updateTimer();
@@ -499,14 +658,16 @@ export function PomodoroProvider({
   const nextLabel = timer?.nextType === 'FOCUS' ? 'Bắt đầu tập trung'
     : timer?.nextType === 'SHORT_BREAK' ? 'Bắt đầu nghỉ ngắn' : 'Bắt đầu nghỉ dài';
 
+  const isFinalCountdown = active?.status === 'RUNNING' && remaining > 0 && remaining <= countdownWarningMs;
+
   const pipContent = pip.container && createPortal(
     <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-teal-50 p-3 text-center">
       <p className="text-sm font-semibold text-teal-800">{phase ? pomodoroTypeLabels[phase] : 'Pomodoro'}</p>
-      <p role="timer" className="text-5xl font-semibold tabular-nums tracking-tight text-teal-900">
+      <p role="timer" className={`text-5xl font-semibold tabular-nums tracking-tight ${isFinalCountdown ? 'text-amber-600' : 'text-teal-900'}`}>
         {formatRemaining(active ? remaining : 0)}
       </p>
       <p className="text-xs text-slate-600">
-        {statusText}{active?.type === 'FOCUS' && ` · ${active.category ?? ungroupedLabel}`}
+        {statusText}{active?.type === 'FOCUS' && ` · ${formatPomodoroBlocks(active.blocks)}`}
       </p>
       {canWrite && (
         <div className="flex flex-wrap justify-center gap-2">
@@ -531,9 +692,11 @@ export function PomodoroProvider({
 
   const value: PomodoroContextValue = {
     accountId, canWrite, timer, active, remaining, busy, syncError, commandError, historyRevision,
-    autoContinue, toggleAutoContinue, autoPip, toggleAutoPip, notifications, enableNotifications,
+    autoContinue, toggleAutoContinue, autoPip, toggleAutoPip, countdownSound, toggleCountdownSound,
+    notifications, enableNotifications,
     pip: { mode: pip.mode, isOpen: pip.isOpen, error: pipError, toggle: togglePip },
-    selectedCategory, setSelectedCategory, sendCommand, start, startNext, refresh,
+    blocks, selectedBlockIds, setSelectedBlockIds, toggleSelectedBlock, updateSessionBlocks,
+    refreshBlocks: loadBlocks, sendCommand, start, startNext, refresh,
   };
 
   return (
@@ -542,10 +705,10 @@ export function PomodoroProvider({
       {pipContent}
       {showInAppFloat && active && (
         <aside aria-label="Đồng hồ Pomodoro thu nhỏ"
-          className="fixed right-4 bottom-4 z-40 flex items-center gap-3 rounded-xl border border-teal-200 bg-white/95 px-3.5 py-2.5 shadow-lg backdrop-blur">
+          className={`fixed right-4 bottom-4 z-40 flex items-center gap-3 rounded-xl border bg-white/95 px-3.5 py-2.5 shadow-lg backdrop-blur ${isFinalCountdown ? 'border-amber-400 ring-2 ring-amber-200' : 'border-teal-200'}`}>
           <Link href="/pomodoro" className="min-w-0">
             <p className="text-xs font-medium text-teal-800">{pomodoroTypeLabels[active.type]}</p>
-            <p role="timer" className="text-xl font-semibold tabular-nums leading-tight text-teal-900">
+            <p role="timer" className={`text-xl font-semibold tabular-nums leading-tight ${isFinalCountdown ? 'text-amber-600' : 'text-teal-900'}`}>
               {formatRemaining(remaining)}
             </p>
           </Link>

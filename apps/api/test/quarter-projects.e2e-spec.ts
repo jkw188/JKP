@@ -12,7 +12,13 @@ import { configureApp } from '../src/http/configure-app';
 
 const projectsPath = '/quarter-projects';
 const password = 'valid-quarter-test-password';
-const permissions = [Permission.QuarterProjectRead, Permission.QuarterProjectWrite];
+const permissions = [
+  Permission.QuarterProjectRead,
+  Permission.QuarterProjectWrite,
+  Permission.ActionPlanWrite,
+  Permission.ProjectRead,
+  Permission.ProjectWrite,
+];
 const runId = randomUUID();
 const owner = { id: randomUUID(), email: `owner-${runId}@example.com`, permissions };
 const other = { id: randomUUID(), email: `other-${runId}@example.com`, permissions };
@@ -24,9 +30,12 @@ const q1 = randomUUID();
 const q2 = randomUUID();
 const week = randomUUID();
 const foreignQuarter = randomUUID();
+const fieldId = randomUUID();
+const foreignFieldId = randomUUID();
 const date = (value: string) => new Date(value);
-const projectInput = (code: string, quarterPeriodId = q1) => ({
+const projectInput = (code: string, quarterPeriodId: string = q1) => ({
   code, name: 'Kế hoạch quý', objective: 'Theo dõi sản phẩm quý', quarterPeriodId,
+  fieldId: quarterPeriodId === foreignQuarter ? foreignFieldId : fieldId,
 });
 const productInput = { field: 'Content & Knowledge', name: '01 bài review sách đã đọc trong quý' };
 
@@ -49,6 +58,10 @@ describe('US-01', () => {
     await prisma.user.createMany({
       data: accounts.map(account => ({ ...account, displayName: 'US-01 tester', passwordHash })),
     });
+    await prisma.actionField.createMany({ data: [
+      { id: fieldId, accountId: owner.id, name: 'Học tập' },
+      { id: foreignFieldId, accountId: other.id, name: 'Lĩnh vực của B' },
+    ] });
     await prisma.planPeriod.createMany({
       data: [
         { id: q1, accountId: owner.id, periodType: 'QUARTER', label: 'Quý 1',
@@ -103,6 +116,7 @@ describe('US-01', () => {
     expect(project).toEqual({
       ...projectInput('JKQP001'), id: expect.any(String), quarterLabel: 'Quý 1',
       startDate: '2026-11-09', endDate: '2027-02-08',
+      fieldName: 'Học tập', status: 'LINKED', threeYearPlan: null,
     });
     await client().get(`${projectsPath}/${project.id}`).set('Cookie', ownerCookie).expect(200, project);
     await client().get(projectsPath).set('Cookie', ownerCookie).expect(200)
@@ -113,7 +127,13 @@ describe('US-01', () => {
     const project = await createProject('PRODUCTS');
     const second = await createProject('PRODUCTS-OTHER');
     const product = await createProduct(project);
-    expect(product).toEqual({ id: expect.any(String), quarterProjectId: project.id, ...productInput, progress: null });
+    expect(product).toEqual({
+      id: expect.any(String),
+      quarterProjectId: project.id,
+      ...productInput,
+      progress: null,
+      linkedProjectId: null,
+    });
     const health = await createProduct(project, { field: 'Sức khỏe', name: 'Tập 12 buổi' });
     await createProduct(second, { ...productInput, name: 'Chỉ thuộc dự án khác' });
     const products = `${projectsPath}/${project.id}/products`;
@@ -151,7 +171,7 @@ describe('US-01', () => {
   });
 
   it('TC05 rejects invalid inputs, wrong period types and inaccessible periods', async () => {
-    for (const field of ['code', 'name', 'objective', 'quarterPeriodId']) {
+    for (const field of ['code', 'name', 'objective', 'quarterPeriodId', 'fieldId']) {
       await client().post(projectsPath).set('Cookie', ownerCookie)
         .send({ ...projectInput('INVALID'), [field]: ' ' }).expect(400);
     }
@@ -173,6 +193,34 @@ describe('US-01', () => {
       await client().patch(`${products}/${product.id}`).set('Cookie', ownerCookie).send(invalid).expect(400);
     }
     await client().get(products).set('Cookie', ownerCookie).expect(200, { items: [product] });
+  });
+
+  it('creates all quarters for each plan and links a scheduled row to an owned field', async () => {
+    const createPlan = (startDate: string) => client().post('/plan-periods/schedule')
+      .set('Cookie', ownerCookie).send({ startDate });
+    await createPlan('2030-01-01').expect(201);
+    await createPlan('2033-01-01').expect(201);
+    await createPlan('2033-01-01').expect(201);
+    await createPlan('2032-01-01').expect(409);
+    const { body } = await client().get(projectsPath).set('Cookie', ownerCookie).expect(200);
+    const projects = (body.items as QuarterProjectDto[]).filter(project => project.threeYearPlan);
+    expect(projects).toHaveLength(24);
+    expect(projects.every(project => project.status === 'UNLINKED' && !project.code && !project.fieldId)).toBe(true);
+    const first = projects.find(project => project.startDate === '2030-01-01')!;
+    expect(first.threeYearPlan?.startDate).toBe('2030-01-01');
+    expect(first.endDate).toBe('2030-03-31');
+    const path = `${projectsPath}/${first.id}/link`;
+    const input = projectInput('SCHEDULED', first.quarterPeriodId);
+    await client().post(path).set('Cookie', ownerCookie).send({ ...input, fieldId: foreignFieldId }).expect(400);
+    await client().post(path).set('Cookie', ownerCookie).send(input).expect(201)
+      .expect(({ body }) => expect(body).toMatchObject({ id: first.id, status: 'LINKED', fieldId }));
+    await client().post(path).set('Cookie', ownerCookie).send(input).expect(409);
+    const latest = projects.find(project => project.startDate === '2033-01-01')!;
+    await client().put('/plan-periods/schedule').set('Cookie', ownerCookie).send({ startDate: '2033-04-01' }).expect(200);
+    await client().get(`${projectsPath}/${latest.id}`).set('Cookie', ownerCookie).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ startDate: '2033-04-01', quarterLabel: 'Quý 1' }));
+    await client().get(`${projectsPath}/${first.id}`).set('Cookie', ownerCookie).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ startDate: '2030-01-01', status: 'LINKED', fieldId }));
   });
 
   it('TC06 changes quarter and dates while preserving project and product IDs', async () => {
@@ -212,6 +260,33 @@ describe('US-01', () => {
     await client().patch(`${path}/products/${product.id}`).set('Cookie', otherCookie).send({ name: 'Blocked' }).expect(404);
     await client().get(path).set('Cookie', ownerCookie).expect(200, project);
     await client().get(`${path}/products`).set('Cookie', ownerCookie).expect(200, { items: [product] });
+  });
+
+  it('links a project as a quarter product, syncs renames, blocks direct edits, and unlinks cleanly', async () => {
+    const quarterProject = await createProject('LINKED-PROJ');
+    const { body: proj } = await client().post('/projects').set('Cookie', ownerCookie)
+      .send({ name: 'Dự án Website' }).expect(201);
+    const products = `${projectsPath}/${quarterProject.id}/products`;
+    const { body: linked } = await client().post(`${products}/link-project`).set('Cookie', ownerCookie)
+      .send({ field: 'Học tập', linkedProjectId: proj.id }).expect(201);
+    expect(linked).toEqual({
+      id: expect.any(String),
+      quarterProjectId: quarterProject.id,
+      field: 'Học tập',
+      name: 'Dự án Website',
+      progress: null,
+      linkedProjectId: proj.id,
+    });
+    await client().post(`${products}/link-project`).set('Cookie', ownerCookie)
+      .send({ field: 'Học tập', linkedProjectId: proj.id }).expect(409);
+    await client().patch(`${products}/${linked.id}`).set('Cookie', ownerCookie)
+      .send({ name: 'Không được sửa' }).expect(400);
+    await client().patch(`/projects/${proj.id}`).set('Cookie', ownerCookie)
+      .send({ name: 'Dự án Website v2' }).expect(200);
+    await client().get(`${products}/${linked.id}`).set('Cookie', ownerCookie)
+      .expect(200, { ...linked, name: 'Dự án Website v2' });
+    await client().delete(`${products}/${linked.id}`).set('Cookie', ownerCookie).expect(204);
+    await client().get(products).set('Cookie', ownerCookie).expect(200, { items: [] });
   });
 
   it('documents the endpoints, parameters and response schema in OpenAPI', () => {

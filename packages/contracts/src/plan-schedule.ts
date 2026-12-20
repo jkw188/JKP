@@ -7,9 +7,15 @@ export interface GeneratedPlanPeriod {
   endDate: string;
 }
 
+function utcDate(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  return date;
+}
+
 function parseIsoDate(iso: string): Date {
   const [year, month, day] = iso.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day));
+  return utcDate(year, month - 1, day);
 }
 
 function formatIsoDate(date: Date): string {
@@ -25,22 +31,32 @@ export function formatCalendarDateVn(iso: string): string {
 }
 
 function addDaysUtc(date: Date, days: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days));
+  return utcDate(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days);
 }
 
 function addMonthsClampedUtc(date: Date, months: number): Date {
   const totalMonths = date.getUTCFullYear() * 12 + date.getUTCMonth() + months;
   const targetYear = Math.floor(totalMonths / 12);
   const targetMonth = ((totalMonths % 12) + 12) % 12;
-  const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const maxDay = utcDate(targetYear, targetMonth + 1, 0).getUTCDate();
   const day = Math.min(date.getUTCDate(), maxDay);
-  return new Date(Date.UTC(targetYear, targetMonth, day));
+  return utcDate(targetYear, targetMonth, day);
 }
 
 export function computeThreeYearEndDate(startDate: string): string {
   const start = parseIsoDate(startDate);
   const end = addDaysUtc(addMonthsClampedUtc(start, 36), -1);
   return formatIsoDate(end);
+}
+
+export function generateThreeYearQuarters(startDate: string): GeneratedPlanPeriod[] {
+  const start = parseIsoDate(startDate);
+  return Array.from({ length: 12 }, (_, index) => ({
+    periodType: 'QUARTER',
+    label: `Quý ${index + 1}`,
+    startDate: formatIsoDate(addMonthsClampedUtc(start, index * 3)),
+    endDate: formatIsoDate(addDaysUtc(addMonthsClampedUtc(start, (index + 1) * 3), -1)),
+  }));
 }
 
 export function generateThreeYearPeriods(startDate: string): GeneratedPlanPeriod[] {
@@ -67,24 +83,15 @@ export function generateThreeYearPeriods(startDate: string): GeneratedPlanPeriod
     });
   }
 
-  for (let quarterIndex = 0; quarterIndex < 12; quarterIndex += 1) {
-    const quarterStart = addMonthsClampedUtc(start, quarterIndex * 3);
-    const quarterEnd = addDaysUtc(addMonthsClampedUtc(start, (quarterIndex + 1) * 3), -1);
-    periods.push({
-      periodType: 'QUARTER',
-      label: `Quý ${quarterIndex + 1}`,
-      startDate: formatIsoDate(quarterStart),
-      endDate: formatIsoDate(quarterEnd),
-    });
-  }
+  periods.push(...generateThreeYearQuarters(startDate));
 
   let cursorYear = start.getUTCFullYear();
   let cursorMonth = start.getUTCMonth();
   const endYear = end.getUTCFullYear();
   const endMonth = end.getUTCMonth();
   while (cursorYear < endYear || (cursorYear === endYear && cursorMonth <= endMonth)) {
-    const monthFirst = new Date(Date.UTC(cursorYear, cursorMonth, 1));
-    const monthLast = new Date(Date.UTC(cursorYear, cursorMonth + 1, 0));
+    const monthFirst = utcDate(cursorYear, cursorMonth, 1);
+    const monthLast = utcDate(cursorYear, cursorMonth + 1, 0);
     const clampedStart = monthFirst.getTime() < start.getTime() ? start : monthFirst;
     const clampedEnd = monthLast.getTime() > end.getTime() ? end : monthLast;
     periods.push({

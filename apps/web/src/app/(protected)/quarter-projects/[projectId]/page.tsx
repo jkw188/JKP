@@ -1,14 +1,18 @@
 import Link from 'next/link';
 import { ButtonLink } from '@/components/ui/button';
 import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
-import { getQuarterProducts, getQuarterProject, requireQuarterProjectAccess } from '@/lib/quarterly-planning';
+import { getQuarterProducts, getQuarterProject, getQuarterProjectFields, requireQuarterProjectAccess } from '@/lib/quarterly-planning';
 import { PeriodDates } from '../_components/period-dates';
 import { ProductsPanel } from '../_components/products-panel';
 
 export default async function QuarterProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
-  const { canWrite } = await requireQuarterProjectAccess();
+  const { canWrite, canReadProjects } = await requireQuarterProjectAccess();
   const { projectId } = await params;
-  const [project, { items: products }] = await Promise.all([getQuarterProject(projectId), getQuarterProducts(projectId)]);
+  const [project, { items: products }, { items: fields }] = await Promise.all([
+    getQuarterProject(projectId),
+    getQuarterProducts(projectId),
+    getQuarterProjectFields(),
+  ]);
 
   return (
     <section className="workspace-page">
@@ -19,9 +23,11 @@ export default async function QuarterProjectPage({ params }: { params: Promise<{
         <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="break-words text-sm font-medium text-slate-700">{project.code}</p>
-            <h1 id="quarter-project-heading" className="break-words text-3xl font-bold tracking-tight">{project.name}</h1>
+            <h1 id="quarter-project-heading" className="break-words text-3xl font-bold tracking-tight">{project.name ?? project.quarterLabel}</h1>
           </div>
-          {canWrite && <ButtonLink href={`/quarter-projects/${project.id}/edit`} variant="outline">Sửa dự án</ButtonLink>}
+          {canWrite && <ButtonLink href={`/quarter-projects/${project.id}/edit`} variant="outline">
+            {project.status === 'UNLINKED' ? 'Liên kết dự án' : 'Sửa dự án'}
+          </ButtonLink>}
         </div>
       </section>
       <WorkspaceTabs key={project.id} label="Mục dự án quý" tabs={[
@@ -35,12 +41,24 @@ export default async function QuarterProjectPage({ params }: { params: Promise<{
           </div>
           <div>
             <dt className="font-semibold">Mục tiêu quý</dt>
-            <dd className="mt-1 whitespace-pre-wrap break-words">{project.objective}</dd>
+            <dd className="mt-1 whitespace-pre-wrap break-words">{project.objective ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Lĩnh vực</dt>
+            <dd className="mt-1">{project.fieldName ?? '—'}</dd>
           </div>
         </dl>
         ) },
         { id: 'products', label: 'Sản phẩm', scroll: false,
-          content: <ProductsPanel projectId={project.id} products={products} canWrite={canWrite} /> },
+          content: (
+            <ProductsPanel
+              projectId={project.id}
+              products={products}
+              allFields={fields.map(field => field.name)}
+              canWrite={canWrite && project.status === 'LINKED'}
+              canLinkProjects={canWrite && project.status === 'LINKED' && canReadProjects}
+            />
+          ) },
       ]} />
     </section>
   );

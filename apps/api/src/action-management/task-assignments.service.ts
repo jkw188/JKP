@@ -113,19 +113,37 @@ export class TaskAssignmentsService {
   }
 
   async complete(accountId: string, id: string): Promise<TaskAssignmentDto> {
-    const [task] = await this.prisma.taskAssignment.updateManyAndReturn({
-      where: { id, accountId, completedAt: null },
-      data: { completedAt: new Date() },
+    return this.prisma.$transaction(async tx => {
+      const [task] = await tx.taskAssignment.updateManyAndReturn({
+        where: { id, accountId, completedAt: null },
+        data: { completedAt: new Date() },
+      });
+      const resolved = task ?? await this.findOwned(accountId, id, tx);
+      if (resolved.learningSessionId) {
+        await tx.learningSession.updateMany({
+          where: { id: resolved.learningSessionId },
+          data: { completed: true },
+        });
+      }
+      return serializeTask(resolved);
     });
-    return serializeTask(task ?? await this.findOwned(accountId, id));
   }
 
   async restore(accountId: string, id: string): Promise<TaskAssignmentDto> {
-    const [task] = await this.prisma.taskAssignment.updateManyAndReturn({
-      where: { id, accountId, completedAt: { not: null } },
-      data: { completedAt: null },
+    return this.prisma.$transaction(async tx => {
+      const [task] = await tx.taskAssignment.updateManyAndReturn({
+        where: { id, accountId, completedAt: { not: null } },
+        data: { completedAt: null },
+      });
+      const resolved = task ?? await this.findOwned(accountId, id, tx);
+      if (resolved.learningSessionId) {
+        await tx.learningSession.updateMany({
+          where: { id: resolved.learningSessionId },
+          data: { completed: false },
+        });
+      }
+      return serializeTask(resolved);
     });
-    return serializeTask(task ?? await this.findOwned(accountId, id));
   }
 
   async remove(accountId: string, id: string): Promise<void> {
@@ -133,8 +151,8 @@ export class TaskAssignmentsService {
     if (!count) throw new NotFoundException('Không tìm thấy task.');
   }
 
-  private async findOwned(accountId: string, id: string) {
-    const task = await this.prisma.taskAssignment.findUnique({ where: { id, accountId } });
+  private async findOwned(accountId: string, id: string, db: Prisma.TransactionClient = this.prisma) {
+    const task = await db.taskAssignment.findUnique({ where: { id, accountId } });
     if (!task) throw new NotFoundException('Không tìm thấy task.');
     return task;
   }

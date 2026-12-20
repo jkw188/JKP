@@ -1,13 +1,14 @@
 import {
-  Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query,
+  Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import {
-  ApiBadRequestResponse, ApiBody, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
-  ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
+  ApiBadRequestResponse, ApiBody, ApiConflictResponse, ApiCookieAuth, ApiCreatedResponse, ApiForbiddenResponse,
+  ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery, ApiTags, ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
-  Permission, productDtoSchema, quarterProductCreateSchema, quarterProductProgressDtoSchema,
-  quarterProductProgressSchema, quarterProductsQuerySchema, quarterProductUpdateSchema, type SessionUser,
+  Permission, productDtoSchema, quarterProductCreateSchema, quarterProductLinkProjectSchema,
+  quarterProductProgressDtoSchema, quarterProductProgressSchema, quarterProductsQuerySchema,
+  quarterProductUpdateSchema, type SessionUser,
 } from '@jkp/contracts';
 import { CurrentUser, RequirePermissions } from '../auth/auth.decorators';
 import { openApiListSchema, openApiSchema } from '../http/openapi-schema';
@@ -58,6 +59,17 @@ export class QuarterProductsController {
     return this.products.create(user.userId, projectId, validate(quarterProductCreateSchema, body));
   }
 
+  @Post('link-project')
+  @RequirePermissions(Permission.QuarterProjectWrite)
+  @ApiBody({ schema: openApiSchema(quarterProductLinkProjectSchema) })
+  @ApiCreatedResponse({ schema: productSchema })
+  @ApiConflictResponse({ description: 'Project already linked to this quarter project' })
+  linkProject(
+    @Param('projectId', idPipe) projectId: string, @Body() body: unknown, @CurrentUser() user: SessionUser,
+  ) {
+    return this.products.linkProject(user.userId, projectId, validate(quarterProductLinkProjectSchema, body));
+  }
+
   @Patch(':productId')
   @RequirePermissions(Permission.QuarterProjectWrite)
   @ApiParam({ name: 'productId', schema: uuid })
@@ -80,5 +92,17 @@ export class QuarterProductsController {
     @Body() body: unknown, @CurrentUser() user: SessionUser,
   ) {
     return this.products.updateProgress(user.userId, projectId, productId, validate(quarterProductProgressSchema, body));
+  }
+
+  @Delete(':productId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions(Permission.QuarterProjectWrite)
+  @ApiParam({ name: 'productId', schema: uuid })
+  @ApiNoContentResponse({ description: 'Product removed' })
+  remove(
+    @Param('projectId', idPipe) projectId: string, @Param('productId', idPipe) productId: string,
+    @CurrentUser() user: SessionUser,
+  ) {
+    return this.products.remove(user.userId, projectId, productId);
   }
 }

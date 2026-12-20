@@ -22,6 +22,48 @@ function sessionDto({ id, lessonId, completed, date }: LearningSession): Learnin
   return { id, lessonId, completed, date: dateKey(date) };
 }
 
+function taskTitleForSession(lessonTitle: string, automatic: boolean) {
+  return automatic ? `Ôn tập: ${lessonTitle}` : lessonTitle;
+}
+
+async function createLinkedTask(
+  tx: Tx,
+  accountId: string,
+  session: LearningSession,
+  lessonTitle: string,
+) {
+  await tx.taskAssignment.create({
+    data: {
+      accountId,
+      title: taskTitleForSession(lessonTitle, session.generatedFromId !== null),
+      priorityGroup: 'IMPORTANT_NOT_URGENT',
+      dueDate: session.date,
+      completedAt: session.completed ? new Date() : null,
+      learningSessionId: session.id,
+    },
+  });
+}
+
+async function syncLinkedTaskCompletion(tx: Tx, sessionId: string, completed: boolean, dueDate?: Date) {
+  if (completed) {
+    await tx.taskAssignment.updateMany({
+      where: { learningSessionId: sessionId, completedAt: null },
+      data: { completedAt: new Date(), ...(dueDate ? { dueDate } : {}) },
+    });
+    if (dueDate) {
+      await tx.taskAssignment.updateMany({
+        where: { learningSessionId: sessionId },
+        data: { dueDate },
+      });
+    }
+  } else {
+    await tx.taskAssignment.updateMany({
+      where: { learningSessionId: sessionId },
+      data: { completedAt: null, ...(dueDate ? { dueDate } : {}) },
+    });
+  }
+}
+
 function latestReview(tx: Tx, lessonId: string) {
   return tx.learningSession.findFirst({ where: { lessonId, reviewedOn: { not: null } }, orderBy: { reviewedOn: 'desc' } });
 }
@@ -60,7 +102,6 @@ export class LearningScheduleService {
 
   private modify<T>(accountId: string, roadmapId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async tx => {
-      // Scoring history and the next review are updated under the same roadmap lock.
       const [roadmap] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "LearningRoadmap"
         WHERE "id" = ${roadmapId}::uuid AND "accountId" = ${accountId}::uuid FOR NO KEY UPDATE`;
@@ -124,12 +165,14 @@ export class LearningScheduleService {
     return this.modify(accountId, roadmapId, async tx => {
       const { lessonId } = input;
       const lesson = await tx.learningLesson.findUnique({
-        where: { id: lessonId, roadmapId }, select: { id: true },
+        where: { id: lessonId, roadmapId }, select: { id: true, title: true },
       });
       if (!lesson) throw new NotFoundException('Bài học không khả dụng trong lộ trình này.');
       const date = new Date(input.date);
       await checkSlot(tx, lessonId, date);
-      return sessionDto(await tx.learningSession.create({ data: { lessonId, date } }));
+      const created = await tx.learningSession.create({ data: { lessonId, date } });
+      await createLinkedTask(tx, accountId, created, lesson.title);
+      return sessionDto(created);
     });
   }
 
@@ -137,7 +180,8 @@ export class LearningScheduleService {
     return this.modify(accountId, roadmapId, async tx => {
       const session = await getSession(tx, roadmapId, id);
       const date = input.date === undefined ? session.date : new Date(input.date);
-      if (date.getTime() !== session.date.getTime()) {
+      const dateChanged = date.getTime() !== session.date.getTime();
+      if (dateChanged) {
         if (session.reviewedOn) throw new ConflictException('Hãy bỏ đánh giá trước khi đổi ngày của buổi này.');
         if (session.generatedFromId) {
           const source = await getSession(tx, roadmapId, session.generatedFromId);
@@ -145,16 +189,21 @@ export class LearningScheduleService {
         }
         await checkSlot(tx, session.lessonId, date);
       }
-      if (session.reviewedOn && input.completed === false) await this.undoReview(tx, session);
+      if (session.reviewedOn && input.completed === false) await this.undoReview(tx, accountId, session);
       if (!session.completed && session.generatedFromId && input.completed === true) {
         throw new BadRequestException('Chọn mức độ nhớ để hoàn thành buổi ôn.');
       }
       const updated = await tx.learningSession.update({ where: { id }, data: { date, completed: input.completed } });
+      if (input.completed !== undefined) {
+        await syncLinkedTaskCompletion(tx, id, input.completed, dateChanged ? date : undefined);
+      } else if (dateChanged) {
+        await tx.taskAssignment.updateMany({ where: { learningSessionId: id }, data: { dueDate: date } });
+      }
       return sessionDto(updated);
     });
   }
 
-  private async undoReview(tx: Tx, session: LearningSession) {
+  private async undoReview(tx: Tx, accountId: string, session: LearningSession) {
     const latest = await latestReview(tx, session.lessonId);
     if (latest?.id !== session.id) throw new ConflictException('Hãy bỏ đánh giá buổi gần nhất của bài này trước.');
     await tx.learningSession.deleteMany({ where: { generatedFromId: session.id, completed: false } });
@@ -162,11 +211,16 @@ export class LearningScheduleService {
       completed: false, reviewedOn: null, reviewQuality: null, reviewEase: null, reviewStreak: null,
       reviewInterval: null, replacedReviewDate: null,
     } });
+    await syncLinkedTaskCompletion(tx, session.id, false);
     if (session.replacedReviewDate) {
       const previous = await latestReview(tx, session.lessonId);
       if (previous) {
+        const lesson = await tx.learningLesson.findUniqueOrThrow({ where: { id: previous.lessonId }, select: { title: true } });
         const date = await availableReviewDate(tx, previous.lessonId, session.replacedReviewDate);
-        await tx.learningSession.create({ data: { date, lessonId: previous.lessonId, generatedFromId: previous.id } });
+        const restored = await tx.learningSession.create({
+          data: { date, lessonId: previous.lessonId, generatedFromId: previous.id },
+        });
+        await createLinkedTask(tx, accountId, restored, lesson.title);
       }
     }
   }
@@ -217,13 +271,18 @@ export class LearningScheduleService {
         return { reviewedOn, dueOn: dateKey(addDays(session.reviewedOn, session.reviewInterval)), scheduledOn: next && dateKey(next.date) };
       }
 
+      const lesson = await tx.learningLesson.findUniqueOrThrow({ where: { id: session.lessonId }, select: { title: true } });
       const { reviewedDate, state, replaced, scheduled, result } = await this.planReview(tx, accountId, session, input);
       if (replaced) await tx.learningSession.delete({ where: { id: replaced.id } });
       await tx.learningSession.update({ where: { id }, data: {
         completed: true, reviewedOn: reviewedDate, reviewQuality: input.quality, reviewEase: state.ease,
         reviewStreak: state.streak, reviewInterval: state.interval, replacedReviewDate: replaced?.date,
       } });
-      await tx.learningSession.create({ data: { date: scheduled, lessonId: session.lessonId, generatedFromId: id } });
+      await syncLinkedTaskCompletion(tx, id, true);
+      const nextSession = await tx.learningSession.create({
+        data: { date: scheduled, lessonId: session.lessonId, generatedFromId: id },
+      });
+      await createLinkedTask(tx, accountId, nextSession, lesson.title);
       return result;
     });
   }

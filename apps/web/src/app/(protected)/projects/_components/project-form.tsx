@@ -10,13 +10,14 @@ import { api, ApiError, apiMessage } from '@/lib/api';
 import { projectStatusLabels } from './project-display';
 import { blankToNull, ProjectField } from './project-field';
 
-const projectFields = ['name', 'description', 'status', 'startDate', 'targetDate'] as const;
+const projectFields = ['name', 'description', 'sourceUrl', 'status', 'startDate', 'targetDate'] as const;
 
 export function ProjectForm({ project }: { project?: ProjectDto }) {
   const router = useRouter();
   const [navigating, startNavigation] = useTransition();
   const defaultValues: ProjectCreate = {
-    name: project?.name ?? '', description: project?.description ?? null, status: project?.status ?? 'PLANNED',
+    name: project?.name ?? '', description: project?.description ?? null, sourceUrl: project?.sourceUrl ?? null,
+    status: project?.status ?? 'PLANNED',
     startDate: project?.startDate ?? null, targetDate: project?.targetDate ?? null,
   };
   const { register, handleSubmit, setError, formState: { dirtyFields, errors, isDirty, isSubmitting } } = useForm<ProjectCreate>({
@@ -59,6 +60,10 @@ export function ProjectForm({ project }: { project?: ProjectDto }) {
         <ProjectField label="Mô tả" error={errors.description?.message}>
           {attributes => <textarea {...attributes} {...register('description', { setValueAs: blankToNull })}
             defaultValue={defaultValues.description ?? ''} rows={4} />}
+        </ProjectField>
+        <ProjectField label="Nguồn dự án (tùy chọn)" error={errors.sourceUrl?.message}>
+          {attributes => <input {...attributes} {...register('sourceUrl', { setValueAs: blankToNull })}
+            defaultValue={defaultValues.sourceUrl ?? ''} type="url" placeholder="https://..." />}
         </ProjectField>
         <ProjectField label="Trạng thái" error={errors.status?.message}>
           {attributes => (

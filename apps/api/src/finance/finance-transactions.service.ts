@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  financeCategoryGroupByType, type FinanceTransactionCreate, type FinanceTransactionDto,
+  financeCategoryGroupByType, financeTransactionFieldsSchema, type FinanceTransactionCreate, type FinanceTransactionDto,
   type FinanceTransactionList, type FinanceTransactionQuery, type FinanceTransactionType, type FinanceTransactionUpdate,
 } from '@jkp/contracts';
 import { Prisma, type FinanceTransaction } from '@prisma/client';
@@ -26,6 +26,18 @@ function transactionNotFound() {
   return new NotFoundException('Không tìm thấy giao dịch.');
 }
 
+function transactionData(accountId: string, input: FinanceTransactionCreate) {
+  const { transactionDate, type, categoryId, clientRequestId, amountVnd } = input;
+  const description = input.description || null;
+  const note = input.note || null;
+  const requestHash = createHash('sha256')
+    .update(JSON.stringify([transactionDate, type, categoryId, amountVnd, description, note])).digest('hex');
+  return {
+    accountId, type, categoryId, categoryGroup: financeCategoryGroupByType[type], clientRequestId, requestHash,
+    transactionDate: new Date(transactionDate), amountVnd: BigInt(amountVnd), description, note,
+  };
+}
+
 @Injectable()
 export class FinanceTransactionsService {
   constructor(
@@ -36,7 +48,7 @@ export class FinanceTransactionsService {
 
   async list(accountId: string, input: FinanceTransactionQuery): Promise<FinanceTransactionList> {
     const { type, categoryId, cursor } = input;
-    if (categoryId) await this.categoryGroup(accountId, categoryId, type);
+    if (categoryId) await this.categoryGroup(accountId, categoryId, type, this.prisma, true);
     const month = input.month ?? (await this.preferences.getToday(accountId)).slice(0, 7);
     const start = new Date(`${month}-01`);
     const end = new Date(start);
@@ -61,11 +73,9 @@ export class FinanceTransactionsService {
   }
 
   async create(accountId: string, input: FinanceTransactionCreate) {
-    const { transactionDate, type, categoryId, clientRequestId, amountVnd } = input;
-    const description = input.description || null;
-    const note = input.note || null;
-    const requestHash = createHash('sha256')
-      .update(JSON.stringify([transactionDate, type, categoryId, amountVnd, description, note])).digest('hex');
+    const { transactionDate, type, categoryId, clientRequestId } = input;
+    const data = transactionData(accountId, input);
+    const { requestHash } = data;
     const replay = await this.replay(accountId, clientRequestId, requestHash);
     if (replay) return replay;
 
@@ -75,13 +85,8 @@ export class FinanceTransactionsService {
         const existing = await this.replay(accountId, clientRequestId, requestHash, db);
         if (existing) return existing;
         await this.validateDate(accountId, transactionDate, db);
-        const categoryGroup = await this.categoryGroup(accountId, categoryId, type, db);
-        const row = await db.financeTransaction.create({
-          data: {
-            accountId, transactionDate: new Date(transactionDate), type, categoryId, categoryGroup,
-            amountVnd: BigInt(amountVnd), description, note, clientRequestId, requestHash,
-          },
-        });
+        await this.categoryGroup(accountId, categoryId, type, db);
+        const row = await db.financeTransaction.create({ data });
         return { transaction: toDto(row), created: true };
       });
     } catch (error) {
@@ -92,6 +97,20 @@ export class FinanceTransactionsService {
       if (!existing) throw error;
       return existing;
     }
+  }
+
+  async recordFundClosure(accountId: string, categoryId: string, label: string, date: string, balance: bigint, db: Prisma.TransactionClient) {
+    const amount = balance > 0n ? balance : -balance;
+    const parsed = financeTransactionFieldsSchema.shape.amountVnd.safeParse(amount.toString());
+    if (!parsed.success) throw new ConflictException('Số dư vượt giới hạn của một giao dịch.');
+    await this.validateDate(accountId, date, db);
+    await db.financeTransaction.create({
+      data: transactionData(accountId, {
+        transactionDate: date, categoryId, clientRequestId: randomUUID(), amountVnd: parsed.data,
+        type: balance > 0n ? 'FUND_WITHDRAWAL' : 'FUND_DEPOSIT',
+        description: balance > 0n ? `Rút số dư khi xóa quỹ ${label}` : `Bù số dư âm khi xóa quỹ ${label}`,
+      }),
+    });
   }
 
   async update(accountId: string, id: string, input: FinanceTransactionUpdate) {
@@ -106,6 +125,7 @@ export class FinanceTransactionsService {
       if (!current) throw transactionNotFound();
       const type = input.type ?? current.type;
       const categoryId = input.categoryId ?? current.categoryId;
+      if (categoryId !== current.categoryId) await this.categoryGroup(accountId, current.categoryId, current.type, db);
       await this.validateDate(accountId, input.transactionDate ?? dateOnly(current.transactionDate), db);
       const categoryGroup = await this.categoryGroup(accountId, categoryId, type, db);
       const row = await db.financeTransaction.update({
@@ -123,10 +143,15 @@ export class FinanceTransactionsService {
   }
 
   async remove(accountId: string, id: string) {
-    const { count } = await this.prisma.financeTransaction.updateMany({
-      where: { id, accountId, deletedAt: null }, data: { deletedAt: new Date() },
+    await this.prisma.$transaction(async db => {
+      await lockFinanceAccount(db, accountId);
+      const current = await db.financeTransaction.findUnique({
+        where: { id, accountId, deletedAt: null }, select: { categoryId: true, type: true },
+      });
+      if (!current) throw transactionNotFound();
+      await this.categoryGroup(accountId, current.categoryId, current.type, db);
+      await db.financeTransaction.update({ where: { id, accountId }, data: { deletedAt: new Date() } });
     });
-    if (!count) throw transactionNotFound();
   }
 
   private async validateDate(accountId: string, date: string, db: Prisma.TransactionClient) {
@@ -140,8 +165,11 @@ export class FinanceTransactionsService {
     }
   }
 
-  private async categoryGroup(accountId: string, id: string, type?: FinanceTransactionType, db?: Prisma.TransactionClient) {
-    const { group } = await this.categories.requireCategory(accountId, id, db);
+  private async categoryGroup(accountId: string, id: string, type: FinanceTransactionType | undefined, db: Prisma.TransactionClient, allowArchived = false) {
+    const { group, archivedAt, fund } = await this.categories.requireCategory(accountId, id, db);
+    if ((archivedAt || fund?.archivedAt) && !allowArchived) {
+      throw new ConflictException(group === 'FUND' ? 'Quỹ đã xóa. Hãy tải lại danh mục.' : 'Khoản chi đã xóa. Hãy tải lại danh mục.');
+    }
     if (type && group !== financeCategoryGroupByType[type]) {
       throw financeInputError('Khoản mục không phù hợp với loại giao dịch.', 'categoryId');
     }
