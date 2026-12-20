@@ -3,6 +3,7 @@ import type { QuarterProjectCreate, QuarterProjectDto, QuarterProjectUpdate } fr
 import { Prisma, type PlanPeriod } from '@prisma/client';
 import { PlanPeriodsService, quarterPeriodNotFound, toPlanPeriodDto } from '../action-management/plan-periods.service';
 import { PrismaService } from '../database/prisma.service';
+import { syncLearningProducts } from './learning-products';
 
 const projectInclude = { quarterPeriod: true, planPeriod: true, field: { select: { name: true } } } as const;
 type ProjectWithPeriod = Prisma.QuarterProjectGetPayload<{ include: typeof projectInclude }>;
@@ -100,11 +101,13 @@ export class QuarterProjectsService {
             throw new BadRequestException('Nhập mã, tên, mục tiêu và lĩnh vực để liên kết dự án.');
           }
         }
-        return tx.quarterProject.update({
+        const updated = await tx.quarterProject.update({
           where: { id, accountId },
           data: { ...input, codeNormalized: input.code?.toUpperCase() },
           include: projectInclude,
         });
+        if (updated.quarterPeriodId !== current.quarterPeriodId) await syncLearningProducts(tx, accountId);
+        return updated;
       });
       return toProjectDto(project, project.planPeriod ? [] : await this.listPlans(accountId));
     } catch (error) {

@@ -23,16 +23,16 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const variantStyle: Record<ToastVariant, { container: string; icon: string }> = {
   success: {
-    container: 'border-teal-200 bg-white text-slate-900 shadow-lg ring-1 ring-teal-500/15',
-    icon: 'text-teal-700',
+    container: 'border-[#2ecc8f]/40 bg-[#303852] text-[#f1f5fb] shadow-[0_14px_34px_rgba(9,13,26,0.65)]',
+    icon: 'text-[#2ecc8f]',
   },
   error: {
-    container: 'border-red-200 bg-white text-slate-900 shadow-lg ring-1 ring-red-500/20',
-    icon: 'text-red-600',
+    container: 'border-[#e76f78]/45 bg-[#303852] text-[#f1f5fb] shadow-[0_14px_34px_rgba(9,13,26,0.65)]',
+    icon: 'text-[#e76f78]',
   },
   info: {
-    container: 'border-slate-200 bg-white text-slate-900 shadow-lg ring-1 ring-slate-900/10',
-    icon: 'text-slate-600',
+    container: 'border-[#64c5eb]/40 bg-[#303852] text-[#f1f5fb] shadow-[0_14px_34px_rgba(9,13,26,0.65)]',
+    icon: 'text-[#64c5eb]',
   },
 };
 
@@ -94,7 +94,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={item.id}
               role={item.variant === 'error' ? 'alert' : 'status'}
-              className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${style.container}`}
+              className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm backdrop-blur ${style.container}`}
             >
               <Icon size={18} aria-hidden="true" className={`mt-0.5 shrink-0 ${style.icon}`} />
               <p className="min-w-0 flex-1 wrap-anywhere leading-snug">{item.message}</p>
@@ -102,7 +102,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 aria-label="Đóng thông báo"
                 onClick={() => dismiss(item.id)}
-                className="grid size-6 shrink-0 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-[#99a8c6] hover:bg-white/10 hover:text-white"
               >
                 <X size={14} aria-hidden="true" />
               </button>

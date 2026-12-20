@@ -243,9 +243,9 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-1.5 lg:overflow-hidden" aria-labelledby="roadmap-schedule" tabIndex={0}>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <section className="schedule-split" aria-labelledby="roadmap-schedule" tabIndex={0}>
+      <div className="schedule-controls flex flex-wrap items-center justify-between gap-2">
+        <div className="filter-group">
           <h2 id="roadmap-schedule" className="sr-only">Lịch học và ôn tập</h2>
           <Button
             type="button"
@@ -299,29 +299,29 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {!action && error && <span role="alert" className="font-medium text-red-700">{error}</span>}
           {notice && <span role="status" className="font-medium text-teal-800">{notice}</span>}
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium tabular-nums text-slate-700">
+          <span className="badge badge-ok badge-mono">
             {completedCount}/{sessions.length} buổi hoàn thành
           </span>
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_13.5rem]">
+      <div className="contents">
         <div
-          className="order-2 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white lg:order-1"
+          className="calendar-body flex min-h-0 min-w-0 flex-col"
           role="region"
           aria-label="Lưới lịch học theo tháng"
           tabIndex={0}
         >
-          <div className="grid shrink-0 grid-cols-7 gap-px border-b border-slate-200 bg-slate-200">
+          <div className="grid shrink-0 grid-cols-7 gap-2 pb-2">
             {weekdays.map(weekday => (
-              <div key={weekday} className="bg-slate-100 px-1.5 py-1 text-center text-[11px] font-semibold text-slate-700">
+              <div key={weekday} className="text-center text-[11.5px] text-[#99a8c6]">
                 {weekday}
               </div>
             ))}
           </div>
 
           <div
-            className="grid min-h-0 flex-1 grid-cols-7 gap-px bg-slate-200"
+            className="grid min-h-0 flex-1 grid-cols-7 gap-2"
             style={{ gridTemplateRows: `repeat(${weekRows}, minmax(0, 1fr))` }}
           >
             {cells.map(({ date, label, inMonth }) => {
@@ -332,7 +332,7 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
                 <section
                   key={date}
                   aria-label={`Ngày ${fullDate(date)}`}
-                  className={`flex min-h-20 min-w-0 flex-col overflow-hidden lg:min-h-0 ${
+                  className={`calendar-day flex min-h-20 min-w-0 flex-col overflow-hidden lg:min-h-0 ${isToday ? 'current-day' : ''} ${
                     dropTarget === date
                       ? 'bg-teal-100'
                       : !inMonth
@@ -353,15 +353,9 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
                   onDrop={event => { if (!busy) dropLesson(event, date); }}
                 >
                   <header
-                    className={`flex shrink-0 items-center justify-between gap-1 border-b border-slate-200 px-1.5 py-0.5 ${
-                      isToday
-                        ? 'bg-teal-800 text-white'
-                        : inMonth
-                          ? 'bg-slate-50 text-slate-800'
-                          : 'bg-slate-100/70 text-slate-500'
-                    }`}
+                    className="flex shrink-0 items-center justify-between gap-1 px-2 pt-2"
                   >
-                    <time dateTime={date} className="text-[11px] font-semibold leading-tight">{label}</time>
+                    <time dateTime={date} className="text-xs font-bold leading-tight">{label}</time>
                     {entries.length > 0 && (
                       <span
                         className={`rounded px-1 text-[10px] font-semibold tabular-nums ${
@@ -400,8 +394,8 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
                             selectedLesson === session.lessonId
                               ? 'border-teal-700 bg-teal-100'
                               : session.completed
-                                ? 'border-teal-200 bg-teal-50'
-                                : 'border-slate-200 bg-white'
+                                ? 'border-emerald-200 bg-emerald-50'
+                                : 'border-amber-200 bg-amber-50'
                           }`}
                         >
                           <div className="flex items-start gap-1">
@@ -458,7 +452,7 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
         </div>
 
         <aside
-          className="order-1 flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2.5 lg:order-2"
+          className="card lesson-list flex min-h-0 flex-col gap-2 overflow-hidden"
           aria-label="Danh sách bài học"
           onDoubleClick={() => {
             if (!canWrite || busy) return;
@@ -466,7 +460,7 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
           }}
         >
           <div className="flex shrink-0 items-center justify-between gap-1">
-            <h3 className="text-xs font-semibold text-slate-900">Danh sách bài học</h3>
+            <h3 className="section-title-accent">Bài học</h3>
             {canWrite && (
               <span className="text-[10px] text-slate-400" title="Nhấp đúp để thêm bài mới, kéo vào lịch để xếp buổi">
                 Đúp chuột thêm bài
@@ -477,7 +471,7 @@ export function LearningSchedule({ roadmapPath, schedule, canWrite }: {
             <input
               aria-label="Tìm bài học"
               placeholder="Tìm bài học…"
-              className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 outline-none focus:border-teal-700"
+              className="form-input h-7 shrink-0 text-xs"
               value={query}
               onDoubleClick={event => event.stopPropagation()}
               onChange={event => setQuery(event.target.value)}

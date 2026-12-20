@@ -49,6 +49,7 @@ export class FinanceController {
     description: 'Calendar month in the account time zone. Defaults to the current month.' })
   @ApiQuery({ name: 'type', required: false, schema: openApiSchema(financeTransactionTypeSchema) })
   @ApiQuery({ name: 'categoryId', required: false, schema: openApiSchema(queryFields.categoryId.unwrap()) })
+  @ApiQuery({ name: 'pageSize', required: false, schema: openApiSchema(queryFields.pageSize.unwrap()) })
   @ApiQuery({ name: 'cursor', required: false, schema: openApiSchema(queryFields.cursor.unwrap()),
     description: 'Use nextCursor from the same month and filters.' })
   @ApiOkResponse({ schema: openApiSchema(financeTransactionListSchema) })

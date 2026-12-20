@@ -1,5 +1,7 @@
 'use client';
 
+import { Glyph } from '@/components/ui/glyph';
+import { TableCard } from '@/components/ui/table-card';
 import {
   applicationDate,
   computeThreeYearEndDate,
@@ -17,7 +19,6 @@ import {
   ArrowRightLeft,
   CalendarDays,
   CheckCircle2,
-  Download,
   Eraser,
   FileText,
   GripVertical,
@@ -25,10 +26,8 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Search,
   Trash2,
   Unlink,
-  Upload,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
@@ -785,21 +784,20 @@ export function ActionPlan({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+      <div className="toolbar-bar plan-toolbar">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs">
-            <CalendarDays size={14} aria-hidden="true" className="text-teal-700" />
+          <div className="filter-group text-xs">
             <input
               type="date"
               aria-label="Ngày bắt đầu kế hoạch 3 năm"
               value={startDateDraft}
               disabled={!canWrite || savingSchedule}
               onChange={event => setStartDateDraft(event.target.value)}
-              className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none focus:border-teal-700"
+              className="form-input"
             />
             {previewEndDate && (
-              <span className="hidden text-slate-600 sm:inline">
-                → <strong className="text-slate-900">{formatCalendarDateVn(previewEndDate)}</strong>
+              <span className="hidden font-mono text-[11.5px] text-[#abbcd8] sm:inline">
+                → {formatCalendarDateVn(previewEndDate)}
               </span>
             )}
             {canWrite && scheduleChanged && (
@@ -823,17 +821,15 @@ export function ActionPlan({
             )}
           </div>
 
-          <span aria-hidden="true" className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
 
           <div className="relative">
-            <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={searchQuery}
               onChange={event => setSearchQuery(event.target.value)}
               placeholder="Tìm nhanh…"
               aria-label="Tìm trong Action Plan"
-              className="w-40 rounded border border-slate-300 bg-white py-1 pl-7 pr-2 text-xs outline-none focus:border-teal-700 sm:w-48"
+              className="form-input"
             />
           </div>
 
@@ -841,7 +837,7 @@ export function ActionPlan({
             aria-label="Lọc theo lĩnh vực"
             value={selectedFieldId}
             onChange={event => setSelectedFieldId(event.target.value)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-teal-700"
+            className="form-input"
           >
             <option value="">Tất cả lĩnh vực ({plan.fields.length})</option>
             {plan.fields.map(field => (
@@ -858,7 +854,7 @@ export function ActionPlan({
             onClick={() => void handleDownloadExcel()}
             className="min-h-7 px-2.5 py-1 text-xs"
           >
-            <Download size={13} aria-hidden="true" />
+            <Glyph name="download" size={15} />
             {busyDownload ? 'Đang tải…' : 'Tải Excel'}
           </Button>
           {canWrite && (
@@ -877,7 +873,7 @@ export function ActionPlan({
                 onClick={() => fileInputRef.current?.click()}
                 className="min-h-7 px-2.5 py-1 text-xs"
               >
-                <Upload size={13} aria-hidden="true" />
+                <Glyph name="upload" size={15} />
                 {busyImport ? 'Đang nhập…' : 'Import Excel'}
               </Button>
               <Button
@@ -893,435 +889,440 @@ export function ActionPlan({
         </div>
       </div>
 
-      <div
-        className="workspace-panel rounded-lg border border-slate-200 bg-white"
-        role="region"
-        aria-label="Bảng Action Plan"
-        tabIndex={0}
-      >
-        <table className="w-full min-w-[1320px] border-separate border-spacing-0 text-left text-xs">
-          <thead>
-            <tr>
-              <th
-                rowSpan={2}
-                scope="col"
-                className="sticky left-0 top-0 z-30 w-44 min-w-40 border-b border-r border-teal-700 bg-teal-800 px-3 py-2 text-center font-bold text-white"
-              >
-                Field
-              </th>
-              <th
-                rowSpan={2}
-                scope="col"
-                className="sticky top-0 z-20 w-56 min-w-48 border-b border-r border-teal-700 bg-teal-800 px-3 py-2 text-center font-bold text-white"
-              >
-                GOAL
-              </th>
-              <th
-                rowSpan={2}
-                scope="col"
-                className="sticky top-0 z-20 w-48 min-w-44 border-b border-r border-teal-600 bg-teal-700 px-3 py-2 text-center font-bold text-white"
-              >
-                ACTION
-              </th>
-              <th
-                colSpan={6}
-                scope="colgroup"
-                className="sticky top-0 z-20 border-b border-r border-teal-700 bg-teal-800 px-3 py-1.5 text-center font-bold text-white"
-              >
-                Quantity / Quality (Estimate)
-              </th>
-              <th
-                rowSpan={2}
-                scope="col"
-                className="sticky top-0 z-20 w-56 min-w-48 border-b border-r border-teal-700 bg-teal-800 px-3 py-2 text-center font-bold text-white"
-              >
-                NOTE
-              </th>
-              <th
-                rowSpan={2}
-                scope="col"
-                className="sticky top-0 z-20 w-36 min-w-32 border-b border-teal-700 bg-teal-900 px-3 py-2 text-center font-bold text-white"
-              >
-                BLOCK
-              </th>
-            </tr>
-            <tr>
-              {periodColumnOrder.map(type => (
+      <TableCard count={groups.reduce((total, group) => total + Math.max(1, group.actions.length), 0)}>
+        <div
+          className="table-wrap"
+          onDoubleClick={event => {
+            if (canWrite && event.target === event.currentTarget) startInline({ kind: 'new-field' }, '');
+          }}
+          role="region"
+          aria-label="Bảng Action Plan"
+          tabIndex={0}
+        >
+          <table className="d-table plan-matrix w-full min-w-[1280px] border-separate border-spacing-0 text-left text-xs">
+            <thead>
+              <tr>
                 <th
-                  key={type}
+                  rowSpan={2}
                   scope="col"
-                  className="sticky top-[29px] z-20 min-w-32 border-b border-r border-teal-600 bg-teal-700 px-2 py-1.5 text-center font-bold text-white"
+                  className="sticky left-0 z-10 min-w-[145px]"
                 >
-                  {periodColumnHeaders[type]}
+                  Field
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map(group => {
-              const palette = getFieldColor(group.colorIndex);
-              const isDropTarget = dragOverFieldId === group.field.id;
-              const isEditingThisField = inlineEdit?.kind === 'field' && inlineEdit.fieldId === group.field.id;
-              const isAddingNewGoal = inlineEdit?.kind === 'new-goal' && inlineEdit.fieldId === group.field.id;
-              const addingNewActionRow = inlineEdit?.kind === 'new-action'
-                && inlineEdit.fieldId === group.field.id
-                && group.actions.length > 0;
+                <th
+                  rowSpan={2}
+                  scope="col"
+                  className="min-w-[160px]"
+                >
+                  GOAL
+                </th>
+                <th
+                  rowSpan={2}
+                  scope="col"
+                  className="min-w-[170px]"
+                >
+                  ACTION
+                </th>
+                <th
+                  colSpan={6}
+                  scope="colgroup"
+                  className="text-center"
+                >
+                  Quantity / Quality (Estimate)
+                </th>
+                <th
+                  rowSpan={2}
+                  scope="col"
+                  className="min-w-[160px]"
+                >
+                  NOTE
+                </th>
+                <th
+                  rowSpan={2}
+                  scope="col"
+                  className="min-w-[96px]"
+                >
+                  BLOCK
+                </th>
+              </tr>
+              <tr>
+                {periodColumnOrder.map(type => (
+                  <th
+                    key={type}
+                    scope="col"
+                    className="min-w-[96px]"
+                  >
+                    {periodColumnHeaders[type]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map(group => {
+                const palette = getFieldColor(group.colorIndex);
+                const isDropTarget = dragOverFieldId === group.field.id;
+                const isEditingThisField = inlineEdit?.kind === 'field' && inlineEdit.fieldId === group.field.id;
+                const isAddingNewGoal = inlineEdit?.kind === 'new-goal' && inlineEdit.fieldId === group.field.id;
+                const addingNewActionRow = inlineEdit?.kind === 'new-action'
+                  && inlineEdit.fieldId === group.field.id
+                  && group.actions.length > 0;
 
-              const rowItems: Array<ActionDto | 'NEW_ACTION_ROW' | null> = group.actions.length > 0
-                ? [...group.actions, ...(addingNewActionRow ? ['NEW_ACTION_ROW' as const] : [])]
-                : [null];
+                const rowItems: Array<ActionDto | 'NEW_ACTION_ROW' | null> = group.actions.length > 0
+                  ? [...group.actions, ...(addingNewActionRow ? ['NEW_ACTION_ROW' as const] : [])]
+                  : [null];
 
-              return (
-                <Fragment key={group.field.id}>
-                  {rowItems.map((actionItem, actionIdx) => {
-                    const showFieldAndGoalCells = actionIdx === 0;
-                    const action = actionItem && actionItem !== 'NEW_ACTION_ROW' ? actionItem : null;
-                    const isInlineNewActionSlot = actionItem === 'NEW_ACTION_ROW' || (
-                      actionItem === null
-                      && inlineEdit?.kind === 'new-action'
-                      && inlineEdit.fieldId === group.field.id
-                    );
+                return (
+                  <Fragment key={group.field.id}>
+                    {rowItems.map((actionItem, actionIdx) => {
+                      const showFieldAndGoalCells = actionIdx === 0;
+                      const action = actionItem && actionItem !== 'NEW_ACTION_ROW' ? actionItem : null;
+                      const isInlineNewActionSlot = actionItem === 'NEW_ACTION_ROW' || (
+                        actionItem === null
+                        && inlineEdit?.kind === 'new-action'
+                        && inlineEdit.fieldId === group.field.id
+                      );
 
-                    const rowKey = action
-                      ? action.id
-                      : actionItem === 'NEW_ACTION_ROW'
-                        ? `${group.field.id}-new-action`
-                        : `${group.field.id}-empty`;
+                      const rowKey = action
+                        ? action.id
+                        : actionItem === 'NEW_ACTION_ROW'
+                          ? `${group.field.id}-new-action`
+                          : `${group.field.id}-empty`;
 
-                    return (
-                      <tr
-                        key={rowKey}
-                        id={action ? `action-${action.id}` : undefined}
-                        onDragOver={event => handleFieldDragOver(event, group.field.id)}
-                        onDrop={event => handleFieldDrop(event, group.field)}
-                        className={`scroll-mt-24 ${isDropTarget ? 'bg-teal-50/90' : palette.rowBg}`}
-                      >
-                        {showFieldAndGoalCells && (
-                          <>
-                            <td
-                              rowSpan={group.totalRows}
-                              onDoubleClick={() => startInline({ kind: 'field', fieldId: group.field.id }, group.field.name)}
-                              onContextMenu={event => openContextMenu(event, { kind: 'field', field: group.field })}
-                              title={canWrite ? 'Nhấp đúp để sửa • Chuột phải để mở menu' : undefined}
-                              className={`sticky left-0 z-10 cursor-pointer border-b border-r border-slate-300 ${
-                                isDropTarget ? 'bg-teal-100 ring-2 ring-inset ring-teal-600' : palette.cellBg
-                              } px-2.5 py-2 align-middle font-bold text-slate-900 select-none`}
-                            >
-                              {isEditingThisField ? (
-                                <input
-                                  autoFocus
-                                  disabled={savingInline}
-                                  value={draftText}
-                                  onChange={event => setDraftText(event.target.value)}
-                                  onBlur={() => void commitInline()}
-                                  onKeyDown={handleSingleLineKey}
-                                  className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
-                                />
-                              ) : (
-                                <span className="wrap-anywhere text-[13px] leading-snug">{group.field.name}</span>
-                              )}
-                            </td>
+                      return (
+                        <tr
+                          key={rowKey}
+                          id={action ? `action-${action.id}` : undefined}
+                          onDragOver={event => handleFieldDragOver(event, group.field.id)}
+                          onDrop={event => handleFieldDrop(event, group.field)}
+                          className={`scroll-mt-24 ${isDropTarget ? 'bg-teal-50/90' : palette.rowBg}`}
+                        >
+                          {showFieldAndGoalCells && (
+                            <>
+                              <td
+                                rowSpan={group.totalRows}
+                                onDoubleClick={() => startInline({ kind: 'field', fieldId: group.field.id }, group.field.name)}
+                                onContextMenu={event => openContextMenu(event, { kind: 'field', field: group.field })}
+                                title={canWrite ? 'Nhấp đúp để sửa • Chuột phải để mở menu' : undefined}
+                                className={`sticky left-0 z-10 cursor-pointer border-b border-r border-slate-300 ${
+                                  isDropTarget ? 'bg-teal-100 ring-2 ring-inset ring-teal-600' : palette.cellBg
+                                } px-2.5 py-2 align-middle font-bold text-slate-900 select-none`}
+                              >
+                                {isEditingThisField ? (
+                                  <input
+                                    autoFocus
+                                    disabled={savingInline}
+                                    value={draftText}
+                                    onChange={event => setDraftText(event.target.value)}
+                                    onBlur={() => void commitInline()}
+                                    onKeyDown={handleSingleLineKey}
+                                    className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
+                                  />
+                                ) : (
+                                  <span className="wrap-anywhere text-[13px] leading-snug">{group.field.name}</span>
+                                )}
+                              </td>
 
-                            <td
-                              rowSpan={group.totalRows}
-                              onDoubleClick={() => {
-                                if (group.goals.length === 0 && !isAddingNewGoal) {
-                                  startInline({ kind: 'new-goal', fieldId: group.field.id }, '');
-                                }
-                              }}
-                              onContextMenu={event => openContextMenu(event, {
-                                kind: 'goal',
-                                field: group.field,
-                                goal: null,
-                              })}
-                              title={
-                                canWrite
-                                  ? group.goals.length > 0
-                                    ? 'Nhấp đúp vào mục tiêu để sửa • Kéo thả sang lĩnh vực khác • Chuột phải để mở menu'
-                                    : 'Nhấp đúp để thêm mục tiêu'
-                                  : undefined
-                              }
-                              className={`border-b border-r border-slate-300 ${
-                                isDropTarget ? 'bg-teal-50' : palette.cellBg
-                              } px-2.5 py-2 align-middle text-slate-800 ${canWrite ? 'cursor-pointer' : ''}`}
-                            >
-                              <div className="space-y-2">
-                                {group.goals.map((goal, goalIdx) => {
-                                  const isEditingThisGoal = inlineEdit?.kind === 'goal'
-                                    && inlineEdit.goalId === goal.id
-                                    && inlineEdit.fieldId === group.field.id;
-
-                                  return (
-                                    <div
-                                      key={goal.id}
-                                      draggable={canWrite && !isEditingThisGoal}
-                                      onDragStart={event => handleGoalDragStart(event, goal, group.field.id)}
-                                      onDragEnd={() => {
-                                        setDraggingGoal(null);
-                                        setDragOverFieldId(null);
-                                      }}
-                                      onDoubleClick={event => {
-                                        event.stopPropagation();
-                                        startInline({ kind: 'goal', goalId: goal.id, fieldId: group.field.id }, goal.name);
-                                      }}
-                                      onContextMenu={event => {
-                                        event.stopPropagation();
-                                        openContextMenu(event, { kind: 'goal', field: group.field, goal });
-                                      }}
-                                      className={goalIdx > 0 ? 'border-t border-slate-300/60 pt-2' : undefined}
-                                    >
-                                      {isEditingThisGoal ? (
-                                        <textarea
-                                          autoFocus
-                                          rows={3}
-                                          disabled={savingInline}
-                                          value={draftText}
-                                          placeholder="Nhập mục tiêu (Ctrl+Enter để lưu)…"
-                                          onChange={event => setDraftText(event.target.value)}
-                                          onBlur={() => void commitInline()}
-                                          onKeyDown={handleMultiLineKey}
-                                          className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
-                                        />
-                                      ) : (
-                                        <div className="group/goal flex items-start gap-1">
-                                          {canWrite && (
-                                            <GripVertical
-                                              size={13}
-                                              aria-hidden="true"
-                                              className="mt-0.5 shrink-0 cursor-grab text-slate-400 opacity-50 group-hover/goal:opacity-100"
-                                            />
-                                          )}
-                                          <div className="min-w-0 flex-1">
-                                            <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{goal.name}</p>
-                                            {goal.fieldIds.length > 1 && (
-                                              <span className="mt-1 inline-flex items-center gap-1 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900">
-                                                <Link2 size={10} aria-hidden="true" />
-                                                {goal.fieldIds.length} lĩnh vực
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
+                              <td
+                                rowSpan={group.totalRows}
+                                onDoubleClick={() => {
+                                  if (group.goals.length === 0 && !isAddingNewGoal) {
+                                    startInline({ kind: 'new-goal', fieldId: group.field.id }, '');
+                                  }
+                                }}
+                                onContextMenu={event => openContextMenu(event, {
+                                  kind: 'goal',
+                                  field: group.field,
+                                  goal: null,
                                 })}
+                                title={
+                                  canWrite
+                                    ? group.goals.length > 0
+                                      ? 'Nhấp đúp vào mục tiêu để sửa • Kéo thả sang lĩnh vực khác • Chuột phải để mở menu'
+                                      : 'Nhấp đúp để thêm mục tiêu'
+                                    : undefined
+                                }
+                                className={`border-b border-r border-slate-300 ${
+                                  isDropTarget ? 'bg-teal-50' : palette.cellBg
+                                } px-2.5 py-2 align-middle text-slate-800 ${canWrite ? 'cursor-pointer' : ''}`}
+                              >
+                                <div className="space-y-2">
+                                  {group.goals.map((goal, goalIdx) => {
+                                    const isEditingThisGoal = inlineEdit?.kind === 'goal'
+                                      && inlineEdit.goalId === goal.id
+                                      && inlineEdit.fieldId === group.field.id;
 
-                                {isAddingNewGoal && (
-                                  <div className={group.goals.length > 0 ? 'border-t border-slate-300/60 pt-2' : undefined}>
-                                    <textarea
-                                      autoFocus
-                                      rows={2}
-                                      disabled={savingInline}
-                                      value={draftText}
-                                      placeholder="Nhập mục tiêu mới (Ctrl+Enter để lưu)…"
-                                      onChange={event => setDraftText(event.target.value)}
-                                      onBlur={() => void commitInline()}
-                                      onKeyDown={handleMultiLineKey}
-                                      className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
-                                    />
+                                    return (
+                                      <div
+                                        key={goal.id}
+                                        draggable={canWrite && !isEditingThisGoal}
+                                        onDragStart={event => handleGoalDragStart(event, goal, group.field.id)}
+                                        onDragEnd={() => {
+                                          setDraggingGoal(null);
+                                          setDragOverFieldId(null);
+                                        }}
+                                        onDoubleClick={event => {
+                                          event.stopPropagation();
+                                          startInline({ kind: 'goal', goalId: goal.id, fieldId: group.field.id }, goal.name);
+                                        }}
+                                        onContextMenu={event => {
+                                          event.stopPropagation();
+                                          openContextMenu(event, { kind: 'goal', field: group.field, goal });
+                                        }}
+                                        className={goalIdx > 0 ? 'border-t border-slate-300/60 pt-2' : undefined}
+                                      >
+                                        {isEditingThisGoal ? (
+                                          <textarea
+                                            autoFocus
+                                            rows={3}
+                                            disabled={savingInline}
+                                            value={draftText}
+                                            placeholder="Nhập mục tiêu (Ctrl+Enter để lưu)…"
+                                            onChange={event => setDraftText(event.target.value)}
+                                            onBlur={() => void commitInline()}
+                                            onKeyDown={handleMultiLineKey}
+                                            className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
+                                          />
+                                        ) : (
+                                          <div className="group/goal flex items-start gap-1">
+                                            {canWrite && (
+                                              <GripVertical
+                                                size={13}
+                                                aria-hidden="true"
+                                                className="mt-0.5 shrink-0 cursor-grab text-slate-400 opacity-50 group-hover/goal:opacity-100"
+                                              />
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                              <p className="whitespace-pre-line wrap-anywhere leading-relaxed">{goal.name}</p>
+                                              {goal.fieldIds.length > 1 && (
+                                                <span className="mt-1 inline-flex items-center gap-1 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900">
+                                                  <Link2 size={10} aria-hidden="true" />
+                                                  {goal.fieldIds.length} lĩnh vực
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+
+                                  {isAddingNewGoal && (
+                                    <div className={group.goals.length > 0 ? 'border-t border-slate-300/60 pt-2' : undefined}>
+                                      <textarea
+                                        autoFocus
+                                        rows={2}
+                                        disabled={savingInline}
+                                        value={draftText}
+                                        placeholder="Nhập mục tiêu mới (Ctrl+Enter để lưu)…"
+                                        onChange={event => setDraftText(event.target.value)}
+                                        onBlur={() => void commitInline()}
+                                        onKeyDown={handleMultiLineKey}
+                                        className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
+                                      />
+                                    </div>
+                                  )}
+
+                                  {group.goals.length === 0 && !isAddingNewGoal && (
+                                    <span className="text-slate-400 italic">Nhấp đúp thêm mục tiêu…</span>
+                                  )}
+                                </div>
+                              </td>
+                            </>
+                          )}
+
+                          {action ? (
+                            <>
+                              <td
+                                onDoubleClick={() => startInline({ kind: 'action-name', actionId: action.id }, action.name)}
+                                onContextMenu={event => openContextMenu(event, {
+                                  kind: 'action-cell',
+                                  field: group.field,
+                                  action,
+                                  cell: 'name',
+                                })}
+                                className="cursor-pointer border-b border-r border-slate-200 px-2.5 py-2 align-middle font-semibold text-slate-900 wrap-anywhere hover:bg-teal-50/40"
+                              >
+                                {inlineEdit?.kind === 'action-name' && inlineEdit.actionId === action.id ? (
+                                  <input
+                                    autoFocus
+                                    disabled={savingInline}
+                                    value={draftText}
+                                    onChange={event => setDraftText(event.target.value)}
+                                    onBlur={() => void commitInline()}
+                                    onKeyDown={handleSingleLineKey}
+                                    className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
+                                  />
+                                ) : (
+                                  <div className="space-y-1">
+                                    <span>{action.name}</span>
+                                    {action.completedEarlyDate && (
+                                      <div>
+                                        <span
+                                          title={`Đã hoàn thành sớm ngày ${formatCalendarDateVn(action.completedEarlyDate)}`}
+                                          className="inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-900"
+                                        >
+                                          <CheckCircle2 size={10} aria-hidden="true" />
+                                          COMPLETED EARLY
+                                        </span>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
+                              </td>
 
-                                {group.goals.length === 0 && !isAddingNewGoal && (
-                                  <span className="text-slate-400 italic">Nhấp đúp thêm mục tiêu…</span>
-                                )}
-                              </div>
-                            </td>
-                          </>
-                        )}
-
-                        {action ? (
-                          <>
-                            <td
-                              onDoubleClick={() => startInline({ kind: 'action-name', actionId: action.id }, action.name)}
-                              onContextMenu={event => openContextMenu(event, {
-                                kind: 'action-cell',
-                                field: group.field,
-                                action,
-                                cell: 'name',
+                              {periodColumnOrder.map(type => {
+                                const editingTarget = inlineEdit?.kind === 'target'
+                                  && inlineEdit.actionId === action.id
+                                  && inlineEdit.periodType === type;
+                                return (
+                                  <td
+                                    key={type}
+                                    onDoubleClick={() => startInline({ kind: 'target', actionId: action.id, periodType: type }, action.targets[type] ?? '')}
+                                    onContextMenu={event => openContextMenu(event, {
+                                      kind: 'action-cell',
+                                      field: group.field,
+                                      action,
+                                      cell: type,
+                                    })}
+                                    className="cursor-pointer border-b border-r border-slate-200 px-2 py-2 align-middle text-slate-800 whitespace-pre-line wrap-anywhere hover:bg-teal-50/40"
+                                  >
+                                    {editingTarget ? (
+                                      <input
+                                        autoFocus
+                                        disabled={savingInline}
+                                        value={draftText}
+                                        onChange={event => setDraftText(event.target.value)}
+                                        onBlur={() => void commitInline()}
+                                        onKeyDown={handleSingleLineKey}
+                                        className="w-full rounded border border-teal-600 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
+                                      />
+                                    ) : (
+                                      action.targets[type] ?? <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                );
                               })}
-                              className="cursor-pointer border-b border-r border-slate-200 px-2.5 py-2 align-middle font-semibold text-slate-900 wrap-anywhere hover:bg-teal-50/40"
+
+                              <td
+                                onDoubleClick={() => startInline({ kind: 'note', actionId: action.id }, action.note ?? '')}
+                                onContextMenu={event => openContextMenu(event, {
+                                  kind: 'action-cell',
+                                  field: group.field,
+                                  action,
+                                  cell: 'note',
+                                })}
+                                className="cursor-pointer border-b border-r border-slate-200 px-2 py-2 align-middle text-slate-700 whitespace-pre-line wrap-anywhere hover:bg-teal-50/40"
+                              >
+                                {inlineEdit?.kind === 'note' && inlineEdit.actionId === action.id ? (
+                                  <textarea
+                                    autoFocus
+                                    rows={2}
+                                    disabled={savingInline}
+                                    value={draftText}
+                                    onChange={event => setDraftText(event.target.value)}
+                                    onBlur={() => void commitInline()}
+                                    onKeyDown={handleMultiLineKey}
+                                    className="w-full rounded border border-teal-600 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
+                                  />
+                                ) : (
+                                  action.note ?? <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+
+                              <td
+                                onDoubleClick={() => canWrite && setBlockPickerAction(action)}
+                                onContextMenu={event => openContextMenu(event, {
+                                  kind: 'action-cell',
+                                  field: group.field,
+                                  action,
+                                  cell: 'block',
+                                })}
+                                title={canWrite ? 'Nhấp đúp để chọn Block từ danh mục khối' : undefined}
+                                className="cursor-pointer border-b border-slate-200 px-2 py-2 text-center align-middle hover:bg-teal-50/40"
+                              >
+                                {action.blocks.length > 0 ? (
+                                  <div className="flex flex-wrap justify-center gap-1">
+                                    {action.blocks.map(block => (
+                                      <span
+                                        key={block.id}
+                                        title={block.name}
+                                        className="inline-block rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-teal-900"
+                                      >
+                                        {block.code}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                            </>
+                          ) : (
+                            <td
+                              colSpan={9}
+                              onDoubleClick={() => startInline({
+                                kind: 'new-action',
+                                fieldId: group.field.id,
+                              }, '')}
+                              onContextMenu={event => openContextMenu(event, {
+                                kind: 'empty-action',
+                                field: group.field,
+                              })}
+                              className="cursor-pointer border-b border-slate-200 px-2.5 py-2 text-slate-400 hover:bg-teal-50/40"
                             >
-                              {inlineEdit?.kind === 'action-name' && inlineEdit.actionId === action.id ? (
+                              {isInlineNewActionSlot ? (
                                 <input
                                   autoFocus
                                   disabled={savingInline}
                                   value={draftText}
+                                  placeholder="Nhập tên Action mới rồi nhấn Enter…"
                                   onChange={event => setDraftText(event.target.value)}
                                   onBlur={() => void commitInline()}
                                   onKeyDown={handleSingleLineKey}
-                                  className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
+                                  className="w-72 max-w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-medium text-slate-900 outline-none ring-2 ring-teal-100"
                                 />
                               ) : (
-                                <div className="space-y-1">
-                                  <span>{action.name}</span>
-                                  {action.completedEarlyDate && (
-                                    <div>
-                                      <span
-                                        title={`Đã hoàn thành sớm ngày ${formatCalendarDateVn(action.completedEarlyDate)}`}
-                                        className="inline-flex items-center gap-1 rounded border border-teal-300 bg-teal-50 px-1.5 py-0.5 text-[10px] font-bold text-teal-900"
-                                      >
-                                        <CheckCircle2 size={10} aria-hidden="true" />
-                                        COMPLETED EARLY
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
+                                <span className="italic">Nhấp đúp để thêm Action mới…</span>
                               )}
                             </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
 
-                            {periodColumnOrder.map(type => {
-                              const editingTarget = inlineEdit?.kind === 'target'
-                                && inlineEdit.actionId === action.id
-                                && inlineEdit.periodType === type;
-                              return (
-                                <td
-                                  key={type}
-                                  onDoubleClick={() => startInline({ kind: 'target', actionId: action.id, periodType: type }, action.targets[type] ?? '')}
-                                  onContextMenu={event => openContextMenu(event, {
-                                    kind: 'action-cell',
-                                    field: group.field,
-                                    action,
-                                    cell: type,
-                                  })}
-                                  className="cursor-pointer border-b border-r border-slate-200 px-2 py-2 align-middle text-slate-800 whitespace-pre-line wrap-anywhere hover:bg-teal-50/40"
-                                >
-                                  {editingTarget ? (
-                                    <input
-                                      autoFocus
-                                      disabled={savingInline}
-                                      value={draftText}
-                                      onChange={event => setDraftText(event.target.value)}
-                                      onBlur={() => void commitInline()}
-                                      onKeyDown={handleSingleLineKey}
-                                      className="w-full rounded border border-teal-600 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
-                                    />
-                                  ) : (
-                                    action.targets[type] ?? <span className="text-slate-300">—</span>
-                                  )}
-                                </td>
-                              );
-                            })}
-
-                            <td
-                              onDoubleClick={() => startInline({ kind: 'note', actionId: action.id }, action.note ?? '')}
-                              onContextMenu={event => openContextMenu(event, {
-                                kind: 'action-cell',
-                                field: group.field,
-                                action,
-                                cell: 'note',
-                              })}
-                              className="cursor-pointer border-b border-r border-slate-200 px-2 py-2 align-middle text-slate-700 whitespace-pre-line wrap-anywhere hover:bg-teal-50/40"
-                            >
-                              {inlineEdit?.kind === 'note' && inlineEdit.actionId === action.id ? (
-                                <textarea
-                                  autoFocus
-                                  rows={2}
-                                  disabled={savingInline}
-                                  value={draftText}
-                                  onChange={event => setDraftText(event.target.value)}
-                                  onBlur={() => void commitInline()}
-                                  onKeyDown={handleMultiLineKey}
-                                  className="w-full rounded border border-teal-600 bg-white px-1.5 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
-                                />
-                              ) : (
-                                action.note ?? <span className="text-slate-300">—</span>
-                              )}
-                            </td>
-
-                            <td
-                              onDoubleClick={() => canWrite && setBlockPickerAction(action)}
-                              onContextMenu={event => openContextMenu(event, {
-                                kind: 'action-cell',
-                                field: group.field,
-                                action,
-                                cell: 'block',
-                              })}
-                              title={canWrite ? 'Nhấp đúp để chọn Block từ danh mục khối' : undefined}
-                              className="cursor-pointer border-b border-slate-200 px-2 py-2 text-center align-middle hover:bg-teal-50/40"
-                            >
-                              {action.blocks.length > 0 ? (
-                                <div className="flex flex-wrap justify-center gap-1">
-                                  {action.blocks.map(block => (
-                                    <span
-                                      key={block.id}
-                                      title={block.name}
-                                      className="inline-block rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-teal-900"
-                                    >
-                                      {block.code}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-slate-300">—</span>
-                              )}
-                            </td>
-                          </>
-                        ) : (
-                          <td
-                            colSpan={9}
-                            onDoubleClick={() => startInline({
-                              kind: 'new-action',
-                              fieldId: group.field.id,
-                            }, '')}
-                            onContextMenu={event => openContextMenu(event, {
-                              kind: 'empty-action',
-                              field: group.field,
-                            })}
-                            className="cursor-pointer border-b border-slate-200 px-2.5 py-2 text-slate-400 hover:bg-teal-50/40"
-                          >
-                            {isInlineNewActionSlot ? (
-                              <input
-                                autoFocus
-                                disabled={savingInline}
-                                value={draftText}
-                                placeholder="Nhập tên Action mới rồi nhấn Enter…"
-                                onChange={event => setDraftText(event.target.value)}
-                                onBlur={() => void commitInline()}
-                                onKeyDown={handleSingleLineKey}
-                                className="w-72 max-w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-medium text-slate-900 outline-none ring-2 ring-teal-100"
-                              />
-                            ) : (
-                              <span className="italic">Nhấp đúp để thêm Action mới…</span>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              );
-            })}
-
-            {canWrite && (
-              <tr
-                onDoubleClick={() => startInline({ kind: 'new-field' }, '')}
-                className="cursor-pointer bg-slate-50/70 hover:bg-teal-50/40"
-              >
-                <td className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-500">
-                  {inlineEdit?.kind === 'new-field' ? (
-                    <input
-                      autoFocus
-                      disabled={savingInline}
-                      value={draftText}
-                      placeholder="Tên lĩnh vực mới…"
-                      onChange={event => setDraftText(event.target.value)}
-                      onBlur={() => void commitInline()}
-                      onKeyDown={handleSingleLineKey}
-                      className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
-                    />
-                  ) : (
-                    <span className="italic">+ Nhấp đúp thêm lĩnh vực…</span>
-                  )}
-                </td>
-                <td colSpan={10} className="border-b border-slate-200 px-2.5 py-2 text-[11px] text-slate-400">
-                  Nhấp đúp vào bất kỳ ô nào để chỉnh sửa trực tiếp • Chuột phải để mở menu thao tác • Kéo thả GOAL sang lĩnh vực khác để liên kết hoặc di chuyển
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              {canWrite && (inlineEdit?.kind === 'new-field' || !groups.length) && (
+                <tr
+                  onDoubleClick={() => startInline({ kind: 'new-field' }, '')}
+                  className="cursor-pointer bg-slate-50/70 hover:bg-teal-50/40"
+                >
+                  <td className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-500">
+                    {inlineEdit?.kind === 'new-field' ? (
+                      <input
+                        autoFocus
+                        disabled={savingInline}
+                        value={draftText}
+                        placeholder="Tên lĩnh vực mới…"
+                        onChange={event => setDraftText(event.target.value)}
+                        onBlur={() => void commitInline()}
+                        onKeyDown={handleSingleLineKey}
+                        className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none ring-2 ring-teal-100"
+                      />
+                    ) : (
+                      <span className="italic">+ Nhấp đúp thêm lĩnh vực…</span>
+                    )}
+                  </td>
+                  <td colSpan={10} className="border-b border-slate-200 px-2.5 py-2 text-[11px] text-slate-400">
+                    Nhấp đúp vào bất kỳ ô nào để chỉnh sửa trực tiếp • Chuột phải để mở menu thao tác • Kéo thả GOAL sang lĩnh vực khác để liên kết hoặc di chuyển
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </TableCard>
 
       {contextMenu && (
         <div

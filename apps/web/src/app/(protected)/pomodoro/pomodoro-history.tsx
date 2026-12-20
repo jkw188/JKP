@@ -1,10 +1,12 @@
 'use client';
 
 import { calendarDateSchema, type PomodoroDay } from '@jkp/contracts';
-import { Check, X } from 'lucide-react';
+import { Check, Pencil } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useTablePage } from '@/components/ui/table-pagination';
+import { WorkspaceDialog } from '@/components/ui/workspace-dialog';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiError, apiMessage } from '@/lib/api';
 import { formatPomodoroDuration, pomodoroTypeLabels, ungroupedLabel } from './pomodoro-labels';
@@ -46,7 +48,7 @@ export function PomodoroHistory({ revision }: { revision: number }) {
 
   const current = result?.selection === selection ? result : undefined;
   const day = current && 'day' in current ? current.day : undefined;
-  const formatTime = day ? new Intl.DateTimeFormat('vi-VN', { timeZone: day.timeZone, timeStyle: 'medium' }) : null;
+  const formatTime = day ? new Intl.DateTimeFormat('vi-VN', { timeZone: day.timeZone, timeStyle: 'short' }) : null;
   const totalFocused = day?.items.reduce((sum, item) => sum + (focusedMilliseconds(item) ?? 0), 0) ?? 0;
 
   function startEditBlocks(item: DayItem) {
@@ -90,235 +92,87 @@ export function PomodoroHistory({ revision }: { revision: number }) {
     }
   }
 
+  const page = useTablePage(day?.items ?? [], { size: 3, resetKey: selection, label: "phiên" });
+
   return (
-    <section aria-labelledby="pomodoro-history-title" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="pomodoro-history-title" className="text-lg font-semibold">Lịch sử theo ngày</h2>
-          {day && <p className="mt-1 text-sm text-slate-600">{day.timeZone}</p>}
+    <section aria-labelledby="pomodoro-history-title" className="card pomo-table-card">
+      <div className="section-head">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 id="pomodoro-history-title" className="section-title-accent">Lịch sử phiên theo ngày</h2>
+          {day && <p className="pomo-summary" title={"Múi giờ " + day.timeZone}>
+            Hoàn tất <strong className="text-[#65c6a5]">{numberFormat.format(day.focusCount)} ({numberFormat.format(day.focusMinutes)}p)</strong>
+            {" · Tổng "}<strong className="text-[#64c5eb]">{formatPomodoroDuration(totalFocused)}</strong>
+          </p>}
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm font-medium">
-            Ngày xem
-            <input
-              type="date"
-              min="0001-01-01"
-              max="9999-12-31"
-              value={selection || day?.date || ''}
-              className="mt-1 block min-h-11 rounded-lg border border-slate-300 px-3"
-              onChange={event => {
-                const value = event.currentTarget.value;
-                if (!value || calendarDateSchema.safeParse(value).success) {
-                  setEditingSessionId(null);
-                  setSelection(value);
-                }
-              }}
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={!selection}
-            onClick={() => {
-              setEditingSessionId(null);
-              setSelection('');
-              setRetry(value => value + 1);
-            }}
-          >
-            Hôm nay
-          </Button>
+        <div className="filter-group">
+          <input type="date" min="0001-01-01" max="9999-12-31" value={selection || day?.date || ""}
+            aria-label="Ngày xem lịch sử" className="field-input mono h-7 text-[11.5px]"
+            onChange={event => {
+              const value = event.currentTarget.value;
+              if (!value || calendarDateSchema.safeParse(value).success) setSelection(value);
+            }} />
+          <button type="button" className="btn-slate h-7 px-2.5" aria-pressed={!selection}
+            onClick={() => { setSelection(""); setRetry(value => value + 1); }}>Hôm nay</button>
         </div>
       </div>
 
-      {!current && <p role="status" className="text-sm text-slate-600">Đang tải lịch sử…</p>}
-      {current && 'error' in current && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-sm text-red-700">{apiMessage(current.error)}</p>
+      <div className="paged-table-box">
+        {!current && <p role="status" className="pomo-empty">Đang tải lịch sử…</p>}
+        {current && "error" in current && <div className="pomo-empty flex items-center gap-2">
+          <p role="alert">{apiMessage(current.error)}</p>
           <Button type="button" variant="outline" onClick={() => setRetry(value => value + 1)}>Thử lại</Button>
-        </div>
-      )}
-      {day && formatTime && (
-        <>
-          <dl className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg bg-teal-50 p-3">
-              <dt className="text-sm text-slate-700">Phiên tập trung hoàn tất</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{numberFormat.format(day.focusCount)}</dd>
-            </div>
-            <div className="rounded-lg bg-teal-50 p-3">
-              <dt className="text-sm text-slate-700">Phút tập trung hoàn tất</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{numberFormat.format(day.focusMinutes)}</dd>
-            </div>
-            <div className="rounded-lg bg-teal-50 p-3">
-              <dt className="text-sm text-slate-700">Tổng thời gian tập trung (gồm dừng sớm)</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-teal-900">{formatPomodoroDuration(totalFocused)}</dd>
-            </div>
-          </dl>
-
-          {day.byBlock.length > 0 && (
-            <div>
-              <h3 className="text-sm font-semibold">Tập trung theo Block</h3>
-              <ul className="mt-2 flex flex-wrap gap-2 text-sm">
-                {day.byBlock.map(group => (
-                  <li
-                    key={group.block?.id ?? 'unassigned'}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2"
-                  >
-                    {group.block ? (
-                      <span
-                        title={group.block.name}
-                        className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-teal-900"
-                      >
-                        {group.block.code}
-                      </span>
-                    ) : (
-                      <span className="font-medium text-slate-600">{ungroupedLabel}</span>
-                    )}
-                    <span className="text-slate-700">
-                      · {numberFormat.format(group.focusCount)} hoàn tất
-                      {group.stoppedCount > 0 ? ` (+${numberFormat.format(group.stoppedCount)} dừng sớm)` : ''}
-                      {' · '}{formatPomodoroDuration(group.focusedMilliseconds)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {day.items.length === 0 ? (
-            <p className="text-sm text-slate-600">Chưa có phiên kết thúc trong ngày này.</p>
-          ) : (
-            <div className="space-y-2">
-              {canWrite && (
-                <p className="text-xs text-slate-500">
-                  Nhấp đúp vào ô trong cột <strong>Block</strong> để chỉnh sửa Block cho phiên Pomodoro.
-                </p>
-              )}
-              <div className="overflow-x-auto">
-                <table aria-label="Các phiên đã kết thúc" className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-slate-600">
-                    <tr>
-                      <th scope="col" className="whitespace-nowrap py-2 pr-4 font-medium">Kết thúc</th>
-                      <th scope="col" className="whitespace-nowrap py-2 pr-4 font-medium">Loại phiên</th>
-                      <th scope="col" className="min-w-52 py-2 pr-4 font-medium">Block</th>
-                      <th scope="col" className="whitespace-nowrap py-2 pr-4 font-medium">Thời gian tập trung</th>
-                      <th scope="col" className="whitespace-nowrap py-2 font-medium">Kết quả</th>
+        </div>}
+        {day && formatTime && <>
+          <div className="paged-table-scroll">
+            <table aria-label="Các phiên đã kết thúc" className="d-table w-full whitespace-nowrap">
+              <thead><tr>
+                {["Kết thúc", "Loại phiên", "Block", "Thời gian", "Kết quả"].map(label => <th scope="col" key={label}>{label}</th>)}
+              </tr></thead>
+              <tbody>
+                {page.rows.map(item => {
+                  const focused = focusedMilliseconds(item);
+                  const completed = item.status === "COMPLETED";
+                  return (
+                    <tr key={item.id}>
+                      <td className="mono"><time dateTime={item.endedAt}>{formatTime.format(new Date(item.endedAt))}</time></td>
+                      <td>{pomodoroTypeLabels[item.type]}</td>
+                      <td onDoubleClick={canWrite ? () => startEditBlocks(item) : undefined}>
+                        <div className="flex items-center gap-1.5">
+                          {item.blocks.length ? <span className="badge badge-cyan badge-mono" title={item.blocks.map(block => block.code).join(", ")}>
+                            {item.blocks[0].code}{item.blocks.length > 1 ? " +" + (item.blocks.length - 1) : ""}
+                          </span> : <span className="pomo-summary">{ungroupedLabel}</span>}
+                          {canWrite && <button type="button" className="pomo-edit-block" aria-label="Sửa Block của phiên"
+                            onClick={() => startEditBlocks(item)}><Pencil size={12} aria-hidden="true" /></button>}
+                        </div>
+                      </td>
+                      <td className="mono">{focused === null ? "?" : formatPomodoroDuration(focused)}</td>
+                      <td><span className={"badge " + (completed ? "badge-ok" : "badge-warn")}>{completed ? "Hoàn tất" : "Dừng sớm"}</span></td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {day.items.map(item => {
-                      const focused = focusedMilliseconds(item);
-                      const isEditing = editingSessionId === item.id;
-                      return (
-                        <tr key={item.id}>
-                          <td className="whitespace-nowrap py-3 pr-4 align-top tabular-nums">
-                            <time dateTime={item.endedAt}>{formatTime.format(new Date(item.endedAt))}</time>
-                          </td>
-                          <td className="whitespace-nowrap py-3 pr-4 align-top">{pomodoroTypeLabels[item.type]}</td>
-                          <td
-                            onDoubleClick={() => {
-                              if (!isEditing) startEditBlocks(item);
-                            }}
-                            title={canWrite && !isEditing ? 'Nhấp đúp để chỉnh sửa Block' : undefined}
-                            className={`py-2.5 pr-4 align-top ${
-                              canWrite && !isEditing ? 'cursor-pointer rounded hover:bg-teal-50/60' : ''
-                            }`}
-                          >
-                            {isEditing ? (
-                              <div
-                                className="space-y-2 rounded-lg border border-teal-400 bg-teal-50/40 p-2"
-                                onKeyDown={event => {
-                                  if (event.key === 'Escape') {
-                                    event.preventDefault();
-                                    cancelEditBlocks();
-                                  }
-                                }}
-                              >
-                                <div className="flex flex-wrap gap-1">
-                                  {blocks.map(block => {
-                                    const selected = draftBlockIds.includes(block.id);
-                                    return (
-                                      <button
-                                        key={block.id}
-                                        type="button"
-                                        disabled={savingBlocks}
-                                        aria-pressed={selected}
-                                        title={block.name}
-                                        onClick={() => toggleDraftBlock(block.id)}
-                                        className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 font-mono text-xs font-semibold transition-colors disabled:opacity-50 ${
-                                          selected
-                                            ? 'border-teal-600 bg-teal-700 text-white'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:border-teal-400 hover:bg-teal-50'
-                                        }`}
-                                      >
-                                        {selected && <Check size={11} aria-hidden="true" />}
-                                        {block.code}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <Button
-                                    type="button"
-                                    disabled={savingBlocks}
-                                    onClick={() => void saveSessionBlocks(item.id)}
-                                    className="min-h-7 px-2.5 py-0.5 text-xs"
-                                  >
-                                    <Check size={12} aria-hidden="true" />
-                                    {savingBlocks ? 'Đang lưu…' : 'Lưu'}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    disabled={savingBlocks}
-                                    onClick={cancelEditBlocks}
-                                    className="min-h-7 px-2.5 py-0.5 text-xs"
-                                  >
-                                    <X size={12} aria-hidden="true" />
-                                    Hủy
-                                  </Button>
-                                  {draftBlockIds.length > 0 && (
-                                    <button
-                                      type="button"
-                                      disabled={savingBlocks}
-                                      onClick={() => setDraftBlockIds([])}
-                                      className="ml-auto cursor-pointer text-xs text-slate-600 hover:text-slate-900 hover:underline disabled:opacity-50"
-                                    >
-                                      Bỏ chọn hết
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            ) : item.blocks.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {item.blocks.map(block => (
-                                  <span
-                                    key={block.id}
-                                    title={block.name}
-                                    className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-teal-900"
-                                  >
-                                    {block.code}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-slate-500">{ungroupedLabel}</span>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap py-3 pr-4 align-top tabular-nums">
-                            {focused === null ? '—' : formatPomodoroDuration(focused)}
-                          </td>
-                          <td className={`whitespace-nowrap py-3 align-top ${item.status === 'COMPLETED' ? 'text-teal-800' : 'text-amber-700'}`}>
-                            {item.status === 'COMPLETED' ? 'Hoàn tất' : 'Dừng sớm'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!day.items.length && <p className="pomo-empty">Chưa có phiên kết thúc trong ngày này.</p>}
+          {page.footer}
+        </>}
+      </div>
+      {editingSessionId && (
+        <WorkspaceDialog title="Sửa Block của phiên" onClose={cancelEditBlocks} size="md">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Block của phiên">
+            {blocks.map(block => {
+              const selected = draftBlockIds.includes(block.id);
+              return <button key={block.id} type="button" disabled={savingBlocks} aria-pressed={selected}
+                title={block.name} onClick={() => toggleDraftBlock(block.id)} className={"badge badge-mono cursor-pointer " + (selected ? "badge-cyan" : "")}>
+                {selected && <Check size={11} aria-hidden="true" />}{block.code}
+              </button>;
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button type="button" disabled={savingBlocks} onClick={() => void saveSessionBlocks(editingSessionId)}>Lưu</Button>
+            <Button type="button" variant="outline" disabled={savingBlocks} onClick={() => setDraftBlockIds([])}>Bỏ chọn hết</Button>
+          </div>
+        </WorkspaceDialog>
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, SlidersHorizontal, Zap } from 'lucide-react';
+import { Glyph } from '@/components/ui/glyph';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -13,6 +13,12 @@ export interface ShortcutPageOption {
   label: string;
   group: string;
 }
+
+const shortcutHints: Record<string, string> = {
+  '/pomodoro': 'Tập trung & Tracking',
+  '/plan-tracking/daily': 'Đánh dấu Action ngày',
+  '/task-assignments': 'Bảng 4 nhóm ưu tiên',
+};
 
 const shortcutKeys = ['F1', 'F2', 'F3'] as const;
 const preferredDefaults = [
@@ -162,49 +168,22 @@ export function DashboardShortcuts({
 
   return (
     <>
-      <section aria-labelledby="dashboard-shortcuts-title" className="shrink-0 rounded-xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Zap size={15} aria-hidden="true" className="text-teal-700" />
-            <h2 id="dashboard-shortcuts-title" className="text-sm font-semibold text-slate-900">Lối tắt</h2>
-            <span className="text-[11px] text-slate-500">Nhấn F1, F2, F3 để chuyển nhanh</span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={openConfigurator}
-            className="min-h-7 px-2.5 py-0.5 text-xs"
-          >
-            <SlidersHorizontal size={12} aria-hidden="true" />
-            Tùy chỉnh
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-3">
+      <section aria-labelledby="dashboard-shortcuts-title" className="card shortcuts flex h-full">
+        <h2 id="dashboard-shortcuts-title" className="section-title-accent shrink-0">Lối tắt</h2>
+        <div className="shortcut-list">
           {shortcuts.map(({ key, page }) => (
-            <Link
-              key={key}
-              href={page.href}
-              aria-keyshortcuts={key}
-              title={`${page.label} (${page.group}) — nhấn ${key}`}
-              className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 transition-all hover:border-teal-300 hover:bg-teal-50/70 focus-visible:outline-2 focus-visible:outline-teal-700"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <kbd className="inline-flex h-6 w-8 shrink-0 items-center justify-center rounded-md border border-teal-200 bg-white font-mono text-[11px] font-bold text-teal-800 shadow-xs group-hover:border-teal-400 group-hover:bg-teal-700 group-hover:text-white">
-                  {key}
-                </kbd>
-                <span className="truncate text-xs font-semibold text-slate-900 group-hover:text-teal-950">
-                  {page.label}
-                </span>
-              </div>
-              <ArrowUpRight
-                size={14}
-                aria-hidden="true"
-                className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-700"
-              />
+            <Link key={key} href={page.href} aria-keyshortcuts={key} title={`${page.label} · ${page.group}`} className="shortcut-tile">
+              <kbd className="keycap">{key}</kbd>
+              <span className="min-w-0">
+                <span className="shortcut-tile-title block truncate">{page.label}</span>
+                <span className="shortcut-tile-sub truncate">{shortcutHints[page.href] ?? page.group}</span>
+              </span>
             </Link>
           ))}
         </div>
+        <button type="button" onClick={openConfigurator} className="icon-action-btn" title="Tùy chỉnh lối tắt" aria-label="Tùy chỉnh lối tắt">
+          <Glyph name="gear" />
+        </button>
       </section>
 
       {configuring && (

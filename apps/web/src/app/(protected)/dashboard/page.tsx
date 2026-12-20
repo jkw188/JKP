@@ -1,9 +1,12 @@
 import { Permission, type PermissionCode } from '@jkp/contracts';
 import type { Metadata } from 'next';
 import { getActionLogAccess } from '@/lib/feature-access';
-import { requireSession } from '@/lib/session';
+import { getEffectivePreferences, requireSession } from '@/lib/session';
+import { DashboardActivity } from './dashboard-activity';
 import { DashboardBlocking } from './dashboard-blocking';
 import { DashboardDailyActions } from './dashboard-daily-actions';
+import { DashboardHero } from './dashboard-hero';
+import { DashboardPomodoro } from './dashboard-pomodoro';
 import { DashboardShortcuts, type ShortcutPageOption } from './dashboard-shortcuts';
 import { DashboardTasks } from './dashboard-tasks';
 
@@ -14,7 +17,7 @@ type ShortcutCandidate = ShortcutPageOption & { permissions?: PermissionCode[] }
 const shortcutCandidates: ShortcutCandidate[] = [
   { href: '/performance-report', label: 'Báo cáo hiệu suất', group: 'Tổng quan', permissions: [Permission.AnalyticsRead] },
   { href: '/action-plan', label: 'Action Plan', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
-  { href: '/plan-tracking/daily', label: 'Daily', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
+  { href: '/plan-tracking/daily', label: 'Daily Tracking', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
   { href: '/plan-tracking/weekly', label: 'Weekly', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
   { href: '/plan-tracking/monthly', label: 'Monthly', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
   { href: '/plan-tracking/quarterly', label: 'Quarterly', group: 'Kế hoạch 3 năm', permissions: [Permission.ActionPlanRead] },
@@ -45,8 +48,13 @@ export default async function DashboardPage() {
   const canWriteBlocking = has(Permission.BlockingWrite);
   const canReadTasks = has(Permission.TaskAssignmentRead);
   const canReadPlan = has(Permission.ActionPlanRead);
+  const canReadPomodoro = has(Permission.PomodoroRead);
+  const canViewAnalytics = has(Permission.AnalyticsRead);
   const canUseActionLog = canReadPlan && has(Permission.ActionLogRead);
-  const actionLogAccess = canUseActionLog ? await getActionLogAccess() : undefined;
+  const [actionLogAccess, preferences] = await Promise.all([
+    canUseActionLog ? getActionLogAccess() : undefined,
+    getEffectivePreferences(),
+  ]);
 
   const availablePages: ShortcutPageOption[] = shortcutCandidates
     .filter(page => (
@@ -63,40 +71,46 @@ export default async function DashboardPage() {
     else availablePages.push(actionLogOption);
   }
 
-  const widgetCount = [canReadBlocking, canReadTasks, canReadPlan].filter(Boolean).length;
-  const gridClass = widgetCount === 3
-    ? 'grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12 lg:grid-rows-[minmax(0,11fr)_minmax(0,10fr)]'
-    : widgetCount === 2
-      ? 'grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-2 lg:grid-rows-1'
-      : 'grid min-h-0 flex-1 grid-cols-1 gap-2.5';
-
   return (
-    <section className="flex h-full min-h-0 w-full flex-1 flex-col gap-2.5 lg:overflow-hidden">
-      <DashboardShortcuts userId={user.userId} availablePages={availablePages} />
+    <section className="dashboard-page mx-auto flex h-full min-h-0 w-full max-w-[1840px] flex-1 flex-col gap-3">
+      <DashboardHero
+        displayName={user.displayName}
+        preferences={preferences}
+        canReadPlan={canReadPlan}
+        canReadPomodoro={canReadPomodoro}
+        canReadTasks={canReadTasks}
+      />
 
-      {widgetCount > 0 ? (
-        <div className={gridClass}>
-          {canReadBlocking && (
-            <div className={widgetCount === 3 ? 'min-h-0 lg:col-span-5' : 'min-h-0'}>
-              <DashboardBlocking canWrite={canWriteBlocking} />
-            </div>
-          )}
-          {canReadTasks && (
-            <div className={widgetCount === 3 ? 'min-h-0 lg:col-span-7' : 'min-h-0'}>
-              <DashboardTasks />
-            </div>
-          )}
-          {canReadPlan && (
-            <div className={widgetCount === 3 ? 'min-h-0 lg:col-span-12' : 'min-h-0'}>
-              <DashboardDailyActions />
-            </div>
-          )}
+      <div className="dash-bento">
+        {canReadPomodoro && (
+          <div className="dash-area-timer">
+            <DashboardPomodoro preferences={preferences} />
+          </div>
+        )}
+
+        {canReadPlan && (
+          <div className="dash-area-activity">
+            <DashboardActivity timeZone={preferences.timeZone} canViewAnalytics={canViewAnalytics} />
+          </div>
+        )}
+
+        <div className="dash-area-links">
+          <DashboardShortcuts userId={user.userId} availablePages={availablePages} />
         </div>
-      ) : (
-        <p className="text-sm text-slate-600">
-          Tài khoản chưa có quyền xem Blocking, Task Assignment hoặc Daily Action.
-        </p>
-      )}
+
+        {canReadTasks && (
+          <div className="dash-area-tasks">
+            <DashboardTasks canWrite={has(Permission.TaskAssignmentWrite)} />
+          </div>
+        )}
+
+        {(canReadBlocking || canReadPlan) && (
+          <div className="dash-area-agenda">
+            {canReadBlocking && <DashboardBlocking canWrite={canWriteBlocking} />}
+            {canReadPlan && <DashboardDailyActions timeZone={preferences.timeZone} canWrite={has(Permission.ActionPlanWrite)} />}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

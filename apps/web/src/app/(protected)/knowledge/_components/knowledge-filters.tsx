@@ -4,7 +4,6 @@ import {
   knowledgePrioritySchema, knowledgeStatusSchema, normalizeTechnologyKey, type KnowledgeItemQuery, type TechnologyMappingDto,
 } from '@jkp/contracts';
 import Form from 'next/form';
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { KnowledgeField } from './knowledge-field';
@@ -22,21 +21,14 @@ export function KnowledgeFilters({ mappings, filters, clearable }: {
   const activeFilters = [filters.field, filters.mappingId, filters.status, filters.priority, filters.overdue]
     .filter(value => value !== undefined && value !== '').length;
   return (
-    <Form action="/knowledge" className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-32 flex-1">
-        <KnowledgeField label="Mã, Topic hoặc Subtopic">
-          {attrs => <input {...attrs} type="search" name="q" defaultValue={filters.q ?? ''} />}
-        </KnowledgeField>
-      </div>
+    <Form action="/knowledge" className="filter-group">
+      <div className="filter-group">
+        <input aria-label="Mã, Topic hoặc Subtopic" placeholder="Mã, Topic hoặc Subtopic…" type="search" name="q" defaultValue={filters.q ?? ''} />
       <Button type="submit" variant="outline">Tìm kiếm</Button>
       {clearable && <ButtonLink href="/knowledge" variant="outline">Xóa bộ lọc</ButtonLink>}
       </div>
       <details className="group">
-        <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-teal-800">
-          <ChevronDown size={16} aria-hidden="true" className="group-open:rotate-180" />
-          Bộ lọc{activeFilters ? ` (${activeFilters})` : ''}
-        </summary>
+        <summary className="btn-slate cursor-pointer list-none">Bộ lọc ({activeFilters})</summary>
         <div className="grid grid-cols-2 gap-2 pt-2 xl:grid-cols-5">
         <KnowledgeField label="Field">
           {attrs => (

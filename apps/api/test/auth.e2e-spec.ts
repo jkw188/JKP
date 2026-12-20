@@ -108,6 +108,25 @@ describe('US-13', () => {
     await request(server()).get('/auth/me').set('Cookie', expiredCookie).expect(401);
   });
 
+  it('serves only the session owner’s avatar and validates image uploads', async () => {
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=', 'base64');
+    const attach = (cookie: string, content: Buffer) => request(server()).put('/account/avatar').set('Cookie', cookie)
+      .attach('file', content, { filename: 'avatar.png', contentType: 'image/png' });
+    const ownerCookie = readCookie(await login(writer.email).expect(200));
+    const viewerCookie = readCookie(await login(viewer.email).expect(200));
+
+    await request(server()).get('/account/avatar').expect(401);
+    await attach(viewerCookie, image).expect(403);
+    await attach(ownerCookie, Buffer.from('Not a PNG')).expect(400);
+    await attach(ownerCookie, Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
+    const { body } = await attach(ownerCookie, image).expect(200);
+    await request(server()).get('/account/avatar').set('Cookie', ownerCookie).expect(200)
+      .expect('Content-Type', 'image/png').expect(({ body: saved }) => expect(saved).toEqual(image));
+    await request(server()).get('/account/avatar').set('Cookie', viewerCookie).expect(404);
+    await request(server()).get('/account').set('Cookie', ownerCookie).expect(200)
+      .expect(({ body: account }) => expect(account.avatarVersion).toBe(body.avatarVersion));
+  });
+
   it('uses current grants and blocks disabled accounts', async () => {
     const cookie = readCookie(await login(restricted.email).expect(200));
     await prisma.user.update({ where: { email: restricted.email }, data: { permissions: [Permission.AccountRead] } });

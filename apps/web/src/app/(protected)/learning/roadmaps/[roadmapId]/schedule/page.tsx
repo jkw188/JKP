@@ -12,7 +12,7 @@ export default async function RoadmapSchedulePage({ params }: { params: Promise<
   ]);
 
   return (
-    <section className="learning-pathway-page flex h-full min-h-0 w-full flex-1 flex-col gap-1.5 lg:overflow-hidden">
+    <section className="learning-pathway-page flex h-full min-h-0 w-full flex-1 flex-col gap-3 lg:overflow-hidden">
       <RoadmapHeader roadmap={roadmap} canWrite={canWrite} current="schedule" compact quarterProjects={quarterProjects.items} />
       <LearningSchedule roadmapPath={`/learning/roadmaps/${roadmap.id}`} schedule={schedule} canWrite={canWrite} />
     </section>

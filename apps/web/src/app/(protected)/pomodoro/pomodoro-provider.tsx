@@ -1,19 +1,20 @@
 'use client';
 
 import type {
-  ActivePomodoroSession, PomodoroBlockRef, PomodoroCommand, PomodoroStart, PomodoroTimerState,
+  ActivePomodoroSession, EffectivePreferences, PomodoroBlockRef, PomodoroCommand, PomodoroStart, PomodoroTimerState,
 } from '@jkp/contracts';
-import { PictureInPicture2 } from 'lucide-react';
+import { Pause, PictureInPicture2, Play, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { CityParticles } from '@/components/city-particles';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiError, apiMessage } from '@/lib/api';
-import { formatPomodoroBlocks, pomodoroTypeLabels } from './pomodoro-labels';
+import { formatPomodoroBlocks } from './pomodoro-labels';
 import {
   formatCountdownWarning, notificationState, notifyCountdownWarning, notifyPhaseEnd,
   playCountdownBeep, playPhaseEndSound, requestNotifications, unlockPomodoroAudio,
@@ -77,6 +78,7 @@ export type PomodoroContextValue = {
   timer: PomodoroTimerState | undefined;
   active: ActivePomodoroSession | null | undefined;
   remaining: number;
+  displayTime: string;
   busy: boolean;
   syncError: string;
   commandError: string;
@@ -104,6 +106,10 @@ export type PomodoroContextValue = {
 
 const PomodoroContext = createContext<PomodoroContextValue | null>(null);
 
+export function useOptionalPomodoro(): PomodoroContextValue | null {
+  return useContext(PomodoroContext);
+}
+
 export function usePomodoro(): PomodoroContextValue {
   const value = useContext(PomodoroContext);
   if (!value) throw new Error('usePomodoro must be used within PomodoroProvider');
@@ -111,8 +117,8 @@ export function usePomodoro(): PomodoroContextValue {
 }
 
 export function PomodoroProvider({
-  accountId, canWrite, children,
-}: { accountId: string; canWrite: boolean; children: ReactNode }) {
+  accountId, canWrite, preferences, children,
+}: { accountId: string; canWrite: boolean; preferences: EffectivePreferences; children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
@@ -435,9 +441,6 @@ export function PomodoroProvider({
   activeRef.current = active;
   const phase = active?.type ?? timer?.nextType;
   const disabled = busy || Boolean(syncError) || (active?.status === 'RUNNING' && remaining <= 0);
-  const statusText = active
-    ? active.status === 'PAUSED' ? 'Đang tạm dừng' : remaining > 0 ? 'Đang chạy' : 'Đang đồng bộ kết quả…'
-    : 'Sẵn sàng bắt đầu';
 
   // Server heartbeat while a FOCUS session is running (handles computer shutdown / crash / sleep).
   const activeId = active?.id;
@@ -477,10 +480,30 @@ export function PomodoroProvider({
     dismissedPipSessionId.current = activeRef.current?.id ?? '__closed__';
   }, []);
 
+  const pipModeLabel =
+    phase === 'FOCUS' ? 'FOCUS'
+    : phase === 'SHORT_BREAK' ? 'SHORT BREAK'
+    : phase === 'LONG_BREAK' ? 'LONG BREAK'
+    : 'FOCUS';
+
+  const pipBlockLabel =
+    active?.type === 'FOCUS'
+      ? formatPomodoroBlocks(active.blocks)
+      : !active && phase === 'FOCUS' && selectedBlockIds.length > 0
+        ? formatPomodoroBlocks(blocks.filter(block => selectedBlockIds.includes(block.id)))
+        : '';
+
+  const plannedMs = (active?.durationSeconds ?? 0) * 1000;
+  const nextMinutes = phase === 'SHORT_BREAK' ? preferences.shortBreakMinutes
+    : phase === 'LONG_BREAK' ? preferences.longBreakMinutes : preferences.focusMinutes;
+  const displayTime = formatRemaining(active ? remaining : nextMinutes * 60_000);
+  const pipRatio = active && plannedMs > 0 ? Math.max(0, Math.min(1, remaining / plannedMs)) : 1;
+
   const pip = usePomodoroPip({
-    title: phase ? pomodoroTypeLabels[phase] : 'Pomodoro',
-    time: formatRemaining(active ? remaining : 0),
-    detail: active?.type === 'FOCUS' ? `${statusText} · ${formatPomodoroBlocks(active.blocks)}` : statusText,
+    title: pipModeLabel,
+    time: displayTime,
+    detail: pipBlockLabel,
+    ratio: pipRatio,
   }, handleUserClosePip);
 
   const pipOpenRef = useRef(pip.isOpen);
@@ -661,37 +684,111 @@ export function PomodoroProvider({
   const isFinalCountdown = active?.status === 'RUNNING' && remaining > 0 && remaining <= countdownWarningMs;
 
   const pipContent = pip.container && createPortal(
-    <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-teal-50 p-3 text-center">
-      <p className="text-sm font-semibold text-teal-800">{phase ? pomodoroTypeLabels[phase] : 'Pomodoro'}</p>
-      <p role="timer" className={`text-5xl font-semibold tabular-nums tracking-tight ${isFinalCountdown ? 'text-amber-600' : 'text-teal-900'}`}>
-        {formatRemaining(active ? remaining : 0)}
-      </p>
-      <p className="text-xs text-slate-600">
-        {statusText}{active?.type === 'FOCUS' && ` · ${formatPomodoroBlocks(active.blocks)}`}
-      </p>
-      {canWrite && (
-        <div className="flex flex-wrap justify-center gap-2">
+    <main
+      aria-label="Pomodoro"
+      className="pip-clock relative isolate grid h-dvh w-screen grid-rows-[auto_1fr_auto] justify-items-center overflow-hidden px-3 pb-4 pt-3 text-[#effaff]"
+    >
+      <div
+        className="pip-city"
+        aria-hidden="true"
+        style={{ '--pip-wallpaper': `url("${new URL('/images/jkp-wallpaper-indigo.jpg', window.location.origin)}")` } as CSSProperties}
+      >
+        <CityParticles />
+      </div>
+
+      <div
+        id="clockMode"
+        className="relative z-10 text-[clamp(11px,3.6vw,15px)] font-bold uppercase tracking-[0.16em] text-[#8eeeff] [text-shadow:0_2px_12px_#00122f]"
+      >
+        {pipModeLabel}
+      </div>
+
+      <div className="relative z-10 self-center text-center [text-shadow:0_2px_14px_#00122f]">
+        <div
+          id="clock"
+          role="timer"
+          className={`font-mono text-[clamp(44px,min(22vw,32vh),116px)] font-bold leading-none tabular-nums tracking-[-0.015em] ${
+            isFinalCountdown ? 'text-[#f0b860]' : 'text-white'
+          }`}
+        >
+          {displayTime}
+        </div>
+        {pipBlockLabel && (
+          <div
+            id="clockStatus"
+            role="status"
+            className="mt-1.5 flex items-center justify-center gap-2 text-[clamp(12px,5.2vh,15px)] font-semibold text-[#dcf5ff]"
+          >
+            <span className="size-1.5 rounded-full bg-[#7deaff] shadow-[0_0_9px_#53d6ff]" aria-hidden="true" />
+            <span>{pipBlockLabel}</span>
+          </div>
+        )}
+      </div>
+
+      {canWrite ? (
+        <div className="relative z-10 flex items-center gap-2">
           {active ? (
             <>
-              {active.status === 'RUNNING'
-                ? <Button type="button" className="min-h-9 px-3" disabled={disabled} onClick={() => sendCommand('pause')}>Tạm dừng</Button>
-                : <Button type="button" className="min-h-9 px-3" disabled={disabled} onClick={() => sendCommand('resume')}>Tiếp tục</Button>}
-              <Button type="button" variant="outline" className="min-h-9 px-3" disabled={disabled} onClick={() => sendCommand('stop')}>Dừng sớm</Button>
+              {active.status === 'RUNNING' ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => sendCommand('pause')}
+                  className="inline-flex h-9 min-w-28 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#c3f7ff]/50 bg-gradient-to-r from-[#96f2ff] to-[#49c4ff] px-4 text-xs font-bold text-[#092344] shadow-[0_4px_19px_#23bfff42] transition hover:brightness-110 disabled:opacity-55"
+                >
+                  <Pause size={14} aria-hidden="true" /> Tạm dừng
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => sendCommand('resume')}
+                  className="inline-flex h-9 min-w-28 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#c3f7ff]/50 bg-gradient-to-r from-[#96f2ff] to-[#49c4ff] px-4 text-xs font-bold text-[#092344] shadow-[0_4px_19px_#23bfff42] transition hover:brightness-110 disabled:opacity-55"
+                >
+                  <Play size={14} aria-hidden="true" /> Tiếp tục
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => sendCommand('stop')}
+                className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#b1dbff]/25 bg-[#0c1c36]/65 px-3.5 text-xs font-semibold text-[#effaff] backdrop-blur transition hover:bg-[#75ccff]/20 disabled:opacity-55"
+              >
+                <RotateCcw size={13} aria-hidden="true" /> Dừng sớm
+              </button>
             </>
-          ) : timer?.nextType && (
-            <Button type="button" className="min-h-9 px-3" disabled={disabled} onClick={startNext}>{nextLabel}</Button>
+          ) : (
+            timer?.nextType && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={startNext}
+                className="inline-flex h-9 min-w-36 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#c3f7ff]/50 bg-gradient-to-r from-[#96f2ff] to-[#49c4ff] px-4 text-xs font-bold text-[#092344] shadow-[0_4px_19px_#23bfff42] transition hover:brightness-110 disabled:opacity-55"
+              >
+                <Play size={14} aria-hidden="true" /> {nextLabel}
+              </button>
+            )
           )}
         </div>
+      ) : (
+        <div />
       )}
-    </div>,
+
+      <div className="absolute inset-x-0 bottom-0 z-10 h-[3px] bg-[#bce8ff]/20">
+        <div
+          className="h-full bg-gradient-to-r from-[#43bfff] to-[#99f7ff] shadow-[0_0_9px_#37cfff] transition-[width] duration-300"
+          style={{ width: `${pipRatio * 100}%` }}
+        />
+      </div>
+    </main>,
     pip.container,
   );
 
   // In-app floating mini-clock when browsing other JKP pages without OS PiP open.
-  const showInAppFloat = pathname !== '/pomodoro' && Boolean(active) && !pip.isOpen;
+  const showInAppFloat = pathname !== '/pomodoro' && pathname !== '/dashboard' && active?.status === 'RUNNING' && !pip.isOpen;
 
   const value: PomodoroContextValue = {
-    accountId, canWrite, timer, active, remaining, busy, syncError, commandError, historyRevision,
+    accountId, canWrite, timer, active, remaining, displayTime, busy, syncError, commandError, historyRevision,
     autoContinue, toggleAutoContinue, autoPip, toggleAutoPip, countdownSound, toggleCountdownSound,
     notifications, enableNotifications,
     pip: { mode: pip.mode, isOpen: pip.isOpen, error: pipError, toggle: togglePip },
@@ -705,10 +802,10 @@ export function PomodoroProvider({
       {pipContent}
       {showInAppFloat && active && (
         <aside aria-label="Đồng hồ Pomodoro thu nhỏ"
-          className={`fixed right-4 bottom-4 z-40 flex items-center gap-3 rounded-xl border bg-white/95 px-3.5 py-2.5 shadow-lg backdrop-blur ${isFinalCountdown ? 'border-amber-400 ring-2 ring-amber-200' : 'border-teal-200'}`}>
+          className={`fixed right-4 bottom-4 z-40 flex items-center gap-3 rounded-xl border bg-[#303852]/95 px-3.5 py-2.5 text-[#f1f5fb] shadow-[0_16px_40px_rgba(9,13,26,0.7)] backdrop-blur ${isFinalCountdown ? 'border-[#f0b860] ring-2 ring-[#f0b860]/30' : 'border-[#64c5eb]/45'}`}>
           <Link href="/pomodoro" className="min-w-0">
-            <p className="text-xs font-medium text-teal-800">{pomodoroTypeLabels[active.type]}</p>
-            <p role="timer" className={`text-xl font-semibold tabular-nums leading-tight ${isFinalCountdown ? 'text-amber-600' : 'text-teal-900'}`}>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#64c5eb]">{pipModeLabel}</p>
+            <p role="timer" className={`font-mono text-xl font-bold tabular-nums leading-tight ${isFinalCountdown ? 'text-[#f0b860]' : 'text-white'}`}>
               {formatRemaining(remaining)}
             </p>
           </Link>

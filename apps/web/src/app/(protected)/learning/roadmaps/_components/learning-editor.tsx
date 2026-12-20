@@ -1,5 +1,6 @@
 'use client';
 
+import { Plus } from 'lucide-react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   formatCalendarDateVn, lessonCreateSchema, lessonStatusSchema, lessonUpdateSchema, maxLearningPosition,
@@ -256,7 +257,7 @@ export function LearningEditor({
             setOpen(true);
           }}
         >
-          {heading}
+          {!item && kind === 'lộ trình' ? <><Plus size={15} aria-hidden="true" /> Tạo lộ trình</> : heading}
         </Button>
       )}
       {open && (hasProgress ? form : <WorkspaceDialog title={heading} onClose={close}>{form}</WorkspaceDialog>)}

@@ -73,8 +73,8 @@ export function PreferencesForm({ preferences, timeZones }: {
   });
 
   return (
-    <form noValidate onSubmit={submit} className="max-w-2xl rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <fieldset disabled={isSubmitting} className="space-y-5">
+    <form noValidate onSubmit={submit} className="max-w-[600px]">
+      <fieldset disabled={isSubmitting} className="space-y-3">
         <div>
           <label htmlFor="preferences-time-zone" className="mb-2 block text-sm font-semibold">Múi giờ</label>
           <input id="preferences-time-zone" list="preferences-time-zones" className="form-input" autoComplete="off"
@@ -86,7 +86,7 @@ export function PreferencesForm({ preferences, timeZones }: {
           {errors.timeZone && <p id="preferences-time-zone-error" className="mt-1 text-sm text-red-700">{errors.timeZone.message}</p>}
         </div>
         <div className="space-y-3">
-          <h2 className="text-lg font-semibold">Thời lượng Pomodoro (phút)</h2>
+          <h2 className="text-[12.5px] font-bold">Thời lượng Pomodoro (phút)</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {durationFields.map(({ name, label, maximum }) => {
               const error = errors[name];
@@ -103,7 +103,7 @@ export function PreferencesForm({ preferences, timeZones }: {
             })}
           </div>
         </div>
-        <div className="workspace-form-actions">
+        <div className="filter-group">
           <Button type="submit" disabled={!isDirty && !restoreDefaults}>{isSubmitting ? 'Đang lưu…' : 'Lưu'}</Button>
           <Button type="button" variant="outline" onClick={() => {
             reset(defaultPreferences);

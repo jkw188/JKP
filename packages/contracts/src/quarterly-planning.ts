@@ -84,6 +84,7 @@ export const productDtoSchema = quarterProductCreateSchema.extend({
   quarterProjectId: z.guid(),
   progress: z.string().nullable(),
   linkedProjectId: z.guid().nullable(),
+  learningSubjectId: z.guid().optional(),
 });
 
 export const quarterProductProgressSchema = z.strictObject({

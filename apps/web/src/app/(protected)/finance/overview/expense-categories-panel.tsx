@@ -1,5 +1,6 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
 import {
   financeExpenseCategoryCreateSchema,
   type FinanceExpenseCategories,
@@ -54,6 +55,8 @@ export function ExpenseCategoriesPanel({
   }, [editor?.id]);
 
   const actionsDisabled = saving || editor !== null;
+
+  const page = useTablePage(items ?? [], { pending: !!editor, label: 'khoản chi' });
 
   function openEditor(id: string | 'new', label = '') {
     if (!canWrite || actionsDisabled) return;
@@ -131,11 +134,11 @@ export function ExpenseCategoriesPanel({
   }
 
   return (
-    <section className="space-y-3">
+    <section className="card flex min-h-full flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">Danh mục khoản chi</h2>
-          <p className="text-xs text-slate-600">
+          <h2 className="section-title-accent">Danh mục khoản chi</h2>
+          <p className="sr-only">
             {canWrite
               ? 'Đúp chuột vào ô tên khoản chi để sửa trực tiếp, hoặc bấm Thêm khoản chi.'
               : 'Danh sách các khoản chi của tài khoản.'}
@@ -151,8 +154,8 @@ export function ExpenseCategoriesPanel({
       {status && <p role="status" className="text-sm font-medium text-teal-800">{status}</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm" aria-label="Danh mục khoản chi">
+      <div className="paged-table-scroll">
+        <table className="d-table w-full text-left text-sm" aria-label="Danh mục khoản chi">
           <thead className="whitespace-nowrap border-b border-slate-200 bg-slate-50 text-slate-700">
             <tr>
               <th scope="col" className="w-16 px-4 py-3 text-center">STT</th>
@@ -215,11 +218,11 @@ export function ExpenseCategoriesPanel({
               </tr>
             )}
 
-            {items?.map((item, index) => {
+            {page.rows.map((item, index) => {
               const isEditing = editor?.id === item.id;
               return isEditing ? (
                 <tr key={item.id} className="bg-teal-50/50">
-                  <td className="px-4 py-2 text-center tabular-nums text-slate-600">{index + 1}</td>
+                  <td className="px-4 py-2 text-center tabular-nums text-slate-600">{page.offset + index + 1}</td>
                   <td className="px-4 py-2">
                     <input
                       ref={inputRef}
@@ -250,7 +253,7 @@ export function ExpenseCategoriesPanel({
                   onDoubleClick={canWrite ? () => openEditor(item.id, item.label) : undefined}
                   className="hover:bg-slate-50"
                 >
-                  <td className="px-4 py-3 text-center tabular-nums text-slate-600">{index + 1}</td>
+                  <td className="px-4 py-3 text-center tabular-nums text-slate-600">{page.offset + index + 1}</td>
                   <th
                     scope="row"
                     className={`px-4 py-3 font-medium wrap-anywhere ${canWrite ? 'cursor-cell' : ''}`}
@@ -268,7 +271,7 @@ export function ExpenseCategoriesPanel({
                         disabled={actionsDisabled}
                         aria-label={`Sửa khoản chi ${item.label}`}
                         onClick={() => openEditor(item.id, item.label)}
-                        className="min-h-9 rounded px-2 font-semibold text-teal-800 hover:underline disabled:opacity-50"
+                        className="row-action mr-1 disabled:opacity-50"
                       >
                         Sửa
                       </button>
@@ -277,7 +280,7 @@ export function ExpenseCategoriesPanel({
                         disabled={actionsDisabled}
                         aria-label={`Xóa khoản chi ${item.label}`}
                         onClick={() => void removeCategory(item)}
-                        className="min-h-9 rounded px-2 font-semibold text-red-700 hover:underline disabled:opacity-50"
+                        className="row-action btn-danger disabled:opacity-50"
                       >
                         Xóa
                       </button>
@@ -289,6 +292,7 @@ export function ExpenseCategoriesPanel({
           </tbody>
         </table>
       </div>
+      {items && page.footer}
     </section>
   );
 }

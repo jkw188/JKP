@@ -16,6 +16,7 @@ import {
 } from "@jkp/contracts";
 import type { PlanPeriod, Prisma } from "@prisma/client";
 import { PrismaService } from "../database/prisma.service";
+import { syncLearningProducts } from "../quarterly-planning/learning-products";
 
 export function quarterPeriodNotFound() {
   return new NotFoundException({
@@ -310,6 +311,7 @@ export class PlanPeriodsService {
         }
 
         await seedQuarterProjects(tx, plan);
+        if (current && current.startDate.getTime() !== plan.startDate.getTime()) await syncLearningProducts(tx, accountId);
 
         const statusCount = await tx.trackingStatus.count({ where: { accountId } });
         if (statusCount === 0) {

@@ -9,13 +9,13 @@ export const projectStatusLabels: Record<ProjectStatus, string> = {
 
 const statusColors: Record<ProjectStatus, string> = {
   PLANNED: 'bg-slate-100 text-slate-700',
-  IN_PROGRESS: 'bg-sky-50 text-sky-800',
+  IN_PROGRESS: 'badge-ok',
   ON_HOLD: 'bg-amber-50 text-amber-800',
   COMPLETED: 'bg-emerald-50 text-emerald-800',
 };
 
 export function StatusLabel({ status }: { status: ProjectStatus }) {
-  return <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusColors[status]}`}>
+  return <span className={`badge ${statusColors[status]}`}>
     {projectStatusLabels[status]}
   </span>;
 }

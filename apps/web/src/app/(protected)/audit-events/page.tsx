@@ -18,7 +18,7 @@ export default async function AuditEventsPage() {
   let initialPage: AuditListDto | undefined;
   let initialError: string | undefined;
   try {
-    initialPage = await authenticatedGet<AuditListDto>(`/audit-events?scope=${scopes[0]}`);
+    initialPage = await authenticatedGet<AuditListDto>(`/audit-events?scope=${scopes[0]}&pageSize=6`);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect('/login');
     if (error instanceof ApiError && error.status === 403) redirect('/access-denied');

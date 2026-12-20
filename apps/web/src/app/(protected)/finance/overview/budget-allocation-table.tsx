@@ -1,5 +1,6 @@
 'use client';
 
+import { TablePagination } from '@/components/ui/table-pagination';
 import {
   financeMonthSchema,
   financePlanVndSchema,
@@ -7,7 +8,7 @@ import {
   type FinanceBudgetList,
   type FinanceBudgetRow,
 } from '@jkp/contracts';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   useCallback,
@@ -21,7 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ApiError, api, apiMessage } from '@/lib/api';
 
-const ROW_HEIGHT = 44;
+const ROW_HEIGHT = 46;
 const HEADER_FALLBACK_HEIGHT = 48;
 const formatVnd = new Intl.NumberFormat('vi-VN');
 
@@ -47,17 +48,6 @@ function nextMonthAfter(month: string) {
   return `${String(nextYear).padStart(4, '0')}-${String(nextM).padStart(2, '0')}`;
 }
 
-function pageButtons(current: number, total: number): Array<number | 'ellipsis'> {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages: Array<number | 'ellipsis'> = [1];
-  const start = Math.max(2, current - 1);
-  const end = Math.min(total - 1, current + 1);
-  if (start > 2) pages.push('ellipsis');
-  for (let p = start; p <= end; p++) pages.push(p);
-  if (end < total - 1) pages.push('ellipsis');
-  pages.push(total);
-  return pages;
-}
 
 type EditingCell = {
   month: string;
@@ -372,11 +362,11 @@ export function BudgetAllocationTable({
   const toRow = Math.min(totalCount, currentPage * effectivePageSize);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
+    <div className="card flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">Phân bổ thu nhập hàng tháng</h2>
-          <p className="text-xs text-slate-600">
+          <h2 className="section-title-accent">Bảng phân bổ ngân sách nhiều tháng</h2>
+          <p className="sr-only">
             {canWrite
               ? 'Đúp chuột vào ô Thu nhập, khoản chi hoặc quỹ để nhập số tiền phân bổ (Enter lưu, Tab sang ô kế tiếp, Esc hủy).'
               : 'Bảng phân bổ thu nhập theo khoản chi và quỹ hàng tháng.'}
@@ -402,9 +392,9 @@ export function BudgetAllocationTable({
         role="region"
         aria-label="Bảng phân bổ thu nhập hàng tháng"
         tabIndex={0}
-        className="min-h-[12rem] min-w-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
+        className="table-wrap paged-table-scroll min-h-[12rem] min-w-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-700"
       >
-        <table className="w-full border-collapse whitespace-nowrap text-left text-sm">
+        <table className="d-table whitespace-nowrap text-left">
           <thead ref={theadRef} className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 text-slate-700">
             <tr className="h-11">
               <th scope="col" className="sticky left-0 z-30 border-r border-slate-200 bg-slate-50 px-3 py-2 font-semibold">
@@ -415,13 +405,13 @@ export function BudgetAllocationTable({
               </th>
               {expenseColumns.map(col => (
                 <th key={col.categoryId} scope="col" className="px-3 py-2 text-right font-semibold">
-                  <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-500">Khoản chi</span>
+                  <span className="sr-only">Khoản chi</span>
                   <span>{col.label}</span>
                 </th>
               ))}
               {fundColumns.map(col => (
                 <th key={col.categoryId} scope="col" className="bg-teal-50/50 px-3 py-2 text-right font-semibold text-teal-950">
-                  <span className="block text-[10px] font-medium uppercase tracking-wide text-teal-700">Quỹ</span>
+                  <span className="sr-only">Quỹ</span>
                   <span>{col.label}</span>
                 </th>
               ))}
@@ -631,51 +621,11 @@ export function BudgetAllocationTable({
         </table>
       </div>
 
-      <nav
-        aria-label="Phân trang bảng phân bổ"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-      >
-        <p className="text-xs text-slate-600 tabular-nums">
-          Hiển thị {fromRow}–{toRow} / {totalCount} tháng ({effectivePageSize} dòng/trang)
-        </p>
-        <div className="flex flex-wrap items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-8 px-2.5 text-xs"
-            disabled={loading || currentPage <= 1 || Boolean(editing || newRow)}
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-          >
-            <ChevronLeft size={14} aria-hidden="true" /> Trước
-          </Button>
-          {pageButtons(currentPage, totalPages).map((item, idx) =>
-            item === 'ellipsis' ? (
-              <span key={`e-${idx}`} className="px-1.5 text-xs text-slate-400">…</span>
-            ) : (
-              <Button
-                key={item}
-                type="button"
-                variant={item === currentPage ? 'primary' : 'outline'}
-                className="min-h-8 min-w-8 px-2 text-xs tabular-nums"
-                disabled={loading || Boolean(editing || newRow)}
-                aria-current={item === currentPage ? 'page' : undefined}
-                onClick={() => setPage(item)}
-              >
-                {item}
-              </Button>
-            ),
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-8 px-2.5 text-xs"
-            disabled={loading || currentPage >= totalPages || Boolean(editing || newRow)}
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-          >
-            Sau <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        </div>
-      </nav>
+      <TablePagination start={fromRow} end={toRow} total={totalCount} page={currentPage} pageCount={totalPages}
+        label="tháng" pending={loading || !!editing || !!newRow}
+        previous={currentPage > 1 ? () => setPage(currentPage - 1) : undefined}
+        next={currentPage < totalPages ? () => setPage(currentPage + 1) : undefined} />
+
     </div>
   );
 }

@@ -16,27 +16,32 @@ export default async function ProjectsPage({ searchParams }: {
   const search = typeof q === 'string' ? q : '';
   const hasFilters = Boolean(filters.data?.q || filters.data?.status || cursor);
 
+  const filterForm = (
+    <Form action="/projects" key={JSON.stringify([q, status])} className="filter-group">
+      <div className="w-[180px]">
+        <label className="sr-only" htmlFor="project-search">Tên dự án</label>
+        <input className="form-input" type="search" placeholder="Tên dự án…" id="project-search" name="q" defaultValue={search} />
+      </div>
+      <div>
+        <label className="sr-only" htmlFor="project-filter-status">Trạng thái</label>
+        <select className="form-input" id="project-filter-status" name="status" defaultValue={statusFilter.data ?? ''}>
+          <option value="">Tất cả trạng thái</option>
+          {projectStatusSchema.options.map(value => <option key={value} value={value}>{projectStatusLabels[value]}</option>)}
+        </select>
+      </div>
+      <Button type="submit" variant="outline">Tìm kiếm</Button>
+      <ButtonLink href="/projects" variant="outline">Xóa bộ lọc</ButtonLink>
+    </Form>
+  );
+
   return (
     <section className="workspace-page">
-      <Form action="/projects" key={JSON.stringify([q, status])} className="flex flex-wrap items-end gap-2">
-        <div className="min-w-44 flex-1">
-          <label className="mb-2 block text-sm font-semibold" htmlFor="project-search">Tên dự án</label>
-          <input className="form-input" type="search" id="project-search" name="q" defaultValue={search} />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-semibold" htmlFor="project-filter-status">Trạng thái</label>
-          <select className="form-input" id="project-filter-status" name="status" defaultValue={statusFilter.data ?? ''}>
-            <option value="">Tất cả trạng thái</option>
-            {projectStatusSchema.options.map(value => <option key={value} value={value}>{projectStatusLabels[value]}</option>)}
-          </select>
-        </div>
-        <Button type="submit" variant="outline">Tìm kiếm</Button>
-        {(q || status || cursor) && <ButtonLink href="/projects" variant="outline">Xóa bộ lọc</ButtonLink>}
-      </Form>
+      {!page && <div className="toolbar-bar">{filterForm}</div>}
       {!filters.success && <p role="alert" className="mt-5 text-sm text-red-700">{filters.error.issues[0].message}</p>}
       {page && (
         <>
           <ProjectsTable
+            filters={filterForm}
             items={page.items}
             canWrite={canWrite}
             canLinkQuarterProjects={canLinkQuarterProjects}

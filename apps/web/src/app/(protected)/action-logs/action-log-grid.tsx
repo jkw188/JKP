@@ -56,6 +56,7 @@ function enumerateDates(startIso: string, endIso: string): Array<{ iso: string; 
 }
 
 export function ActionLogGrid({
+  tabs,
   registration: initialRegistration,
   selectedProject,
   projects,
@@ -63,6 +64,7 @@ export function ActionLogGrid({
   today,
   canWrite,
 }: {
+  tabs: React.ReactNode;
   registration: ActionLogRegistration;
   selectedProject: QuarterProjectItem;
   projects: ActionLogProjects;
@@ -109,20 +111,23 @@ export function ActionLogGrid({
     return samePlan[samePlan.length - 1] ?? selectedProject;
   }, [projects.items, selectedProject]);
 
-  function scrollToToday() {
+  function revealToday(behavior: ScrollBehavior) {
     const container = scrollRef.current;
     const col = todayColRef.current;
     if (!container || !col) return;
-    const targetLeft = Math.max(0, col.offsetLeft - 220);
-    container.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    const stickyWidth = col.parentElement?.firstElementChild?.clientWidth ?? 0;
+    const width = col.getBoundingClientRect().width;
+    if (!width) return;
+    const visibleDays = Math.floor((container.clientWidth - stickyWidth + 1) / width);
+    const offset = Math.max(0, visibleDays - 2) * width;
+    container.scrollBy({
+      left: col.getBoundingClientRect().left - container.getBoundingClientRect().left - stickyWidth - offset,
+      behavior,
+    });
   }
 
   useEffect(() => {
-    if (!hasTodayInQuarter) return;
-    const container = scrollRef.current;
-    const col = todayColRef.current;
-    if (!container || !col) return;
-    container.scrollLeft = Math.max(0, col.offsetLeft - 220);
+    if (hasTodayInQuarter) revealToday('instant');
   }, [hasTodayInQuarter, selectedProject.id]);
 
   function beginEdit(date: string, field: FieldRow, value: string) {
@@ -237,9 +242,10 @@ export function ActionLogGrid({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-2">
-        <div className="flex flex-wrap items-end gap-2">
+    <div className="workspace-page min-h-0">
+      <div className="toolbar-bar">
+        <div className="filter-group">
+          {tabs}
           <QuarterProjectSelect
             projects={projects}
             value={selectedProject.id}
@@ -250,21 +256,22 @@ export function ActionLogGrid({
             <Button
               type="button"
               variant="outline"
-              className="min-h-10 px-3 text-xs"
-              onClick={scrollToToday}
+              className="min-h-[35px]"
+              onClick={() => revealToday('smooth')}
             >
               <Crosshair size={14} aria-hidden="true" /> Hôm nay
             </Button>
           )}
         </div>
 
+        <span className="ml-auto font-mono text-xs text-[#abbcd8]">{logsByDate.size}/{quarterDates.length} ngày</span>
         {canWrite && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="filter-group">
             <Button
               type="button"
               variant="outline"
               disabled={busy || edit !== null}
-              className="min-h-10 px-3 text-xs"
+              className="min-h-[35px]"
               onClick={() => {
                 setError('');
                 setFieldLabel('');
@@ -280,189 +287,180 @@ export function ActionLogGrid({
                 setError('');
                 setUnlinkOpen(true);
               }}
-              className="min-h-10 border-red-200 px-3 text-xs text-red-700 hover:border-red-300 hover:bg-red-50 hover:text-red-800"
+              className="min-h-[35px]"
             >
-              <Unlink size={14} aria-hidden="true" /> Ngắt liên kết
+              Ngắt liên kết
             </Button>
           </div>
         )}
-      </div>
-
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-        <span>
-          {canWrite
-            ? 'Nhấp đúp vào ô (từ hôm nay trở về trước) để nhập hoặc chỉnh sửa. Nhấn Enter để lưu.'
-            : `${selectedProject.quarterLabel}: ${formatCalendarDateVn(selectedProject.startDate)} – ${formatCalendarDateVn(selectedProject.endDate)}`}
-        </span>
-        <span className="tabular-nums text-slate-500">
-          {logsByDate.size}/{quarterDates.length} ngày có ghi chép
-        </span>
       </div>
 
       {error && fieldLabel === null && !unlinkOpen && (
         <p role="alert" className="shrink-0 text-sm text-red-700">{error}</p>
       )}
 
-      <div
-        ref={scrollRef}
-        className="workspace-panel rounded-xl border border-slate-200 bg-white"
-        role="region"
-        aria-label={`Action Log · ${registration.actionName} · ${selectedProject.quarterLabel}`}
-        tabIndex={0}
-      >
-        <table className="w-max min-w-full border-separate border-spacing-0 text-left text-xs">
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                className="sticky left-0 top-0 z-30 w-44 min-w-44 border-b border-r border-teal-700 bg-teal-800 px-3 py-2 font-bold text-white"
-              >
-                Trường dữ liệu
-              </th>
-              {quarterDates.map(day => {
-                const isToday = day.iso === today;
-                const isFuture = day.iso > today;
-                const log = logsByDate.get(day.iso);
-                return (
-                  <th
-                    key={day.iso}
-                    ref={isToday ? todayColRef : undefined}
-                    scope="col"
-                    className={`sticky top-0 z-20 w-44 min-w-44 border-b border-r border-slate-200 px-2.5 py-1.5 text-center font-semibold ${
-                      isToday
-                        ? 'border-teal-700 bg-teal-700 text-white'
-                        : isFuture
-                          ? 'bg-slate-100/70 text-slate-400'
-                          : day.isWeekend
-                            ? 'bg-slate-100 text-slate-700'
-                            : 'bg-slate-50 text-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-center gap-1">
-                      <span>{day.weekday}</span>
-                      <span className="tabular-nums">{day.dayMonth}</span>
-                      {log && (
-                        <Link
-                          href={`/action-logs/${log.id}`}
-                          prefetch={false}
-                          title={`Mở chi tiết ngày ${formatCalendarDateVn(day.iso)}`}
-                          aria-label={`Chi tiết log ngày ${formatCalendarDateVn(day.iso)}`}
-                          className={`rounded p-0.5 ${isToday ? 'text-teal-100 hover:bg-teal-600' : 'text-teal-700 hover:bg-teal-50'}`}
-                        >
-                          <ArrowUpRight size={12} aria-hidden="true" />
-                        </Link>
-                      )}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-
-          <tbody>
-            {fields.map(field => (
-              <tr key={field.id} className="hover:bg-teal-50/20">
+      <div className="card workspace-panel table-card">
+        <div
+          ref={scrollRef}
+          className="table-wrap log-scroll"
+          role="region"
+          aria-label={`Action Log · ${registration.actionName} · ${selectedProject.quarterLabel}`}
+          tabIndex={0}
+        >
+          <table className="d-table log-table w-max min-w-full border-separate border-spacing-0 text-left text-xs">
+            <thead>
+              <tr>
                 <th
-                  scope="row"
-                  className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 px-3 py-2.5 align-top font-semibold text-slate-900"
+                  scope="col"
+                  className="sticky left-0 top-0 z-30 border-b border-r border-[#94aed7]/15 bg-[#262d46] px-3 py-2 font-bold text-[#a2b0cc]"
                 >
-                  <span className="wrap-anywhere">{field.label}</span>
+                  Trường dữ liệu
                 </th>
-
                 {quarterDates.map(day => {
-                  const log = logsByDate.get(day.iso);
-                  const value = (field.builtIn ? log?.[field.builtIn] : log?.customValues[field.id]) ?? '';
                   const isToday = day.iso === today;
                   const isFuture = day.iso > today;
-                  const writable = canWrite && !isFuture;
-                  const isEditing = edit !== null && edit.date === day.iso && edit.field.id === field.id;
-                  const isSource = field.builtIn === 'source';
-
+                  const log = logsByDate.get(day.iso);
                   return (
-                    <td
+                    <th
                       key={day.iso}
-                      onDoubleClick={writable ? () => beginEdit(day.iso, field, value) : undefined}
-                      title={
-                        isFuture
-                          ? 'Chưa đến ngày thực hiện'
-                          : writable
-                            ? 'Nhấp đúp để nhập hoặc sửa'
-                            : undefined
-                      }
-                      className={`border-b border-r border-slate-200 px-2.5 py-2 align-top ${
+                      ref={isToday ? todayColRef : undefined}
+                      scope="col"
+                      className={`sticky top-0 z-20 border-b border-r border-[#94aed7]/15 px-2.5 py-1.5 text-center font-semibold ${
                         isToday
-                          ? 'bg-teal-50/40'
+                          ? 'today-col'
                           : isFuture
-                            ? 'bg-slate-50/60 text-slate-400'
+                            ? 'bg-[#22283e]/70 text-[#99a8c6]/60'
                             : day.isWeekend
-                              ? 'bg-slate-50/40'
-                              : 'bg-white'
-                      } ${writable ? 'cursor-pointer hover:bg-teal-50/60' : ''}`}
+                              ? 'bg-[#22283e] text-[#99a8c6]'
+                              : 'bg-[#262d46] text-[#a2b0cc]'
+                      }`}
                     >
-                      {isEditing ? (
-                        <textarea
-                          autoFocus
-                          rows={isSource || field.builtIn === 'title' ? 2 : 3}
-                          readOnly={busy}
-                          value={draft}
-                          aria-label={`${field.label} ngày ${formatCalendarDateVn(day.iso)}`}
-                          aria-invalid={Boolean(error)}
-                          placeholder={isSource ? 'https://' : undefined}
-                          onChange={event => setDraft(event.target.value)}
-                          onBlur={() => void commitEdit()}
-                          onKeyDown={event => {
-                            if (event.nativeEvent.isComposing) return;
-                            if (event.key === 'Escape' && !saving.current) {
-                              event.preventDefault();
-                              setEdit(null);
-                              setError('');
-                            }
-                            if (event.key === 'Enter' && !event.shiftKey) {
-                              event.preventDefault();
-                              void commitEdit();
-                            }
-                          }}
-                          className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
-                        />
-                      ) : isSource && value ? (
-                        <div className="flex items-start justify-between gap-1.5 break-all">
-                          <ActionLogSource source={value} />
-                          {writable && (
-                            <button
-                              type="button"
-                              aria-label={`Sửa nguồn ngày ${day.dayMonth}`}
-                              onClick={() => beginEdit(day.iso, field, value)}
-                              className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                            >
-                              <Pencil size={12} aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                      ) : writable ? (
-                        <button
-                          type="button"
-                          onKeyDown={event => {
-                            if (event.key === 'Enter' || event.key === ' ' || event.key === 'F2') {
-                              event.preventDefault();
-                              beginEdit(day.iso, field, value);
-                            }
-                          }}
-                          className="block min-h-6 w-full whitespace-pre-wrap text-left text-slate-800 wrap-anywhere"
-                        >
-                          {value || <span className="text-slate-300">—</span>}
-                        </button>
-                      ) : (
-                        <span className="block min-h-6 whitespace-pre-wrap wrap-anywhere">
-                          {value || <span className="text-slate-300">—</span>}
-                        </span>
-                      )}
-                    </td>
+                      <div className="flex items-center justify-center gap-1">
+                        <span>{day.weekday}</span>
+                        <span className="tabular-nums">{day.dayMonth}</span>
+                        {log && (
+                          <Link
+                            href={`/action-logs/${log.id}`}
+                            prefetch={false}
+                            title={`Mở chi tiết ngày ${formatCalendarDateVn(day.iso)}`}
+                            aria-label={`Chi tiết log ngày ${formatCalendarDateVn(day.iso)}`}
+                            className={`rounded p-0.5 ${isToday ? 'text-teal-100 hover:bg-teal-600' : 'text-teal-700 hover:bg-teal-50'}`}
+                          >
+                            <ArrowUpRight size={12} aria-hidden="true" />
+                          </Link>
+                        )}
+                      </div>
+                    </th>
                   );
                 })}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+
+            <tbody>
+              {fields.map(field => (
+                <tr key={field.id} className="hover:bg-teal-50/20">
+                  <th
+                    scope="row"
+                    className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 px-3 py-2.5 align-top font-semibold text-slate-900"
+                  >
+                    <span className="wrap-anywhere">{field.label}</span>
+                  </th>
+
+                  {quarterDates.map(day => {
+                    const log = logsByDate.get(day.iso);
+                    const value = (field.builtIn ? log?.[field.builtIn] : log?.customValues[field.id]) ?? '';
+                    const isToday = day.iso === today;
+                    const isFuture = day.iso > today;
+                    const writable = canWrite && !isFuture;
+                    const isEditing = edit !== null && edit.date === day.iso && edit.field.id === field.id;
+                    const isSource = field.builtIn === 'source';
+
+                    return (
+                      <td
+                        key={day.iso}
+                        onDoubleClick={writable ? () => beginEdit(day.iso, field, value) : undefined}
+                        title={
+                          isFuture
+                            ? 'Chưa đến ngày thực hiện'
+                            : writable
+                              ? 'Nhấp đúp để nhập hoặc sửa'
+                              : undefined
+                        }
+                        className={`border-b border-r border-slate-200 px-2.5 py-2 align-top ${
+                          isToday
+                            ? 'today-cell'
+                            : isFuture
+                              ? 'bg-slate-50/60 text-slate-400'
+                              : day.isWeekend
+                                ? 'bg-slate-50/40'
+                                : 'bg-white'
+                        } ${writable ? 'cursor-pointer hover:bg-teal-50/60' : ''}`}
+                      >
+                        {isEditing ? (
+                          <textarea
+                            autoFocus
+                            rows={isSource || field.builtIn === 'title' ? 2 : 3}
+                            readOnly={busy}
+                            value={draft}
+                            aria-label={`${field.label} ngày ${formatCalendarDateVn(day.iso)}`}
+                            aria-invalid={Boolean(error)}
+                            placeholder={isSource ? 'https://' : undefined}
+                            onChange={event => setDraft(event.target.value)}
+                            onBlur={() => void commitEdit()}
+                            onKeyDown={event => {
+                              if (event.nativeEvent.isComposing) return;
+                              if (event.key === 'Escape' && !saving.current) {
+                                event.preventDefault();
+                                setEdit(null);
+                                setError('');
+                              }
+                              if (event.key === 'Enter' && !event.shiftKey) {
+                                event.preventDefault();
+                                void commitEdit();
+                              }
+                            }}
+                            className="w-full rounded border border-teal-600 bg-white px-2 py-1 text-xs text-slate-900 outline-none ring-2 ring-teal-100"
+                          />
+                        ) : isSource && value ? (
+                          <div className="flex items-start justify-between gap-1.5 break-all">
+                            <ActionLogSource source={value} />
+                            {writable && (
+                              <button
+                                type="button"
+                                aria-label={`Sửa nguồn ngày ${day.dayMonth}`}
+                                onClick={() => beginEdit(day.iso, field, value)}
+                                className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              >
+                                <Pencil size={12} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        ) : writable ? (
+                          <button
+                            type="button"
+                            onKeyDown={event => {
+                              if (event.key === 'Enter' || event.key === ' ' || event.key === 'F2') {
+                                event.preventDefault();
+                                beginEdit(day.iso, field, value);
+                              }
+                            }}
+                            className="block min-h-6 w-full whitespace-pre-wrap text-left text-slate-800 wrap-anywhere"
+                          >
+                            {value || <span className="text-slate-300">Nhấp đúp nhập…</span>}
+                          </button>
+                        ) : (
+                          <span className="block min-h-6 whitespace-pre-wrap wrap-anywhere">
+                            {value || <span className="text-slate-300">—</span>}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {fieldLabel !== null && (

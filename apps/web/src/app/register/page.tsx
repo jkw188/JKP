@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Brand } from '@/components/brand';
+import { BrandWordmark } from '@/components/brand';
+import { CityParticles } from '@/components/city-particles';
 import { getSession } from '@/lib/session';
 import { RegisterForm } from './register-form';
 
@@ -11,19 +12,36 @@ export default async function RegisterPage() {
   if (await getSession()) redirect('/dashboard');
 
   return (
-    <main className="mx-auto grid min-h-screen max-w-300 content-center items-center gap-8 px-6 py-12 md:grid-cols-[1fr_440px] md:gap-12 md:px-12">
-      <div className="self-center">
-        <Brand />
-        <h1 className="mt-6 max-w-md text-4xl font-bold tracking-tight md:mt-10 md:text-5xl">
-          Đăng ký tài khoản JKP
-        </h1>
+    <main className="auth-stage">
+      <div className="auth-panel">
+        <section aria-label="Biểu mẫu đăng ký" className="auth-form-col">
+          <div className="mb-5">
+            <BrandWordmark showSub />
+          </div>
+          <h1 className="text-[clamp(24px,2.25vw,32px)] font-bold leading-tight tracking-[-0.04em] text-[#f1f5fb]">
+            Tạo tài khoản
+          </h1>
+          <p className="mt-1.5 text-sm text-[#b0bfd9]">
+            Đăng ký bằng email để bắt đầu sử dụng JiKang.
+          </p>
+          <div className="mt-5">
+            <RegisterForm />
+          </div>
+          <p className="mt-5 text-center text-xs text-[#b0bfd9]">
+            Đã có tài khoản?{' '}
+            <Link href="/login" className="font-semibold text-[#a6e3f7] hover:underline">
+              Đăng nhập
+            </Link>
+          </p>
+        </section>
+        <figure className="auth-photo">
+          <CityParticles />
+          <figcaption>
+            Mỗi ngày một bước.<br />
+            <span>Tiến gần mục tiêu.</span>
+          </figcaption>
+        </figure>
       </div>
-      <section aria-label="Biểu mẫu đăng ký" className="rounded-2xl border border-teal-950/10 bg-white p-6 shadow-sm sm:p-9">
-        <RegisterForm />
-        <p className="mt-5 text-center text-sm">
-          Đã có tài khoản? <Link href="/login" className="font-semibold text-teal-800 underline">Đăng nhập</Link>
-        </p>
-      </section>
     </main>
   );
 }

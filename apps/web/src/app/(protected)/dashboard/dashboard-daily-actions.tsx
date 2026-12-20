@@ -1,21 +1,25 @@
 'use client';
 
+import { useTablePage } from '@/components/ui/table-pagination';
+import { CompletionCheckbox, useDashboardRevision } from './completion-checkbox';
+import { Glyph } from '@/components/ui/glyph';
 import {
   calendarDateFormatter,
   formatCalendarDateVn,
-  type EffectivePreferences,
   type PlanTrackingMatrixDto,
   type TrackingMatrixRowDto,
 } from '@jkp/contracts';
-import { CalendarCheck, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { api, ApiError, apiMessage } from '@/lib/api';
 
 type DailyActionsOverview = {
   today: string;
+  periodId?: string;
+  canFinish: boolean;
   hasTodayPeriod: boolean;
   totalActions: number;
   unmarked: TrackingMatrixRowDto[];
@@ -23,7 +27,8 @@ type DailyActionsOverview = {
 
 type LoadResult = { data: DailyActionsOverview } | { error: unknown };
 
-export function DashboardDailyActions() {
+export function DashboardDailyActions({ canWrite, timeZone }: { canWrite: boolean; timeZone: string }) {
+  const revision = useDashboardRevision('action');
   const router = useRouter();
   const [result, setResult] = useState<LoadResult>();
   const [attempt, setAttempt] = useState(0);
@@ -34,7 +39,6 @@ export function DashboardDailyActions() {
 
     async function load() {
       try {
-        const { timeZone } = await api<EffectivePreferences>('/me/preferences', { signal });
         const today = calendarDateFormatter(timeZone)(new Date());
         const matrix = await api<PlanTrackingMatrixDto>(
           `/plan-tracking/matrix?type=DAY&from=${today}&to=${today}`,
@@ -58,6 +62,8 @@ export function DashboardDailyActions() {
         setResult({
           data: {
             today,
+            periodId: todayPeriod?.id,
+            canFinish: matrix.statusDefinitions.some(status => status.code === 'FINISHED'),
             hasTodayPeriod: Boolean(todayPeriod),
             totalActions: allActions.length,
             unmarked,
@@ -72,40 +78,46 @@ export function DashboardDailyActions() {
 
     void load();
     return () => controller.abort();
-  }, [attempt, router]);
+  }, [attempt, router, revision, timeZone]);
+
+  const doneCount =
+    result && 'data' in result ? Math.max(0, result.data.totalActions - result.data.unmarked.length) : 0;
+  const totalCount = result && 'data' in result ? result.data.totalActions : 0;
+  const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+  const page = useTablePage(result && 'data' in result ? result.data.unmarked : [], { size: 3, label: 'action' });
 
   return (
-    <section aria-labelledby="dashboard-daily-actions-title" className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+    <section aria-labelledby="dashboard-daily-actions-title" className="flex h-full min-h-0 flex-col rounded-[4px] border border-[#94aed7]/13 bg-[#323954]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 pb-2 pt-3">
         <div className="flex flex-wrap items-center gap-2">
-          <CalendarCheck size={15} aria-hidden="true" className="text-teal-700" />
-          <h2 id="dashboard-daily-actions-title" className="text-sm font-semibold text-slate-900">
-            Action chưa đánh dấu hôm nay
+          <h2 id="dashboard-daily-actions-title" className="section-title-accent">
+            Hành động hôm nay
           </h2>
           {result && 'data' in result && result.data.hasTodayPeriod && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                result.data.unmarked.length === 0
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-800'
-              }`}
-            >
-              {result.data.unmarked.length === 0
-                ? 'Đã đánh dấu đủ'
-                : `${result.data.unmarked.length} / ${result.data.totalActions} chưa đánh dấu`}
+            <span className="rounded-[3px] bg-[#64c5eb]/14 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#a6e3f7]">
+              {doneCount}/{totalCount}
             </span>
           )}
         </div>
-        <ButtonLink
+        <Link
           href="/plan-tracking/daily"
-          variant="outline"
-          className="min-h-7 px-2.5 py-0.5 text-xs"
+          title="Mở Daily Tracking"
+          aria-label="Mở Daily Tracking"
+          className="icon-action-btn"
         >
-          Chi tiết
-        </ButtonLink>
+          <Glyph name="arrow" />
+        </Link>
       </div>
+      {result && 'data' in result && result.data.hasTodayPeriod && (
+        <div className="px-3.5 pb-1">
+          <div className="prog-track h-[3px]!">
+            <div className="prog-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+        </div>
+      )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" aria-live="polite">
+      <div className="min-h-0 flex-1 p-3" aria-live="polite">
         {!result && <p className="text-xs text-slate-600">Đang tải danh sách Action hôm nay…</p>}
 
         {result && 'error' in result && (
@@ -148,46 +160,31 @@ export function DashboardDailyActions() {
               <span>Tất cả {result.data.totalActions} Action hôm nay ({formatCalendarDateVn(result.data.today)}) đã được đánh dấu.</span>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
-              {result.data.unmarked.map(action => (
-                <li
-                  key={action.itemId}
-                  className="flex flex-col justify-between gap-1 rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5"
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <p className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-900" title={action.name}>
-                      {action.name}
-                    </p>
-                    <span className="max-w-28 shrink-0 truncate rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-700" title={action.fieldName}>
-                      {action.fieldName}
+            <ul className="day-list min-h-full">
+              {page.rows.map(action => (
+                <li key={action.itemId} className="row-item">
+                  {result.data.periodId && (
+                    <CompletionCheckbox label={action.name} disabled={!canWrite || !result.data.canFinish}
+                      target={{ kind: 'action', id: action.itemId, periodId: result.data.periodId }} />
+                  )}
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <strong className="block truncate" title={action.name}>{action.name}</strong>
+                    <span className="block truncate text-[11.5px] text-[#a2b0cc]" title={action.targetText ?? undefined}>
+                      {action.targetText}
                     </span>
                   </div>
-                  {(action.targetText || action.blocks.length > 0) && (
-                    <div className="flex items-center justify-between gap-1.5 text-[11px] text-slate-600">
-                      <span className="min-w-0 flex-1 truncate" title={action.targetText ?? undefined}>
-                        {action.targetText ?? ''}
-                      </span>
-                      {action.blocks.length > 0 && (
-                        <div className="flex shrink-0 gap-1">
-                          {action.blocks.map(block => (
-                            <span
-                              key={block.id}
-                              title={block.name}
-                              className="rounded border border-teal-200 bg-teal-50 px-1 py-0.5 font-mono text-[10px] font-semibold text-teal-900"
-                            >
-                              {block.code}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex max-w-[40%] flex-wrap justify-end gap-1">
+                    {action.blocks.map(block => (
+                      <span key={block.id} title={block.name} className="badge badge-mono">{block.code}</span>
+                    ))}
+                  </div>
                 </li>
               ))}
             </ul>
           )
         )}
       </div>
+      {result && 'data' in result && page.footer}
     </section>
   );
 }

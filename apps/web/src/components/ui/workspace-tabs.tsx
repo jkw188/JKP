@@ -35,24 +35,40 @@ export function WorkspaceTabs({ label, tabs }: {
   return (
     <div className="workspace-tabs">
       {tabs.length > 1 && (
-        <div role="tablist" aria-label={label} className="flex shrink-0 flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+        <div
+          role="tablist"
+          aria-label={label}
+          className="inline-flex max-w-full shrink-0 items-center gap-0.5 self-start overflow-x-auto rounded-[4px] border border-[#94aed7]/15 bg-[#22283e] p-[3px]"
+        >
           {tabs.map((tab, index) => (
-            <button key={tab.id} type="button" role="tab" id={`${id}-tab-${tab.id}`}
-              aria-selected={current === tab.id} aria-controls={`${id}-panel-${tab.id}`}
-              tabIndex={current === tab.id ? 0 : -1} onClick={() => select(tab.id)}
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${tab.id}`}
+              aria-selected={current === tab.id}
+              aria-controls={`${id}-panel-${tab.id}`}
+              tabIndex={current === tab.id ? 0 : -1}
+              onClick={() => select(tab.id)}
               onKeyDown={event => handleKey(event, index)}
-              className="min-h-9 rounded-lg px-3 text-sm font-semibold text-slate-700 outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-teal-600 aria-selected:bg-teal-800 aria-selected:text-white">
+              className="h-7 shrink-0 cursor-pointer rounded-[3px] border border-transparent px-3 text-xs font-semibold text-[#99a8c6] outline-none transition-all hover:bg-white/5 hover:text-[#f1f5fb] focus-visible:ring-2 focus-visible:ring-[#64c5eb]/60 aria-selected:border-[#64c5eb]/40 aria-selected:bg-[#64c5eb]/16 aria-selected:text-[#a6e3f7] aria-selected:shadow-[0_2px_8px_rgba(100,197,235,0.12)]"
+            >
               {tab.label}
             </button>
           ))}
         </div>
       )}
       {tabs.map(tab => (
-        <div key={tab.id} id={`${id}-panel-${tab.id}`} role={tabs.length > 1 ? 'tabpanel' : 'region'}
+        <div
+          key={tab.id}
+          id={`${id}-panel-${tab.id}`}
+          role={tabs.length > 1 ? 'tabpanel' : 'region'}
           aria-labelledby={tabs.length > 1 ? `${id}-tab-${tab.id}` : undefined}
           aria-label={tabs.length === 1 ? tab.label : undefined}
-          tabIndex={current === tab.id ? 0 : -1} hidden={current !== tab.id}
-          className={tab.scroll === false ? 'workspace-panel overflow-visible' : 'workspace-panel'}>
+          tabIndex={current === tab.id ? 0 : -1}
+          hidden={current !== tab.id}
+          className={tab.scroll === false ? 'workspace-panel overflow-visible' : 'workspace-panel'}
+        >
           {(current === tab.id || visited.has(tab.id)) && tab.content}
         </div>
       ))}

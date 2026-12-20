@@ -1,7 +1,8 @@
 'use client';
 
+import { RefreshCcw } from 'lucide-react';
 import {
-  calendarDateFormatter, periodTypeSchema, type EffectivePreferences, type PeriodReportDto,
+  calendarDateFormatter, formatCalendarDateVn, periodTypeSchema, type EffectivePreferences, type PeriodReportDto,
   type PeriodType, type PlanPeriodDto,
 } from '@jkp/contracts';
 import Link from 'next/link';
@@ -10,7 +11,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { periodLabels } from '@/lib/action-management';
 import { api, ApiError, apiMessage } from '@/lib/api';
-import { PeriodDates } from '../quarter-projects/_components/period-dates';
 import { ReportSections } from './report-sections';
 
 type LoadResult<T> = { data: T } | { error: unknown };
@@ -56,24 +56,32 @@ type SourceAccess = { canReadPlan: boolean; canReadLogs: boolean };
 
 export function DashboardPeriodReport({ canReadPlan, canReadLogs }: SourceAccess) {
   const [type, setType] = useState<PeriodType>('DAY');
-  return (
-    <section aria-labelledby="period-report-title" className="space-y-4">
-      <h2 id="period-report-title" className="text-xl font-semibold">Báo cáo hiệu suất</h2>
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="max-w-xs">
-          <label htmlFor="report-type" className="mb-1.5 block text-sm font-semibold">Loại kỳ</label>
-          <select id="report-type" className="form-input" value={type}
-            onChange={event => setType(periodTypeSchema.parse(event.currentTarget.value))}>
-            {periodTypeSchema.options.map(option => <option key={option} value={option}>{periodLabels[option]}</option>)}
-          </select>
-        </div>
-        <PeriodSelection key={type} type={type} canReadPlan={canReadPlan} canReadLogs={canReadLogs} />
+  const [attempt, setAttempt] = useState(0);
+  const toolbar = (selector?: React.ReactNode) => (
+    <div className="toolbar-bar">
+      <div className="filter-group">
+        <h2 id="period-report-title" className="section-title-accent">Báo cáo hiệu suất</h2>
+        <select aria-label="Loại kỳ" className="form-input" value={type}
+          onChange={event => setType(periodTypeSchema.parse(event.currentTarget.value))}>
+          {periodTypeSchema.options.map(option => <option key={option} value={option}>Loại kỳ: {periodLabels[option]}</option>)}
+        </select>
+        {selector}
       </div>
+      <Button type="button" variant="outline" onClick={() => setAttempt(value => value + 1)}>
+        <RefreshCcw aria-hidden="true" /> Làm mới
+      </Button>
+    </div>
+  );
+  return (
+    <section aria-labelledby="period-report-title" className="workspace-page">
+      <PeriodSelection key={type} type={type} toolbar={toolbar} attempt={attempt} canReadPlan={canReadPlan} canReadLogs={canReadLogs} />
     </section>
   );
 }
 
-function PeriodSelection({ type, canReadPlan, canReadLogs }: SourceAccess & { type: PeriodType }) {
+function PeriodSelection({ type, canReadPlan, canReadLogs, toolbar, attempt }: SourceAccess & {
+  type: PeriodType; toolbar: (selector?: React.ReactNode) => React.ReactNode; attempt: number;
+}) {
   const [periodId, setPeriodId] = useState('');
   const load = useCallback(async (signal: AbortSignal) => {
     const [{ items }, { timeZone }] = await Promise.all([
@@ -81,25 +89,27 @@ function PeriodSelection({ type, canReadPlan, canReadLogs }: SourceAccess & { ty
       api<EffectivePreferences>('/me/preferences', { signal }),
     ]);
     return { items, today: calendarDateFormatter(timeZone)(new Date()) };
-  }, [type]);
+  }, [type, attempt]);
   const { result, refresh } = useReportData(load);
 
-  if (!result) return <p role="status" className="text-sm text-slate-600">Đang tải kỳ kế hoạch…</p>;
+  if (!result) return <>{toolbar()}<p role="status" className="text-sm text-slate-600">Đang tải kỳ kế hoạch…</p></>;
   if ('error' in result) return (
+    <>{toolbar()}
     <div className="flex flex-wrap items-center gap-3">
       <p role="alert" className="text-sm text-red-700">{reportErrorMessage(result.error)}</p>
       {canRetry(result.error) && <Button type="button" variant="outline" onClick={refresh}>Thử lại</Button>}
-    </div>
+    </div></>
   );
 
   const { items, today } = result.data;
   if (!items.length) return (
+    <>{toolbar()}
     <p className="text-sm text-slate-600">
       Chưa có kỳ {periodLabels[type].toLowerCase()} trong lịch kế hoạch.{' '}
       {canReadPlan
         ? <><Link href="/action-plan" className="font-semibold text-teal-800 underline">Mở Action Plan</Link> hoặc nạp lịch kế hoạch theo hướng dẫn US-02.</>
         : 'Liên hệ người có quyền Action Plan để thiết lập lịch.'}
-    </p>
+    </p></>
   );
   const period = periodId
     ? items.find(item => item.id === periodId)
@@ -107,15 +117,14 @@ function PeriodSelection({ type, canReadPlan, canReadLogs }: SourceAccess & { ty
 
   return (
     <>
-      <div className="max-w-xs">
-        <label htmlFor="report-period" className="mb-1.5 block text-sm font-semibold">Kỳ kế hoạch</label>
-        <select id="report-period" className="form-input" value={period?.id ?? ''}
+      {toolbar(
+        <select aria-label="Kỳ kế hoạch" className="form-input" value={period?.id ?? ''}
           onChange={event => setPeriodId(event.currentTarget.value)}>
           {!period && <option value="" disabled>Chọn kỳ kế hoạch</option>}
-          {items.map(item => <option key={item.id} value={item.id}>{item.label} ({item.startDate})</option>)}
+          {items.map(item => <option key={item.id} value={item.id}>{item.label}{item.startDate !== item.endDate && ` (${formatCalendarDateVn(item.startDate)}–${formatCalendarDateVn(item.endDate)})`}</option>)}
         </select>
-      </div>
-      {period && <SelectedReport key={`${period.id}:${canReadLogs}`} period={period} />}
+      )}
+      {period && <SelectedReport key={`${period.id}:${canReadLogs}:${attempt}`} period={period} />}
     </>
   );
 }
@@ -126,21 +135,9 @@ function SelectedReport({ period }: { period: PlanPeriodDto }) {
   const { result, refresh } = useReportData(load);
   const error = result && 'error' in result ? result : undefined;
   const report = result && 'data' in result ? result.data : undefined;
-  const dates = report?.period ?? period;
-
   return (
-    <div className="space-y-4 border-t border-slate-200 pt-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">{dates.label}</h3>
-          <p className="mt-1 text-sm text-slate-600"><PeriodDates {...dates} /></p>
-        </div>
-        {(!error || canRetry(error.error)) && (
-          <Button type="button" variant="outline" onClick={refresh} disabled={!result}>
-            {error ? 'Thử lại' : 'Làm mới'}
-          </Button>
-        )}
-      </div>
+    <div className="workspace-panel flex flex-col gap-3">
+      {error && canRetry(error.error) && <Button type="button" variant="outline" onClick={refresh}>Thử lại</Button>}
       {!result && <p role="status" className="text-sm text-slate-600">Đang tải báo cáo…</p>}
       {error && <p role="alert" className="text-sm text-red-700">{reportErrorMessage(error.error)}</p>}
       {report && <ReportSections report={report} />}
