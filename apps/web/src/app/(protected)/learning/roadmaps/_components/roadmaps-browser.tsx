@@ -183,7 +183,7 @@ export function RoadmapsBrowser({
       )}
 
       {visibleRoadmaps.length === 0 ? (
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+        <div className="card space-y-3 py-6 text-sm text-[#a2b0cc]">
           <p>
             {selectedProject && !showAll
               ? `Chưa có lộ trình học tập nào thuộc ${selectedProject.quarterLabel}${selectedProject.name ? ` (${selectedProject.name})` : ''}.`
@@ -197,11 +197,21 @@ export function RoadmapsBrowser({
         </div>
       ) : (
         <div className="workspace-panel" aria-label="Danh sách lộ trình" role="region" tabIndex={0}>
-          <ul className="grid min-h-full gap-2.5 sm:grid-cols-2">
+          <ul className="grid gap-2.5 sm:grid-cols-2">
             {visibleRoadmaps.map(item => (
-              <li key={item.id} className="card min-w-0 space-y-2.5">
+              <li
+                key={item.id}
+                className="card flex min-w-0 flex-col gap-2.5 border border-[#414b69]/45 transition-colors hover:border-[#64c5eb]/45"
+              >
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="min-w-0 wrap-break-word text-[13.5px] font-bold">{item.title}</h2>
+                  <h2 className="min-w-0 wrap-break-word text-[13.5px] font-bold">
+                    <Link
+                      href={`/learning/roadmaps/${item.id}`}
+                      className="text-[#f1f5fb] transition-colors hover:text-[#a6e3f7]"
+                    >
+                      {item.title}
+                    </Link>
+                  </h2>
                   {canWrite && selectedProject && !showAll && (
                     <button
                       type="button"
@@ -209,7 +219,7 @@ export function RoadmapsBrowser({
                       title={`Gỡ khỏi ${selectedProject.quarterLabel}`}
                       aria-label={`Gỡ lộ trình ${item.title} khỏi ${selectedProject.quarterLabel}`}
                       onClick={() => void toggleQuarterLink(item.id, true)}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[3px] border border-[#414b69] bg-[#262d46] px-2 py-1 text-xs font-medium text-[#a2b0cc] transition-colors hover:border-[#f0b860]/50 hover:bg-[#f0b860]/14 hover:text-[#f0b860] disabled:opacity-50"
                     >
                       <Unlink size={12} aria-hidden="true" />
                       Gỡ
@@ -255,9 +265,9 @@ export function RoadmapsBrowser({
           onClose={() => !busyRoadmapId && setLinkDialogOpen(false)}
         >
           <div className="space-y-3">
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#a2b0cc]">
               Chọn các lộ trình học tập thuộc dự án quý{' '}
-              <strong>{selectedProject.quarterLabel}{selectedProject.name ? ` · ${selectedProject.name}` : ''}</strong>.
+              <strong className="text-[#f1f5fb]">{selectedProject.quarterLabel}{selectedProject.name ? ` · ${selectedProject.name}` : ''}</strong>.
               Một lộ trình có thể thuộc nhiều dự án quý.
             </p>
             <ul className="max-h-72 space-y-1.5 overflow-y-auto">
@@ -267,23 +277,23 @@ export function RoadmapsBrowser({
                 return (
                   <li key={roadmap.id}>
                     <label
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-[4px] border px-3 py-2 text-xs transition-colors ${
                         linked
-                          ? 'border-teal-300 bg-teal-50/70 text-teal-950'
-                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                          ? 'border-[#64c5eb]/45 bg-[#64c5eb]/14 text-[#f1f5fb]'
+                          : 'border-[#414b69]/60 bg-[#2e3651] text-[#a2b0cc] hover:border-[#64c5eb]/35 hover:text-[#f1f5fb]'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <input
                           type="checkbox"
-                          className="size-4 shrink-0 accent-teal-700"
+                          className="size-4 shrink-0 accent-[#64c5eb]"
                           checked={linked}
                           disabled={Boolean(busyRoadmapId)}
                           onChange={() => void toggleQuarterLink(roadmap.id, linked)}
                         />
                         <span className="truncate font-medium">{roadmap.title}</span>
                       </div>
-                      {busy && <span className="text-xs text-slate-500">Đang lưu…</span>}
+                      {busy && <span className="text-xs text-[#99a8c6]">Đang lưu…</span>}
                     </label>
                   </li>
                 );

@@ -1,3 +1,9 @@
 export default function LearningLoading() {
-  return <p role="status" className="text-sm text-slate-700">Đang tải lộ trình học tập…</p>;
+  return (
+    <section className="workspace-page">
+      <div className="card py-6">
+        <p role="status" className="text-xs text-[#a2b0cc]">Đang tải lộ trình học tập…</p>
+      </div>
+    </section>
+  );
 }
