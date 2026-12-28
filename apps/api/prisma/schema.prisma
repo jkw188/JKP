@@ -364,12 +364,14 @@ model LearningSession {
   generatedFromId String?          @unique @db.Uuid
   generatedFrom   LearningSession? @relation("LearningReviewChain", fields: [generatedFromId], references: [id], onDelete: SetNull)
   nextReview      LearningSession? @relation("LearningReviewChain")
-  reviewedOn      DateTime?        @db.Date
-  reviewQuality   Int?
-  reviewEase      Int?
-  reviewStreak    Int?
+  reviewedOn         DateTime?        @db.Date
+  reviewQuality      Int?
+  reviewEase         Int?
+  reviewStreak       Int?
   reviewInterval     Int?
-  replacedReviewDate DateTime?       @db.Date
+  reviewStability    Float?
+  reviewDifficulty   Float?
+  replacedReviewDate DateTime?        @db.Date
   taskAssignment     TaskAssignment?
 
   @@unique([lessonId, date])

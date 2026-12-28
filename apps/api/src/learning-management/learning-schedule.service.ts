@@ -6,12 +6,17 @@ import {
 } from '@jkp/contracts';
 import { PrismaService } from '../database/prisma.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
-import { nextReview } from './sm2';
+import { legacyStateToFsrs, nextReview } from './fsrs';
 
 type Tx = Prisma.TransactionClient;
 const positionOrder = [{ position: 'asc' }, { id: 'asc' }] as const;
 
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+const msPerDay = 86_400_000;
+function daysBetween(from: Date, to: Date) {
+  return Math.max(0, Math.round((to.getTime() - from.getTime()) / msPerDay));
+}
+
 function addDays(value: Date, days: number) {
   const date = new Date(value);
   date.setUTCDate(date.getUTCDate() + days);
@@ -69,8 +74,13 @@ function latestReview(tx: Tx, lessonId: string) {
 }
 
 function stateFrom(session: LearningSession | null) {
-  if (session?.reviewInterval == null || session.reviewEase == null || session.reviewStreak == null) return undefined;
-  return { interval: session.reviewInterval, ease: session.reviewEase, streak: session.reviewStreak };
+  if (!session || session.reviewStreak == null) return undefined;
+  if (session.reviewStability != null && session.reviewDifficulty != null) {
+    return { stability: session.reviewStability, difficulty: session.reviewDifficulty, streak: session.reviewStreak };
+  }
+  if (session.reviewInterval == null || session.reviewEase == null) return undefined;
+  const legacy = legacyStateToFsrs(session.reviewInterval, session.reviewEase, session.reviewStreak);
+  return { stability: legacy.stability, difficulty: legacy.difficulty, streak: legacy.streak };
 }
 
 async function getSession(tx: Tx, roadmapId: string, id: string) {
@@ -209,7 +219,7 @@ export class LearningScheduleService {
     await tx.learningSession.deleteMany({ where: { generatedFromId: session.id, completed: false } });
     await tx.learningSession.update({ where: { id: session.id }, data: {
       completed: false, reviewedOn: null, reviewQuality: null, reviewEase: null, reviewStreak: null,
-      reviewInterval: null, replacedReviewDate: null,
+      reviewInterval: null, reviewStability: null, reviewDifficulty: null, replacedReviewDate: null,
     } });
     await syncLinkedTaskCompletion(tx, session.id, false);
     if (session.replacedReviewDate) {
@@ -245,7 +255,8 @@ export class LearningScheduleService {
     const replaced = await tx.learningSession.findFirst({ where: {
       lessonId: session.lessonId, generatedFromId: { not: null }, completed: false, id: { not: session.id },
     } });
-    const state = nextReview(input.quality, stateFrom(previous));
+    const elapsedDays = previous?.reviewedOn ? daysBetween(previous.reviewedOn, reviewedDate) : 0;
+    const state = nextReview(input.quality, stateFrom(previous), elapsedDays);
     const due = addDays(reviewedDate, state.interval);
     const scheduled = await availableReviewDate(tx, session.lessonId, due, replaced?.id);
     return { reviewedDate, state, replaced, scheduled, result: { reviewedOn, dueOn: dateKey(due), scheduledOn: dateKey(scheduled) } };
@@ -276,7 +287,9 @@ export class LearningScheduleService {
       if (replaced) await tx.learningSession.delete({ where: { id: replaced.id } });
       await tx.learningSession.update({ where: { id }, data: {
         completed: true, reviewedOn: reviewedDate, reviewQuality: input.quality, reviewEase: state.ease,
-        reviewStreak: state.streak, reviewInterval: state.interval, replacedReviewDate: replaced?.date,
+        reviewStreak: state.streak, reviewInterval: state.interval,
+        reviewStability: state.stability, reviewDifficulty: state.difficulty,
+        replacedReviewDate: replaced?.date,
       } });
       await syncLinkedTaskCompletion(tx, id, true);
       const nextSession = await tx.learningSession.create({
