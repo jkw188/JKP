@@ -56,11 +56,11 @@ export function PathwayDialog({ action, schedule, lessonTitle, busy, saving, err
                   {ratings.map((label, value) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
-              <p className="text-xs text-slate-600">JKP dùng mức điểm này để xếp lần ôn tiếp theo theo SM‑2.</p>
+              <p className="text-xs text-slate-600">JKP dùng mức điểm này để xếp lần ôn tiếp theo theo FSRS‑5.</p>
               {preview?.scheduledOn && (
                 <div role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
                   <p>Dự kiến xếp buổi ôn vào {calendarDate.format(new Date(preview.scheduledOn))}.</p>
-                  {preview.dueOn !== preview.scheduledOn && <p>Ngày SM‑2 dự kiến là {calendarDate.format(new Date(preview.dueOn))}. Lịch đã dời tới ngày gần nhất chưa trùng bài này.</p>}
+                  {preview.dueOn !== preview.scheduledOn && <p>Ngày FSRS‑5 dự kiến là {calendarDate.format(new Date(preview.dueOn))}. Lịch đã dời tới ngày gần nhất chưa trùng bài này.</p>}
                 </div>
               )}
             </>

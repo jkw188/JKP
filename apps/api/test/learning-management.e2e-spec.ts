@@ -278,7 +278,7 @@ describe('US-08 Learning Management', () => {
       .toEqual([{ ...review, automatic: false, reviewedOn: null, reviewQuality: null }]);
   });
 
-  it('previews SM-2, shifts duplicate lesson review dates and reschedules from actual review dates', async () => {
+  it('previews FSRS-5, shifts duplicate lesson review dates and reschedules from actual review dates', async () => {
     const roadmap = await createRoadmap('Pathway ôn tập');
     const subject = await createSubject(roadmap.id, 'Ôn kiến thức');
     const lesson = await createLesson(subject.id, 'Bài ôn');
@@ -287,11 +287,11 @@ describe('US-08 Learning Management', () => {
     const sessions = `${path}/sessions`;
     const addSession = (lessonId: string, date: string) =>
       client().post(sessions).set('Cookie', ownerCookie).send({ lessonId, date });
-    await addSession(otherLesson.id, '2025-03-03').expect(201);
-    await addSession(lesson.id, '2025-03-03').expect(201);
+    await addSession(otherLesson.id, '2025-03-05').expect(201);
+    await addSession(lesson.id, '2025-03-05').expect(201);
     const first = (await addSession(lesson.id, '2025-03-01').expect(201)).body;
     const input = { quality: 4, reviewedOn: '2025-03-02' };
-    const expected = { reviewedOn: input.reviewedOn, dueOn: '2025-03-03', scheduledOn: '2025-03-04' };
+    const expected = { reviewedOn: input.reviewedOn, dueOn: '2025-03-05', scheduledOn: '2025-03-06' };
     const read = async () => learningScheduleSchema.parse((await client().get(sessions).set('Cookie', ownerCookie).expect(200)).body);
     const rate = (id: string, quality: number, reviewedOn: string) =>
       client().post(`${sessions}/${id}/review`).set('Cookie', ownerCookie).send({ quality, reviewedOn });
@@ -309,18 +309,18 @@ describe('US-08 Learning Management', () => {
     await rate(first.id, 4, '9999-12-31').expect(400);
     await Promise.all([rate(first.id, 4, input.reviewedOn).expect(200, expected), rate(first.id, 4, input.reviewedOn).expect(200, expected)]);
 
-    const second = await next('2025-03-04');
+    const second = await next('2025-03-06');
     await rate(second.id, 4, '2025-03-03').expect(200, { reviewedOn: '2025-03-03', dueOn: '2025-03-09', scheduledOn: '2025-03-09' });
     const third = await next('2025-03-09');
-    await rate(third.id, 4, '2025-03-09').expect(200, { reviewedOn: '2025-03-09', dueOn: '2025-03-24', scheduledOn: '2025-03-24' });
-    const fourth = await next('2025-03-24');
-    await rate(fourth.id, 1, '2025-03-24').expect(200, { reviewedOn: '2025-03-24', dueOn: '2025-03-25', scheduledOn: '2025-03-25' });
-    const retry = await next('2025-03-25');
-    await rate(retry.id, 4, '2025-03-25').expect(200, { reviewedOn: '2025-03-25', dueOn: '2025-03-26', scheduledOn: '2025-03-26' });
+    await rate(third.id, 4, '2025-03-09').expect(200, { reviewedOn: '2025-03-09', dueOn: '2025-03-29', scheduledOn: '2025-03-29' });
+    const fourth = await next('2025-03-29');
+    await rate(fourth.id, 1, '2025-03-29').expect(200, { reviewedOn: '2025-03-29', dueOn: '2025-04-01', scheduledOn: '2025-04-01' });
+    const retry = await next('2025-04-01');
+    await rate(retry.id, 4, '2025-04-01').expect(200, { reviewedOn: '2025-04-01', dueOn: '2025-04-10', scheduledOn: '2025-04-10' });
 
     await client().patch(`${sessions}/${fourth.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(409);
     await client().patch(`${sessions}/${retry.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
-    expect((await next('2025-03-25')).id).toBe(retry.id);
+    expect((await next('2025-04-01')).id).toBe(retry.id);
   });
 
   it('allows unlimited lessons on the same day and restores a superseded review when a manual grade is undone', async () => {
@@ -346,7 +346,7 @@ describe('US-08 Learning Management', () => {
     const [original] = await pending();
     await client().patch(`${sessions}/${original.id}`).set('Cookie', ownerCookie).send({ date: '2025-04-03' }).expect(200);
     await rate(extra.id, '2025-04-04').expect(200);
-    expect((await pending()).map(session => session.date)).toEqual(['2025-04-10']);
+    expect((await pending()).map(session => session.date)).toEqual(['2025-04-15']);
     await client().patch(`${sessions}/${extra.id}`).set('Cookie', ownerCookie).send({ completed: false }).expect(200);
     expect((await pending()).map(session => session.date)).toEqual(['2025-04-03']);
   });
